@@ -99,7 +99,7 @@ func _ready()->void:
  # leaving the PC desk, walking aisle, mug and all furniture untouched.
  newspaper_model=NewspaperModel.new();newspaper_model.name="DailyNewspaper"
  space.add_child(newspaper_model)
- newspaper_model.position=Vector3(-1.92,.622,1.21);newspaper_model.rotation.y=-.09
+ newspaper_model.position=Vector3(-1.92,.544,1.21);newspaper_model.rotation.y=-.09
  if newspaper_issue.is_empty():newspaper_issue=News.issue(day,issue_serial)
  newspaper_model.setup(newspaper_issue)
  body=CharacterBody3D.new()
