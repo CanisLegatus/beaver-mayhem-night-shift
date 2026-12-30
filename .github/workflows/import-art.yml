@@ -1,0 +1,59 @@
+name: Night Shift | materialize verified art overlay
+on:
+  push:
+    branches: ['bootstrap/stylized-art-*']
+    paths: ['bootstrap-art/manifest.json']
+permissions:
+  contents: write
+concurrency:
+  group: nightshift-art-overlay
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'CanisLegatus/beaver-mayhem-night-shift' && startsWith(github.ref, 'refs/heads/bootstrap/stylized-art-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - name: Apply exact reviewed assets only to preview branch
+        run: |
+          set -euo pipefail
+          target=preview/stylized-overhaul
+          manifest="$GITHUB_WORKSPACE/bootstrap-art/manifest.json"
+          expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["expected_sha"])' "$manifest")
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git fetch origin "$target"
+          test "$(git rev-parse refs/remotes/origin/$target)" = "$expected"
+          work="$RUNNER_TEMP/nightshift-art-materialized"
+          git worktree add --detach "$work" "$expected"
+          # A small segmented archive avoids one API write per texture/mesh.
+          if [[ -d bootstrap-art/chunks ]]; then
+            cat bootstrap-art/chunks/part-* > "$RUNNER_TEMP/art-payload.tar"
+            printf '%s  %s\n' "$(cat bootstrap-art/payload.sha256)" "$RUNNER_TEMP/art-payload.tar" | sha256sum -c
+            python3 - "$manifest" "$RUNNER_TEMP/art-payload.tar" <<'PYARCHIVE'
+          import json,tarfile,pathlib,sys
+          m=json.load(open(sys.argv[1])); expected={r['blob'] for r in m['files']}; out=pathlib.Path('bootstrap-art'); seen=set()
+          with tarfile.open(sys.argv[2]) as t:
+              for e in t.getmembers():
+                  if e.isdir() and e.name=='blobs': continue
+                  assert e.isfile() and e.name in expected and e.name not in seen,e.name
+                  seen.add(e.name); f=out/e.name;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(t.extractfile(e).read())
+          assert seen==expected,(seen,expected)
+          PYARCHIVE
+          fi
+          python3 bootstrap-art/materialize_art.py apply --manifest "$manifest" --overlay bootstrap-art --repo "$work"
+          python3 - "$manifest" "$work" <<'PYTHON'
+          import json,subprocess,sys,pathlib
+          m=json.load(open(sys.argv[1])); root=sys.argv[2]
+          for r in m['files']:
+              p=r['path']; subprocess.run(['git','-C',root,'add','-f','--',p],check=True)
+          actual=set(subprocess.check_output(['git','-C',root,'diff','--cached','--name-only','-z']).decode().split('\0'))-{''}
+          assert actual=={r['path'] for r in m['files']}, actual
+          PYTHON
+          git -C "$work" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Integrate reviewed stylized asset overlay"
+          test "$(git ls-remote origin refs/heads/$target | cut -f1)" = "$expected"
+          git -C "$work" push origin HEAD:refs/heads/$target
+          git -C "$work" show -s --format='Imported exact art tree %H (%T)'
