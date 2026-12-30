@@ -264,6 +264,21 @@ func bind_sky(source:Node)->void:
   m.set_shader_parameter("reflected_sky_atlas",source.cloud_view.get_texture())
   m.set_shader_parameter("sky_atlas_bound",true)
 
+# Switch toggles and breaker faults are immediately reflected even between
+# periodic environment updates, under the same authoritative mains mask.
+func sync_practical_reflections(mask:int)->void:
+ if not guard_yard_surface or not is_instance_valid(wet_mat) or not is_instance_valid(film_mat):return
+ mask=mask&127
+ if mask==last_lamp_mask:return
+ last_lamp_mask=mask
+ for m:ShaderMaterial in [wet_mat,film_mat]:
+  m.set_shader_parameter("lamp_mask",mask)
+  m.set_shader_parameter("lamp_power",1. if mask!=0 else 0.)
+
+func set_west_fixture_point(at:Vector3)->void:
+ if not guard_yard_surface or not is_instance_valid(wet_mat) or not is_instance_valid(film_mat):return
+ for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("west_fixture_point",at)
+
 func observe(seconds:float)->void:
  var sampled:=snapshot(plan,seconds);rain=sampled.x;rumble=sampled.y;flash=sampled.z;strike=int(sampled.w)
  if not is_instance_valid(drops):return
@@ -299,9 +314,7 @@ func observe(seconds:float)->void:
     for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("sky_darkness",dark)
     last_reflected_darkness=dark
    var mask:int=int(yard.breaker_mask)&127 if yard.power_available else 0
-   if mask!=last_lamp_mask:
-    for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("lamp_mask",mask)
-    last_lamp_mask=mask
+   sync_practical_reflections(mask)
    var power:float=1. if mask!=0 else 0.
    var frame:=Vector4(damp,rain,flash,power)
    if frame!=last_wet_state:
@@ -361,3 +374,7 @@ func end_render_warmup(saved:Dictionary)->void:
   yard.set_yard_conditions(maxf(0.,float(saved.yard[0])),float(saved.yard[1]))
   yard.last_wetness=saved.yard[0]
   Paint.set_wetness(last_surface_damp)
+ if guard_yard_surface:
+  last_lamp_mask=-1
+  var yard=get_parent()
+  sync_practical_reflections(int(yard.breaker_mask)&127 if yard.power_available else 0)

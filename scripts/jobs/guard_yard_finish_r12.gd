@@ -33,6 +33,7 @@ static func _foliage()->ShaderMaterial:
   foliage_material=ShaderMaterial.new()
   foliage_material.shader=preload("res://scripts/nightshift/art/minigames_ui/foliage.gdshader")
   foliage_material.set_shader_parameter("canopy_paint",preload("res://assets/nightshift/art/minigames_ui/canopy_paint.png"))
+  foliage_material.set_shader_parameter("soil_paint",preload("res://assets/nightshift/art/materials/soil_color.png"))
  return foliage_material
 
 static func _hide_old_leaves(root:Node)->void:

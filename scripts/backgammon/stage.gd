@@ -113,11 +113,11 @@ func build()->void:
  var fill:=OmniLight3D.new();fill.position=Vector3(5,6,6);fill.light_color=Color("#a3c6d6");fill.light_energy=.45;fill.omni_range=19;add_child(fill)
  camera=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=10.4;camera.keep_aspect=Camera3D.KEEP_HEIGHT
  add_child(camera);camera.position=Vector3(.38,15.2,3.8);camera.look_at(Vector3(.38,0,0),Vector3.UP);camera.current=true
- var wood:=NightJoinery.finish(&"lacquered_wood",Color("#ffe9c2"),.8);wood.uv1_scale=Vector3(1.7,1.7,1.0)
- var dark_wood:=NightJoinery.finish(&"old_wood",Color("#946c56"),.85)
- var inlay:=_mat(Color("#eac18a"),.7);var burgundy:=_mat(Color("#762b2a"),.76);var cream:=_mat(Color("#d1ac7a"),.78)
+ var wood:=NightJoinery.finish(&"lacquered_wood",Color("#bda98f"),.87);wood.uv1_scale=Vector3(1.7,1.7,1.0)
+ var dark_wood:=NightJoinery.finish(&"old_wood",Color("#806d60"),.9)
+ var inlay:=_mat(Color("#eac18a"),.7);var burgundy:=_mat(Color("#623035"),.76);var cream:=_mat(Color("#c0bba0"),.78)
  var brass:=_mat(Color("#b88a46"),.34);brass.metallic=.55
- var table:=NightJoinery.finish(&"old_wood",Color("#cca78f"),.91);table.uv1_scale=Vector3(4,4,1)
+ var table:=NightJoinery.finish(&"old_wood",Color("#917c6d"),.95);table.uv1_scale=Vector3(4,4,1)
  _box(self,Vector3(0,-.7,0),Vector3(24,.9,16),table)
  _box(self,Vector3(.4,.02,0),Vector3(14.55,.37,8.64),dark_wood)
  # Two inlaid board leaves, raised rims and a real center spine.

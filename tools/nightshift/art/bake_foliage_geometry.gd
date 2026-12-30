@@ -155,10 +155,35 @@ static func _soil(st:SurfaceTool,at:Vector3,r:float)->void:
    st.set_uv(Vector2(-1.,0.))
    st.add_vertex([center+Vector3.UP*.006,p,q][v])
 
-static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator)->void:
+# Continuous dark topsoil in the measured west curb strip. The existing
+# hardstand top is .021m and curb .120m; plant bed is only .010m above
+# the hardstand and strictly within the .68m visual bed.
+static func _soil_band(st:SurfaceTool,side:int)->void:
+ var rows:Array=[]
+ # Existing pipe supports end at x±4.37, flagstone lane begins at ±4.073.
+ # Narrow shared verge is x=±4.09..4.35; WEST only widens to 4.63 after
+ # the surveyed pipe end. All widths are in the original court-local axes.
+ var stations:=[-5.01,-4.75,-4.20,-3.7,-3.2,-2.7,-2.2,-1.7,-1.415]
+ if side<0:stations.append_array([-1.24,-.65,-.05,.55,1.15,1.75,2.24])
+ for i in stations.size():
+  var z:float=stations[i]
+  var wide:=side<0 and z>=-1.24
+  var x:=side*(4.36 if wide else 4.22)
+  var width:=.27 if wide else .12
+  if i==0 or i==stations.size()-1:width*=.72
+  rows.append([Vector3(x-width,.028,z),Vector3(x,.031,z),Vector3(x+width,.028,z)])
+ for i in rows.size()-1:
+  for j in 2:
+   var a:Vector3=rows[i][j];var b:Vector3=rows[i+1][j]
+   var c:Vector3=rows[i+1][j+1];var d:Vector3=rows[i][j+1]
+   for v:int in [0,2,1,0,3,2]:
+    st.set_normal(Vector3.UP);st.set_color(Color("#66523e") if (v==0 and j==1) or (v==2 and j==0) else Color("#4b4033"))
+    st.set_uv(Vector2(-1.,0.));st.add_vertex([a,b,c,d][v])
+
+static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator,ground:=true)->void:
  var yaw:=rng.randf_range(0.,TAU)
  var base:=at+Vector3.UP*.012
- if tile!=1 and w<.56:_soil(st,at,minf(.21,w*.48))
+ if ground and tile!=1 and w<.56:_soil(st,at,minf(.21,w*.48))
  var tone:=Color("#376847").lerp(Color("#88a653"),rng.randf_range(.15,.80))
  var grasses:=tile==2 and rng.randf()<.44
  var aspect:=rng.randf_range(.78,1.17)
@@ -242,10 +267,28 @@ static func rear(props:Node)->void:
   var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
   for z:float in [-1.,7.1]:_tree(st,Vector3(side*11.1,0.,z),5.0,rng,42)
   _tree(st,Vector3(side*14.,0.,-4.1),6.1,rng,26)
-  # Organized verge outside the van lane and actual door/cabin approach.
-  for i in 11:
-   var z:=-5.0+float(i)*.65+rng.randf_range(-.12,.12)
-   _shrub(st,Vector3(side*4.29,.0,z),rng.randf_range(.28,.47),rng.randf_range(.16,.33),3 if i%4==1 else 2,rng)
+  # Existing west curb (world z=-2.05..6.92 from environment survey).
+  # Make one continuous, low soil surface within its real safe width. Plant
+  # richer clustered broad leaves and blossoms without touching the lane.
+  if side<0:
+   _soil_band(st,-1)
+   for z:float in [-4.92,-4.20,-3.47,-2.61,-1.72]:
+    _shrub(st,Vector3(-4.22,.031,z),rng.randf_range(.24,.34),rng.randf_range(.15,.23),2,rng,false)
+   var groups:=[-1.08,-.63,-.04,.45,1.05,1.63,2.02]
+   for i in groups.size():
+    var z:float=groups[i]
+    var center:=Vector3(-4.36+rng.randf_range(-.065,.065),.031,z)
+    var blooming:=i in [0,2,4,5]
+    _shrub(st,center,rng.randf_range(.46,.61),rng.randf_range(.19,.34),3 if blooming else 1,rng,false)
+    if i in [0,1,3,5,6]:
+     var shift:=Vector3(.10 if i%2==0 else -.10,0.,.11 if i%2==0 else -.09)
+     _shrub(st,center+shift,rng.randf_range(.27,.39),rng.randf_range(.12,.22),1,rng,false)
+  else:
+   # East strip remains narrow along its surveyed mirrored pipe verge.
+   _soil_band(st,1)
+   for i in 11:
+    var z:=-5.0+float(i)*.65+rng.randf_range(-.12,.12)
+    _shrub(st,Vector3(4.22 if z<=-1.415 else 4.29,.031 if z<=-1.415 else .0,z),rng.randf_range(.28,.40),rng.randf_range(.16,.30),3 if i%4==1 else 2,rng,z>-1.415)
   for i in 11:
    var x:=side*(2.92+float(i)*.43)
    _shrub(st,Vector3(x,.0,6.42),rng.randf_range(.56,.82),rng.randf_range(.44,.82),3 if i%3==0 else 1,rng)

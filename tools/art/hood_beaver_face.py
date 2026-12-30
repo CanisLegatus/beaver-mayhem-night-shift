@@ -13,10 +13,29 @@ target=g.j['meshes'][0]['primitives'][0];attrs=target['attributes']
 # central face area has its triangles masked; never edit hood edge geometry,
 # head skeleton, skin weights or body. Beveled hood rim remains original.
 p=g.get(attrs['POSITION']).copy();j=g.get(attrs['JOINTS_0']);w=g.get(attrs['WEIGHTS_0']);i=g.get(target['indices']).reshape(-1,3).copy()
-head=(w*(j==3)).sum(1)>.85;pos=p[i].mean(1)
-ell=((pos[:,1]-1.567)/.105)**2+(pos[:,2]/.071)**2
-cut=head[i].all(1)&(pos[:,0]>.090)&(ell<1)
-print('human oval masked',cut.sum(),'tri')
+head=(w*(j==3)).sum(1)>.75;pos=p[i].mean(1)
+ids=np.nonzero(head[i].all(1))[0];tri=i[ids]
+# Original hood/face authoring exported three separate connected shells.
+# Identify them by exact geometric adjacency, not by arbitrary mask.
+_,weld=np.unique(np.round(p*10000).astype(int),axis=0,return_inverse=True)
+parent={}
+def find(x):
+ if x not in parent:parent[x]=x
+ while parent[x]!=x:parent[x]=parent[parent[x]];x=parent[x]
+ return x
+for abc in weld[tri]:
+ aa,bb,cc=map(find,abc);parent[bb]=aa;parent[cc]=aa
+groups={}
+for id_ in ids:groups.setdefault(find(weld[i[id_,0]]),[]).append(id_)
+groups=sorted(groups.values(),key=len,reverse=True)
+assert [len(x) for x in groups]==[1076,524,308], [len(x) for x in groups]
+# 524 is the main hood shell: untouched. 308 is superimposed front trim
+# caught inside new beaver muzzle (green detached dangling edges in R5).
+# The old 1076-piece human face should not remain as a second skin layer;
+# retain its lowest neck bridge only, which is hidden inside the collar.
+cut=np.zeros(len(i),bool);cut[groups[2]]=True
+human=np.array(groups[0]);cut[human]=pos[human,1]>1.462
+print('hood rim/human duplicate triangle removal',cut.sum(),'main hood untouched',len(groups[1]))
 target['indices']=g.acc(i[~cut].ravel(),5123 if i.max()<65536 else 5125)
 sampler_map={};image_map={};texture_map={}
 def texture(k):
@@ -58,12 +77,22 @@ for q in c.j['meshes'][0]['primitives']:
  if not len(tris):continue
  unique,inv=np.unique(tris,return_inverse=True)
  p0=(p[unique]-origin)*scale+dest
- normal=c.get(a['NORMAL'])[unique]/scale;normal/=np.linalg.norm(normal,axis=1)[:,None]
+ # Taper the lower existing cheek shell down and into the original collar,
+ # not a hard horizontal jaw end. Upper eye and muzzle are untouched.
+ u=np.clip((p0[:,1]-1.427)/.061,0,1);k=u*u*(3-2*u);dk=6*u*(1-u)/.061
+ sx=.60+.40*k;sz=.62+.38*k;sy=1+.022*dk
+ xy=(p0[:,0]-.060)*.40*dk;zy=p0[:,2]*.38*dk
+ p0[:,0]=.060+(p0[:,0]-.060)*sx
+ p0[:,2]*=sz
+ p0[:,1]-=.022*(1-k)
+ normal=c.get(a['NORMAL'])[unique]/scale
+ normal[:,0]/=sx;normal[:,2]/=sz;normal[:,1]=(normal[:,1]-xy*normal[:,0]-zy*normal[:,2])/sy
+ normal/=np.linalg.norm(normal,axis=1)[:,None]
  attrs={'POSITION':g.acc(p0,5126,True),'NORMAL':g.acc(normal,5126)}
  for key in ['TEXCOORD_0','TEXCOORD_1','COLOR_0']:
   if key in a:attrs[key]=g.acc(c.get(a[key])[unique],5126)
  if 'TANGENT'in a:
-  tan=c.get(a['TANGENT'])[unique].copy();tan[:,:3]*=scale;tan[:,:3]/=np.maximum(np.linalg.norm(tan[:,:3],axis=1)[:,None],1e-8)
+  tan=c.get(a['TANGENT'])[unique].copy();tan[:,:3]*=scale;tan[:,0]=sx*tan[:,0]+xy*tan[:,1];tan[:,2]=sz*tan[:,2]+zy*tan[:,1];tan[:,1]*=sy;tan[:,:3]/=np.maximum(np.linalg.norm(tan[:,:3],axis=1)[:,None],1e-8)
   attrs['TANGENT']=g.acc(tan,5126)
  attrs['JOINTS_0']=g.acc([[3,0,0,0]]*len(unique),5121);attrs['WEIGHTS_0']=g.acc([[1,0,0,0]]*len(unique),5126)
  g.j['meshes'][0]['primitives'].append({'attributes':attrs,'indices':g.acc(inv.ravel(),5123),'material':material(m)});total+=len(tris)

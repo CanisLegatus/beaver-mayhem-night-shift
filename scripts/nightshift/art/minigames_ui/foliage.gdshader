@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // Closed, folded geometry: opacity is never discarded, so stems read against the sky.
 // UV.y marks flexibility; roots stay put. No CPU animation or texture fetch.
 uniform sampler2D canopy_paint:repeat_enable,filter_linear_mipmap;
+uniform sampler2D soil_paint:repeat_enable,filter_linear_mipmap;
 varying vec3 world_pos;
 void vertex(){
  vec3 world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -22,6 +23,10 @@ void fragment(){
   vec3 pigment=texture(canopy_paint,(world_pos.xy+world_pos.zy*.37)*1.7).rgb;
   float tone=dot(pigment,vec3(.2126,.7152,.0722));
   color*=mix(.80,1.24,smoothstep(.29,.61,tone));
+ }
+ if(UV.x<-.5){
+  vec3 soil=texture(soil_paint,world_pos.xz*1.85).rgb;
+  color*=mix(.72,1.28,smoothstep(.15,.72,dot(soil,vec3(.2126,.7152,.0722))));
  }
  ALBEDO=color;
  ROUGHNESS=UV.x<-.5?.98:.74+.16*(1.-UV.y);

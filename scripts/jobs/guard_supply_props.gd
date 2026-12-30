@@ -374,6 +374,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
    old.free()
  workshop_model=_mount("workshop-r13",court_detail_model)
  workshop_model.name="AuthoredWorkshopEquipmentR13"
+ preload("res://scripts/nightshift/art/materials/workshop_finish.gd").apply(workshop_model)
  court_backdrop_model=_mount("court_backdrop",self,COURT_AT)
  rear_extensions=_mount("rear_yard_extensions",self,COURT_AT)
  rear_extensions.name="RearServiceDistrict"

@@ -1,0 +1,3 @@
+# R6 final focused visual correction
+
+Actual workmanship reference: caged bronze wall-mounted sconce on west workshop replaces existing pendant fixture, wired to the same breaker and reflected using its actual world transform. Corrected camera fixture electrical observation order, added actual matured-rain benchmark from an alternate human-height viewing angle. No rendering quality overrides. Six supports added to existing pipe plinths, existing curb continuity, real skin eye aperture correction for reused beaver rigs and raccoons. Narrow wood UV variation, shared workshop finish preserving decals and geometry, actual 3D seated opponents replace old sprite opponents in chess, Go and 21 (tested R5b on exact R5).

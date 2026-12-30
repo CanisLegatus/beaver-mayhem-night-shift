@@ -42,6 +42,10 @@ static func get_material(kind: StringName, variant: int = 0, wettable: bool = fa
  m.normal_texture = load(TEXTURE_ROOT + str(kind) + "_normal.png") as Texture2D
  m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
  m.texture_repeat = true
+ # R6 phase variation between the three cached painted-board palettes.
+ # Avoid identical chip and fiber positions on adjacent authored board batches.
+ if kind == &"painted_wood":
+  m.uv1_offset = [Vector3.ZERO,Vector3(.23,.31,0.),Vector3(.57,.14,0.)][v]
  # Bake AO is intentionally sparse. Disable separate AO texture sample here:
  # game direct lights/ambient remain authoritative; packed R available for ORM shaders.
  var tint := [Color.WHITE,Color(1.0,.955,.895),Color(.89,.955,1.0)][v] as Color

@@ -34,8 +34,11 @@ func light(mask:int,seconds:float,raining:=false)->void:
  if raining:
   t.weather.plan.kind="storm";t.weather.plan.start=seconds-24.;t.weather.plan.end=seconds+100.
  else:t.weather.plan.kind="clear"
- t.weather.observe(seconds)
- t.power_grid.state.mask=mask;t._sync_breaker_bank(true);t._refresh_environment()
+ t.power_grid.state.mask=mask;t._sync_breaker_bank(true)
+ t.weather.observe(seconds);t._refresh_environment()
+ if raining and is_instance_valid(t.weather.wet):
+  ck(t.weather.last_surface_damp>.80,"rain matured on real pavement")
+  ck(int(t.weather.wet_mat.get_shader_parameter("lamp_mask"))==(mask&127),"rain reflection follows actual breaker bank")
 func pose(eye:Vector3,target:Vector3,outside:bool,fov:=65.)->void:
  t.head_look.walk._set_outdoor(outside)
  t.camera.global_position=eye;t.camera.look_at(target,Vector3.UP)
@@ -93,6 +96,10 @@ func _test()->void:
  light(511,350.,true)
  pose(Props.COURT_AT+Vector3(-3.3,1.58,2.95),Props.COURT_AT+Vector3(-5.66,.86,1.24),true,73.)
  await shot("01-workshop-rain")
+ t.weather.plan.start=float(n.seconds)-55.;t.weather.observe(float(n.seconds));t._refresh_environment()
+ pose(Props.COURT_AT+Vector3(-4.2,1.20,-.35),Props.COURT_AT+Vector3(-5.96,.97,.85),true,63.)
+ await shot("01c-workshop-reference-angle")
+ pose(Props.COURT_AT+Vector3(-3.3,1.58,2.95),Props.COURT_AT+Vector3(-5.66,.86,1.24),true,73.)
  light(511,35.);await shot("01b-workshop-day")
  light(511,35.)
  pose(Vector3(2.42,1.62,-8.2),Vector3(0.,1.4,-12.),true,75.);await shot("02-front-day")

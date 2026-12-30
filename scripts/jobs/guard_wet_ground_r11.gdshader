@@ -7,6 +7,7 @@ uniform float flash;
 uniform bool broad_wetness=false;
 uniform float lamp_power=0.;
 uniform int lamp_mask=0;
+uniform vec3 west_fixture_point=vec3(-6.265,1.905,-.60);
 uniform sampler2D reflected_sky_atlas : filter_linear, repeat_disable;
 uniform bool sky_atlas_bound=false;
 uniform float sky_darkness=0.;
@@ -64,7 +65,7 @@ void fragment(){
  g+=((lamp_mask & 4) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(5.18,2.31,-18.43),.60) : 0.);
  g+=((lamp_mask & 2) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(-7.21,3.70,-19.58),.68) : 0.);
  g+=((lamp_mask & 8) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(7.21,3.70,-19.58),.68) : 0.);
- g+=((lamp_mask & 16) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(-6.37,2.41,.135),.65) : 0.);
+ g+=((lamp_mask & 16) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,west_fixture_point,.86) : 0.);
  g+=((lamp_mask & 32) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(6.37,2.41,-1.005),.65) : 0.);
  // The independently switched service door practical is also visible from the rear court.
  g+=((lamp_mask & 64) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(0.,2.025,-.71),.35) : 0.);
@@ -72,7 +73,7 @@ void fragment(){
  vec3 warm=vec3(1.,.58,.22)*g*lamp_power*1.72;
  // Reflected surface is a distinct optical layer, not a fully illuminated
  // diffuse material. Broken broad lobes show the warm paint over real cool sky.
- warm*=1.6;
+ warm*=1.85;
  vec3 pool_blue=mix(vec3(.39,.51,.64),vec3(.08,.18,.33),sky_darkness);
  vec3 cool=mix(pool_blue,sky,.68)*(.70+.30*fresnel)*(.95+.08*ripple*rain_amount);
  float depth=broad_wetness?edge*.81:edge;

@@ -1,0 +1,10 @@
+# R6 clinical visual corrections from real R5 screenshots
+R5 screenshot: canine eyes visibly improved, leave them untouched. Raccoon eyes were almost invisible in dark mask. Beaver/courier eyes read as closed black slits, and the hooded thief displayed floating green front trim and duplicate-head/jaw contour.
+
+The existing beaver has a coat sphere measured ~33.6 mm above the original cornea radius ~33 mm. Removed 404 existing triangles within that occluding cap; adjacent cheek and brow stay untouched. Original cornea vertices, UV, rig and eye position are unchanged. Continuous vertex pigment follows the ocular sphere: amber iris, dark pupil, warm pale sclera, very small non-emissive glint; standard PBR actual roughness .22. This also applies to the shared seated NPC rig. Exact numerical ray check across same 49 eye-disk sample points each: R5 left 12 axial/5 front, right 6 axial/2 front; R6 left 38/25, right 35/27, retaining surrounding socket occlusion. Godot mesh material import has actual vertex-color mode and varied luminance.
+
+Raccoon uses its original R5 pupil and mask mesh, not a new globe. Continuous amber/cream pigment is painted on the existing eye surface, actual PBR roughness .23, original R3 animations untouched. Both LODs remain identical in behavioral rules. No added draw calls, nodes, shaders, physics or events.
+
+Hooded thief's original head consists of 1076 triangle human shell, 524 main hood shell, 308 duplicate front trim. Remove 308 trim (detached green strands in R5) and excess old human shell, preserving lower neck bridge/main hood. Reuse shared original beaver face shell corrected with R6 cornea. Taper low cheek/jaw to collar; transform normal/tangent frame through exact taper Jacobian rather than leaving a lighting crease. Original hood/back/body and motion skeleton/animation retained. Total geometry reduced from R5 by 1438 triangles in this asset.
+
+Real visuals still require Godot render approval; no assertion of physical Android performance. Tests use actual imported assets and end-to-end fixed 60 FPS simulation, not synthetic screenshots.

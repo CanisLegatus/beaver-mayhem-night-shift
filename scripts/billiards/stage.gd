@@ -158,7 +158,7 @@ func _building() -> void:
  # Bench, brass-legged drinks ledge, numbered racks and three framed pool diagrams.
  for side:int in [-1,1]:
   var x:=side*2.48
-  Craft.mount(self,"club_bench",Vector3(x,0,-2.36),Vector3(1.,1.,1.),-side*PI*.5)
+  preload("res://scripts/nightshift/art/minigames_ui/club_seat.gd").mount(self,Vector3(x,0,-2.36),Vector3(1.,1.,1.),-side*PI*.5)
   _block(Vector3(x,.4,-2.36),Vector3(.66,.83,1.62))
   Craft.mount(self,"keepers_cabinet",Vector3(x,0,2.50),Vector3(.59,1.13,1.17),-side*PI*.5)
   Craft.mount(self,"salon_cup",Vector3(x,1.006,2.50))

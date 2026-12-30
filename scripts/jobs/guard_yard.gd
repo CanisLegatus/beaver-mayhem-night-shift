@@ -300,6 +300,7 @@ func set_power_available(enabled:bool)->void:
  if enabled==power_available:return
  power_available=enabled
  _refresh_yard_lights()
+ _sync_wet_practicals()
  if is_instance_valid(traffic):update_traffic(lighting_time)
 
 func set_yard_conditions(damp:float,rain:float)->void:
@@ -342,16 +343,37 @@ func register_rear_lights(props:Node)->void:
   var fixture:=Node3D.new();fixture.name="WorkshopEnamelFixture_"+str(side);ext.add_child(fixture)
   # Local coordinates of the side workshop walls. The two fixtures remain
   # in the rear district and follow its own visibility/prewarm/culling.
-  fixture.position=Vector3(side*6.37,2.50,.90 if side<0 else -.24)
-  _lathe(fixture,[Vector2(.16,.045),Vector2(.10,.095),Vector2(.035,.18),Vector2(-.025,.205),Vector2(-.045,.18)],enamel,"SpunWorkshopShade")
-  var lens_material:StandardMaterial3D=workshop_glass if side<0 else workshop_glass.duplicate()
+  var lens_material:StandardMaterial3D
+  var light:=SpotLight3D.new()
+  if side<0:
+   # Authored caged lantern against the measured clapboard face, above the
+   # bench/hose seam. Local origin is the wall mount; cage points inward +X.
+   fixture.position=Vector3(-6.455,2.035,.165)
+   var sconce:=preload("res://assets/nightshift/art/props/workshop-wall-lantern.glb").instantiate() as Node3D
+   sconce.name="WorkshopWallSconce";fixture.add_child(sconce)
+   for part:MeshInstance3D in sconce.find_children("*","MeshInstance3D",true,false):part.set_meta("guard_walk_collider",true)
+   var glass:=sconce.find_child("WorkshopSconceGlass",true,false) as MeshInstance3D
+   lens_material=glass.get_active_material(0).duplicate() as StandardMaterial3D
+   lens_material.emission_enabled=true;lens_material.emission=Color("#ff9d38")
+   glass.set_surface_override_material(0,lens_material)
+   light.position=Vector3(.19,-.13,0.)
+  else:
+   fixture.position=Vector3(side*6.37,2.50,-.24)
+   _lathe(fixture,[Vector2(.16,.045),Vector2(.10,.095),Vector2(.035,.18),Vector2(-.025,.205),Vector2(-.045,.18)],enamel,"SpunWorkshopShade")
+   lens_material=workshop_glass.duplicate()
+   _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],lens_material,"OpalWorkshopLens")
+   light.position.y=-.088
   workshop_lens_materials.append(lens_material)
-  _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],lens_material,"OpalWorkshopLens")
-  var light:=SpotLight3D.new();fixture.add_child(light);light.position.y=-.088
+  fixture.add_child(light)
   light.name="WorkshopWarmPool";light.light_color=Color("#ffb86b");light.spot_range=7.1;light.spot_angle=73.;light.spot_attenuation=.48;light.light_specular=.25
   light.shadow_enabled=false
   var direction:=Vector3(-side*.52,-1.,.31);light.basis=Basis.looking_at(direction)
   workshop_spots.append(light)
+  if side<0:
+   for child:Node in get_children():
+    if child.has_method("set_west_fixture_point"):child.set_west_fixture_point(light.global_position)
+ # Legacy yard inspection handle still refers to the first actual switched lens.
+ workshop_glass=workshop_lens_materials[0]
  if is_instance_valid(props.court_light):
   props.court_light.omni_range=4.4;props.court_light.omni_attenuation=1.05
  _refresh_yard_lights()
@@ -360,6 +382,12 @@ func set_breakers(mask:int)->void:
  if breaker_mask==mask:return
  breaker_mask=mask
  _refresh_yard_lights()
+ _sync_wet_practicals()
+
+func _sync_wet_practicals()->void:
+ for child:Node in get_children():
+  if child.has_method("sync_practical_reflections"):
+   child.sync_practical_reflections(breaker_mask&127 if power_available else 0)
 
 func _circuit(index:int)->bool:
  return power_available and (breaker_mask&(1<<index))!=0
@@ -409,12 +437,12 @@ func _refresh_yard_lights()->void:
  _set_practical(sack_spot,_circuit(0),2.85)
  _set_practical(street_lamp,_circuit(3),2.15)
  for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),4.1 if i==0 else 3.1)
- for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),4.15)
+ for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),3.25 if i==0 else 4.15)
  for i in front_lens_materials.size():
   var energy:=2.15 if _circuit(i) else 0.
   if front_lens_materials[i].emission_energy_multiplier!=energy:front_lens_materials[i].emission_energy_multiplier=energy
  for i in workshop_lens_materials.size():
-  var energy:=2.1 if _circuit(i+4) else 0.
+  var energy:=(1.68 if i==0 else 2.1) if _circuit(i+4) else 0.
   if workshop_lens_materials[i].emission_energy_multiplier!=energy:workshop_lens_materials[i].emission_energy_multiplier=energy
  if sack_moon_sheen and sack_moon_sheen.emission_energy_multiplier!=0.:sack_moon_sheen.emission_energy_multiplier=0.
 

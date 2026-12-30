@@ -101,6 +101,16 @@ for side in [-1,1]:
   if np.sign(a)!=side:continue
   for x in np.linspace(a,b,4):pier(s,x,5.63)
   for y in [.4,1.67]:s.box(((a+b)/2,y,5.569),(b-a,.105,.07),.011,'blue')
+ # Original twin service pipes are measured, not arbitrary bench decorations:
+ # steel axis x=side*4.57, y=.140/.270, z=-5.85..-2.16; three existing
+ # concrete footings x=side*4.37..4.77, top=.113. Put a small support
+ # riser on each actual concrete block, behind the upper pipe clamp.
+ for z in [-5.62,-4.05,-2.45]:
+  x=side*4.68
+  s.box((x,.123,z),(.120,.028,.155),.009,'stone')
+  s.box((x,.210,z),(.052,.182,.056),.010,'iron')
+  s.box((side*4.625,.275,z),(.135,.047,.061),.009,'blue')
+  for dz in [-.050,.050]:s.box((x,.145,z+dz),(.029,.031,.030),.006,'brass')
  # The access route around both sides, not across the vehicle or pedestrian gates.
  # Existing beveled flagstone route retained; overlay caused crossing edge artifacts.
  s.export('perimeter_'+('west' if side<0 else 'east'))
@@ -155,7 +165,7 @@ s.box((-6.137,2.705,.69),(.063,.082,4.71),.018,'blue')
 # common crest .120 and z extent -2.05..5.12. Their 30 mm open joints read
 # as broken floating strips. This single cast coping hugs the same curb;
 # +5 mm in height and +3 mm each side are appearance only (old colliders stay).
-s.box((-4.85,.06,1.535),(.176,.13,7.17),.018,'paver',tone=.98)
+s.box((-4.85,.06,2.435),(.176,.13,8.97),.018,'paver',tone=.98)
 s.export('workshop_bay')
 s=Sector()
 # Cladding segments are individually bounded by the existing openings, never spanning moving leaves.
