@@ -1,0 +1,57 @@
+name: Night Shift | release verified campaign
+on:
+  push:
+    branches: ['qa/ns-campaign-030-transfer']
+    paths: ['.github/workflows/night-shift-campaign-030-release.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+          fetch-depth: 70
+      - name: Transfer exact approved QA changes to main
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CanisLegatus/beaver-mayhem-night-shift ]]
+          [[ "$GITHUB_REF" == refs/heads/qa/ns-campaign-030-transfer ]]
+          [[ "$(git merge-base HEAD 8a94d79898380695e8d6b82c47510d1325881fd6)" == 8a94d79898380695e8d6b82c47510d1325881fd6 ]]
+          git fetch origin refs/heads/main
+          [[ "$(git rev-parse FETCH_HEAD)" == 9d5c4b86b78ab8bb4282d2800b891bde6c651afd ]]
+          work="$RUNNER_TEMP/ns-main"
+          git worktree add --detach "$work" 9d5c4b86b78ab8bb4282d2800b891bde6c651afd
+          git -C "$work" checkout 8a94d79898380695e8d6b82c47510d1325881fd6 -- assets/nightshift/apartment/CREDITS.md assets/nightshift/apartment/clock.ogg assets/nightshift/apartment/room.ogg scripts/backgammon/room.gd scripts/billiards/room.gd scripts/cards/shared/host.gd scripts/cards/shared/session_panel.gd scripts/cards/shared/stats.gd scripts/chess/room.gd scripts/go/room.gd scripts/intellectual/shared/guard_venue.gd scripts/intellectual/shared/host.gd scripts/intellectual/shared/store.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_drink_sound.gd scripts/jobs/guard_free_look.gd scripts/jobs/guard_shift_ledger.gd scripts/jobs/guard_sound.gd scripts/jobs/guard_supply_flow.gd scripts/kitchen/room.gd scripts/minigames/guard_durak_panel.gd scripts/minigames/guard_durak_stake.gd scripts/nightshift/apartment.gd scripts/nightshift/apartment_geometry.gd scripts/nightshift/campaign.gd scripts/nightshift/campaign_hud.gd scripts/nightshift/day_title.gd scripts/nightshift/front_menu.gd scripts/nightshift/pause_hud.gd scripts/nightshift/root.gd scripts/nightshift/victory_accent.gd scripts/twenty_one/room.gd tests/nightshift/apartment_visual.gd tests/nightshift/smoke.gd tools/release/night-shift-campaign-route.gd tools/release/night-shift-campaign-rules.gd tools/release/night-shift-minigame-controls.gd tools/release/night-shift-packed-boot.gd
+          cd "$work"
+          python3 - <<'PY'
+          import json,re,subprocess
+          from pathlib import Path
+          project=Path('project.godot')
+          s,n=re.subn(r'^config/version="0\.2\.3"$','config/version="0.3.0"',project.read_text(),flags=re.M)
+          assert n==1;project.write_text(s)
+          preset=Path('export_presets.cfg')
+          s,n=re.subn(r'^version/code=5$','version/code=6',preset.read_text(),flags=re.M)
+          assert n==1;preset.write_text(s)
+          marker=Path('tools/release/release-request.json')
+          assert json.loads(marker.read_text())=={'version':'0.2.3','tag':'v0.2.3','android_code':5,'publish':True}
+          marker.write_text(json.dumps({'version':'0.3.0','tag':'v0.3.0','android_code':6,'publish':True},separators=(',',':'))+'\n')
+          subprocess.run(['git','add','--','project.godot','export_presets.cfg','tools/release/release-request.json'],check=True)
+          expected=set('assets/nightshift/apartment/CREDITS.md assets/nightshift/apartment/clock.ogg assets/nightshift/apartment/room.ogg scripts/backgammon/room.gd scripts/billiards/room.gd scripts/cards/shared/host.gd scripts/cards/shared/session_panel.gd scripts/cards/shared/stats.gd scripts/chess/room.gd scripts/go/room.gd scripts/intellectual/shared/guard_venue.gd scripts/intellectual/shared/host.gd scripts/intellectual/shared/store.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_drink_sound.gd scripts/jobs/guard_free_look.gd scripts/jobs/guard_shift_ledger.gd scripts/jobs/guard_sound.gd scripts/jobs/guard_supply_flow.gd scripts/kitchen/room.gd scripts/minigames/guard_durak_panel.gd scripts/minigames/guard_durak_stake.gd scripts/nightshift/apartment.gd scripts/nightshift/apartment_geometry.gd scripts/nightshift/campaign.gd scripts/nightshift/campaign_hud.gd scripts/nightshift/day_title.gd scripts/nightshift/front_menu.gd scripts/nightshift/pause_hud.gd scripts/nightshift/root.gd scripts/nightshift/victory_accent.gd scripts/twenty_one/room.gd tests/nightshift/apartment_visual.gd tests/nightshift/smoke.gd tools/release/night-shift-campaign-route.gd tools/release/night-shift-campaign-rules.gd tools/release/night-shift-minigame-controls.gd tools/release/night-shift-packed-boot.gd project.godot export_presets.cfg tools/release/release-request.json'.split())
+          actual=set(subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().strip('\0').split('\0'))
+          assert actual==expected,(actual^expected)
+          PY
+          git diff --cached --stat
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Night Shift 0.3.0: story days, apartment and seamless minigames'
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == 9d5c4b86b78ab8bb4282d2800b891bde6c651afd ]]
+          git push origin HEAD:refs/heads/main
+          git rev-parse HEAD
+      - name: Start signed quick Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run night-shift-android-smoke.yml --repo "$GITHUB_REPOSITORY" --ref main -f publish=true -f unsigned_handoff=false -f quick_release=true
