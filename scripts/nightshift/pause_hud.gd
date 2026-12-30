@@ -1,5 +1,5 @@
 extends Control
-## Separate always-processing HUD layer; the shift itself is genuinely paused.
+## Separate always-processing HUD layer; both first-person scenes genuinely pause.
 signal pause_requested
 signal resume_requested
 signal menu_requested
@@ -13,9 +13,11 @@ var shade:ColorRect
 var resume_button:Button
 var menu_button:Button
 var watch:Control
+var apartment_mode:=false
+var pause_touch_id:=-1
 
-func setup(owner:Control)->void:
- watch=owner
+func setup(owner:Control,room_mode:=false)->void:
+ watch=owner;apartment_mode=room_mode
 
 func _ready()->void:
  process_mode=Node.PROCESS_MODE_ALWAYS
@@ -45,10 +47,10 @@ func _ready()->void:
  var title:=Label.new();title.text="ПАУЗА";title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  title.add_theme_font_override("font",HEAVY);title.add_theme_font_size_override("font_size",29)
  title.add_theme_color_override("font_color",GOLD);content.add_child(title)
- var note:=Label.new();note.text="Время смены остановлено.";note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ var note:=Label.new();note.text="Время и движение остановлены." if apartment_mode else "Время смены остановлено.";note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  note.add_theme_font_override("font",TEXT);note.add_theme_font_size_override("font_size",16)
  note.add_theme_color_override("font_color",PAPER);content.add_child(note)
- resume_button=_button("ResumeShift","Продолжить смену",19,resume_requested.emit);content.add_child(resume_button)
+ resume_button=_button("ResumeShift","Продолжить" if apartment_mode else "Продолжить смену",19,resume_requested.emit);content.add_child(resume_button)
  menu_button=_button("SaveAndMenu","Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
  set_paused(false)
 
@@ -61,10 +63,33 @@ func _draw_pause_icon()->void:
   pause_button.draw_rect(bar.grow(1.25),Color(0.025,0.04,0.06,.88))
   pause_button.draw_rect(bar,color)
 
+func _available()->bool:
+ if not is_instance_valid(watch) or not watch.is_visible_in_tree() or watch.has_meta("guard_warming"):return false
+ # Once the physical departure animation begins, don't capture a pause tap
+ # while its one-shot completion is already queued for the next scene.
+ return not apartment_mode or not bool(watch.get("exiting"))
+
 func _process(_dt:float)->void:
- if not is_instance_valid(watch):return
- var available:=watch.is_visible_in_tree() and not watch.has_meta("guard_warming")
+ var available:=_available()
  if pause_button.visible!=available and not shade.visible:pause_button.visible=available
+
+# Godot's raw touch input is dispatched before Control GUI input. The same
+# pause icon must win over the FPS look handler in either scene, and only
+# capture its own finger; unrelated movement/look touches still route normally.
+func _input(event:InputEvent)->void:
+ if Input.emulate_mouse_from_touch or not is_instance_valid(pause_button) or not pause_button.visible:return
+ if event is InputEventScreenTouch:
+  var touch:=event as InputEventScreenTouch
+  var inside:=pause_button.get_global_rect().has_point(touch.position)
+  if touch.pressed and not touch.canceled and pause_touch_id<0 and inside:
+   pause_touch_id=touch.index
+   get_viewport().set_input_as_handled()
+  elif not touch.pressed and touch.index==pause_touch_id:
+   pause_touch_id=-1
+   get_viewport().set_input_as_handled()
+   if inside and not touch.canceled and _available():pause_requested.emit()
+ elif event is InputEventScreenDrag and event.index==pause_touch_id:
+  get_viewport().set_input_as_handled()
 
 func _unhandled_input(event:InputEvent)->void:
  if shade.visible and event.is_action_pressed("ui_cancel"):
@@ -73,7 +98,8 @@ func _unhandled_input(event:InputEvent)->void:
 func set_paused(value:bool)->void:
  if not is_instance_valid(shade):return
  shade.visible=value
- pause_button.visible=not value and is_instance_valid(watch) and watch.is_visible_in_tree() and not watch.has_meta("guard_warming")
+ pause_touch_id=-1
+ pause_button.visible=not value and _available()
  if value:resume_button.grab_focus()
  else:resume_button.release_focus();menu_button.release_focus()
 
