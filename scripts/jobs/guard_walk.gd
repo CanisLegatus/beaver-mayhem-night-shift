@@ -2,7 +2,7 @@ extends Node
 ## One actual standing body in the same guard SubViewport. Colliders are
 ## built once from modeled geometry and purpose-built static furniture proxies.
 ## Rendering meshes and interaction targets remain independent of walk collision.
-const Stick=preload("res://scripts/jobs/guard_walk_stick.gd")
+const FPS=preload("res://scripts/systems/first_person_input.gd")
 const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Site=preload("res://scripts/jobs/guard_walk_site.gd")
 const MASK:=1<<25
@@ -17,18 +17,16 @@ const FRONT_YARD:=Rect2(-7.72,-18.67,15.44,12.85)
 const CHAIR:=Vector3(.02,.74,-3.28)
 # Same world-space stick convention as Копатель. A comfortable indoor
 # walking pace without making the much smaller booth hard to steer in.
-const WALK_SPEED:=2.05
+const WALK_SPEED:=FPS.WALK_SPEED
 # One physical heel strike per step, not a 0.36m shuffled sound loop.
 # At full stick the 0.88m stride yields 2.33 steps/s, a brisk walk.
-const STEP_DISTANCE:=.88
-const EYE_HEIGHT:=1.56
-const STICK_RANGE:=52.
-const STICK_DEAD_ZONE:=5.
-const MOVEMENT_WIDTH:=.42
-const FOOT_BANKS={
- "wood":[preload("res://assets/audio/jobs/guard/foley/step_wood_1.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_2.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_3.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_4.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_5.ogg"),preload("res://assets/audio/jobs/guard/foley/step_wood_6.ogg")],
- "stone":[preload("res://assets/audio/street/step_stone_a.ogg"),preload("res://assets/audio/street/step_stone_b.ogg"),preload("res://assets/audio/street/step_stone_c.ogg"),preload("res://assets/audio/street/step_stone_d.ogg"),preload("res://assets/audio/street/step_stone_e.ogg"),preload("res://assets/audio/street/step_stone_f.ogg")],
- "earth":[preload("res://assets/audio/street/step_grass_a.ogg"),preload("res://assets/audio/street/step_grass_b.ogg"),preload("res://assets/audio/street/step_grass_c.ogg"),preload("res://assets/audio/street/step_grass_d.ogg"),preload("res://assets/audio/street/step_grass_e.ogg"),preload("res://assets/audio/street/step_grass_f.ogg")]}
+const STEP_DISTANCE:=FPS.STEP_DISTANCE
+const EYE_HEIGHT:=FPS.EYE_HEIGHT
+const STICK_RANGE:=FPS.STICK_RANGE
+const STICK_DEAD_ZONE:=FPS.STICK_DEAD_ZONE
+const MOVEMENT_WIDTH:=FPS.MOVEMENT_WIDTH
+const FOOT_BANKS=FPS.FOOT_BANKS
+
 var t
 var head
 var body:CharacterBody3D
@@ -36,12 +34,16 @@ var pad:Control
 var button:Button
 var site
 var step_audio:AudioStreamPlayer3D
-var rng:=RandomNumberGenerator.new()
+var controls=FPS.new()
+var steps=FPS.Steps.new()
 var active:=false
 var suspended:=false
-var pointer:=-2
-var stick_origin:=Vector2.ZERO
-var axis:=Vector2.ZERO
+var pointer:int:
+ get:return controls.move_pointer
+var stick_origin:Vector2:
+ get:return controls.move_origin
+var axis:Vector2:
+ get:return controls.move_axis
 var input_paused:=false
 var previous_position:=STAND
 var current_position:=STAND
@@ -51,12 +53,16 @@ var support_y:=0.
 var step_support_valid:=false
 var vehicle_visible:=false
 var courier_visible:=false
-var pace:=0.
-var total_distance:=0.
+var pace:float:
+ get:return steps.pace
+var total_distance:float:
+ get:return steps.total_distance
 var collider_count:=0
 var outdoor:=false
-var foot:=-1
-var physical_steps:=0
+var foot:int:
+ get:return steps.last_index
+var physical_steps:int:
+ get:return steps.physical_steps
 var saved:=Transform3D.IDENTITY
 var saved_pos:=Vector3.ZERO
 var ignore_node:Node
@@ -74,12 +80,10 @@ var crossed_exit:=false
 var crossed_entrance:=false
 
 func setup(table,controller)->void:
- t=table;head=controller
+ t=table;head=controller;controls=head.controls
  button=t._button("Встать",Rect2(161,488,90,48),_toggle)
  button.name="GuardWalkToggle"
- pad=Stick.new();pad.size=Vector2(120,120)
- pad.mouse_filter=Control.MOUSE_FILTER_IGNORE;t.add_child(pad)
- pad.hide()
+ pad=FPS.make_stick(t)
  site=Site.new();t.space.add_child(site);site.setup(t)
  body=CharacterBody3D.new();body.name="PhysicalGuard"
  body.motion_mode=CharacterBody3D.MOTION_MODE_FLOATING
@@ -88,9 +92,8 @@ func setup(table,controller)->void:
  var shape:=CollisionShape3D.new();shape.position.y=.81
  var capsule:=CapsuleShape3D.new();capsule.radius=.16;capsule.height=1.30
  shape.shape=capsule;body.add_child(shape)
- step_audio=AudioStreamPlayer3D.new();step_audio.unit_size=1.;step_audio.max_distance=5.
- step_audio.volume_db=-18.;step_audio.bus=&"SFX";body.add_child(step_audio)
- rng.seed=hash([int(t.night.seed),"walk-foley"])
+ step_audio=FPS.make_step_player(body)
+ steps.rng.seed=hash([int(t.night.seed),"walk-foley"])
  # Build bounded static collision immediately, as part of the prewarm.
  # Rebind the authored moving leaves before static shell collision.
  var portals:Node3D=t.cozy.portals
@@ -263,9 +266,8 @@ func _can_move()->bool:
  return active and t.tea.phase!="sip" and not input_paused and not t.view_in_motion and not t._guard_asleep() and t.is_visible_in_tree() and not t.supply.open_now() and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view and (not t.has_method("guard_overlay_open") or not t.guard_overlay_open())
 
 func _release_stick()->void:
- axis=Vector2.ZERO
- pointer=-2
- if is_instance_valid(pad) and pad.visible:pad.hide()
+ controls.reset_move()
+ controls.sync_stick(pad,Vector2.ZERO)
 
 func refresh(blocked:bool,can_look:bool)->void:
  var usable:bool=not t._guard_asleep() and not t.view_in_motion and not blocked
@@ -288,7 +290,7 @@ func _reset_motion(at:Vector3)->void:
  support_y=at.y
  step_support_valid=false
  foot_bob=0.
- pace=0.
+ steps.reset_stride()
 
 func arrive_for_shift()->void:
  if not _ready_collision:return
@@ -296,7 +298,7 @@ func arrive_for_shift()->void:
  active=true;suspended=false;head.looking=true;head.peeking=false
  var eye:=ARRIVAL+Vector3.UP*EYE_HEIGHT
  var goal:=Transform3D(Basis.looking_at(GATE_TARGET-eye,Vector3.UP),eye)
- head._angles(goal.basis);head.wanted=goal;t.camera.transform=goal;t.camera.fov=65.
+ head._angles(goal.basis);head.wanted=goal;t.camera.transform=goal;t.camera.fov=FPS.WALK_FOV
  _set_outdoor(true)
  _supervise_view()
 
@@ -439,8 +441,10 @@ func toggle_door()->void:
  p.set_walk_door(not p.walk_door_open)
 
 func reset_input()->void:
- _release_stick()
- if is_instance_valid(head):head.pointer=-2
+ controls.reset_all()
+ controls.sync_stick(pad,Vector2.ZERO)
+ if is_instance_valid(step_audio):step_audio.stop()
+ if is_instance_valid(body):body.velocity=Vector3.ZERO
 
 func _notification(what:int)->void:
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
@@ -450,32 +454,11 @@ func _notification(what:int)->void:
   input_paused=false
 
 func input(e:InputEvent)->bool:
- if not _can_move():
-  _release_stick()
-  return false
- if e is InputEventScreenTouch:
-  if not e.pressed or e.canceled:
-   if e.index!=pointer:return false
-   _release_stick()
-   return true
-  if e.position.x>=t.table_hit.size.x*MOVEMENT_WIDTH:return false
-  # The left finger is never claimed for look, even if a different left
-  # touch is already down; the right finger owns rotation independently.
-  if pointer!=-2:return true
-  pointer=e.index
-  stick_origin=e.position
-  axis=Vector2.ZERO
-  pad.set("axis",axis)
-  pad.position=t.table_hit.position+stick_origin-pad.size*.5
-  pad.show()
-  return true
- if e is InputEventScreenDrag and e.index==pointer:
-  var offset:Vector2=e.position-stick_origin
-  var scale:=clampf((offset.length()-STICK_DEAD_ZONE)/(STICK_RANGE-STICK_DEAD_ZONE),0.,1.)
-  axis=offset.normalized()*scale
-  pad.set("axis",axis)
-  return true
- return false
+ var available:=_can_move()
+ if not available:_release_stick()
+ var consumed:=controls.move_input(e,t.table_hit.size.x,available)
+ controls.sync_stick(pad,t.table_hit.position)
+ return consumed
 
 func _sync_actor_collision()->void:
  var props=t.supply.props
@@ -496,14 +479,8 @@ func _physics_process(dt:float)->void:
   previous_position=current_position
   return
  previous_position=body.position
- var control:=axis
- control+=Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W)))
- control=control.limit_length()
- # Копатель basis: rotation around vertical only. Looking down or up does
- # not alter the horizontal move vector or its length.
- var basis:=Basis(Vector3.UP,head.yaw)
- var move:=basis.x*control.x+basis.z*control.y
- body.velocity=move*WALK_SPEED
+ var control:=controls.movement_axis()
+ body.velocity=FPS.horizontal_move(control,head.yaw)*WALK_SPEED
  if not control.is_zero_approx():body.move_and_slide()
  var point:=body.position
  point.x=clampf(point.x,-7.75,7.75)
@@ -530,18 +507,11 @@ func _physics_process(dt:float)->void:
   if absf(point.y-support_y)<.0002:point.y=support_y
  if not body.position.is_equal_approx(point):body.position=point
  current_position=body.position
- if dist>.0001:
-  pace+=dist;total_distance+=dist
-  if pace>=STEP_DISTANCE:
-   pace=fposmod(pace,STEP_DISTANCE)
-   physical_steps+=1
-   # A single voice can never restart an audible step mid-tail.
-   if is_instance_valid(t.sound) and t.sound._available() and not step_audio.playing:
-    var bank:Array=FOOT_BANKS.wood if _inside(body.position) else FOOT_BANKS.stone if body.position.z> -7.5 else FOOT_BANKS.earth
-    var next:=rng.randi_range(0,bank.size()-2) if foot>=0 else rng.randi_range(0,bank.size()-1)
-    if foot>=0 and next>=foot:next+=1
-    foot=next
-    step_audio.stream=bank[foot];step_audio.play()
+ if steps.advance(dist):
+  # Preserve the exact outdoor/indoor sound selection and availability gate.
+  var bank:Array=FOOT_BANKS.wood if _inside(body.position) else FOOT_BANKS.stone if body.position.z> -7.5 else FOOT_BANKS.earth
+  steps.play_recorded(step_audio,bank,is_instance_valid(t.sound) and t.sound._available())
+
  var outside_now:=not _inside(body.position)
  if outside_now!=outdoor:_set_outdoor(outside_now)
  _observe_front_and_gate(body.position)
