@@ -3,8 +3,8 @@ name: Night Shift | Android ARM64
 # request is the only push trigger; no release from a non-main ref.
 on:
   push:
-    branches: [main]
-    paths: ['tools/release/release-request.json']
+    branches: [main, 'build/night-shift-r4']
+    paths: ['tools/release/release-request.json', '.github/workflows/night-shift-android-smoke.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -35,7 +35,7 @@ jobs:
       - name: Validate explicit release intent and source identity
         id: intent
         env:
-          REQUESTED: ${{ github.event_name == 'push' || inputs.publish }}
+          REQUESTED: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) }}
         run: |
           set -euo pipefail
           if [[ "$REQUESTED" == true ]]; then
@@ -96,9 +96,9 @@ jobs:
       - name: Build and verify Night Shift ARM64 APK
         id: package
         env:
-          BEAVER_NIGHT_SHIFT_SIGNING_BUNDLE: ${{ secrets.BEAVER_NIGHT_SHIFT_SIGNING_BUNDLE }}
+          BEAVER_NIGHT_SHIFT_SIGNING_BUNDLE: ${{ github.ref == 'refs/heads/main' && secrets.BEAVER_NIGHT_SHIFT_SIGNING_BUNDLE || '' }}
           BEAVER_NIGHT_SHIFT_REQUIRE_REGISTERED: ${{ steps.intent.outputs.release == 'true' && '1' || '0' }}
-          BEAVER_NIGHT_SHIFT_SIGN_MODE: ${{ inputs.unsigned_handoff && 'unsigned' || 'auto' }}
+          BEAVER_NIGHT_SHIFT_SIGN_MODE: ${{ (github.ref != 'refs/heads/main' || inputs.unsigned_handoff) && 'unsigned' || 'auto' }}
           BEAVER_FOOLFISH_BIN_DIR: ${{ runner.temp }}/beaver-foolfish
         run: |
           set -euo pipefail
