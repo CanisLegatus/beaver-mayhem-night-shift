@@ -2,6 +2,7 @@ extends Control
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const CampaignLoan=preload("res://scripts/nightshift/campaign_loan.gd")
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardPayroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
@@ -137,6 +138,7 @@ func start_shift()->void:
  # The menu confirms discarding any saved watch before emitting start_requested.
  # Keep the independent account, stock, game/book data and campaign day.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity):return
+ if not shift.is_empty():CampaignLoan.withdraw(shift.night,inventory,card_games)
  shift={}
  save_local();_show_apartment("evening")
 func _show_apartment(phase:String)->void:
@@ -159,6 +161,7 @@ func _depart_apartment()->void:
  var seed:=randi_range(1,0x7ffffffe)
  shift=Night.create_shift(posmod(seed,10000),seed)
  shift.night[Campaign.KEY]=Campaign.create(campaign_day)
+ CampaignLoan.prepare(shift.night,inventory,card_games)
  save_local()
  _clear_pause_hud()
  _dispose(home_room);home_room=null;mode="intro"
@@ -187,6 +190,40 @@ func campaign_report()->bool:
  if mode!="shift" or shift.is_empty() or not Campaign.report(shift.night):return false
  _autosave()
  return true
+
+# Physical company-issued kit adapter. The canonical item lives in the
+# inventory store and belongs only to the current campaign watch.
+func campaign_loan_id()->String:
+ return CampaignLoan.loan_id(shift.night) if not shift.is_empty() else ""
+
+func campaign_loan_record()->Dictionary:
+ return CampaignLoan.record(shift.night,inventory) if not shift.is_empty() else {}
+
+func campaign_has_loan()->bool:
+ return not shift.is_empty() and CampaignLoan.taken(shift.night,inventory)
+
+func campaign_pickup_loan()->bool:
+ if mode!="shift" or shift.is_empty() or not is_instance_valid(table) or shift.night.finished:return false
+ var cell:Variant=table.get("company_cell")
+ if not is_instance_valid(cell) or not cell.available() or not is_instance_valid(table.head_look):return false
+ var head=table.head_look;var walk=head.walk
+ if head.tool!="company_loan" or not is_instance_valid(walk) or not walk.active or walk.outdoor:return false
+ var at:Vector3=cell.target_position()
+ if walk.horizontal(walk.body.position,at)>1.40 or table.camera.global_position.distance_to(at)>2.0:return false
+ if not CampaignLoan.pickup(shift.night,inventory):return false
+ cell.refresh()
+ _autosave()
+ return true
+
+func _mount_company_cell()->void:
+ if not is_instance_valid(table) or campaign_loan_record().is_empty():return
+ var script:=load("res://scripts/nightshift/company_cell.gd") as Script
+ if script==null:return
+ var cell:Node3D=script.new()
+ table.space.add_child(cell)
+ cell.setup(self)
+ table.cozy.mark_room(cell)
+ table.set("company_cell",cell)
 
 func campaign_allows_game(game_id:String)->bool:
  return mode!="shift" or shift.is_empty() or Campaign.allows_game(shift.night,game_id)
@@ -224,6 +261,7 @@ func continue_shift()->void:
  _mount_shift()
 func _mount_shift()->void:
  if is_instance_valid(table) or is_instance_valid(activity):return
+ if not shift.is_empty():CampaignLoan.prepare(shift.night,inventory,card_games)
  _clear_pause_hud()
  _clear_menu();_dispose(day_intro);day_intro=null;_dispose(home_room);home_room=null;mode="shift";sound.set_menu(false)
  var source:Script=load("res://scripts/jobs/freecell_table.gd")
@@ -235,6 +273,7 @@ func _mount_shift()->void:
  table.supply_stock=guard_stock;table.card_games=card_games;table.bind_book_inventory(self)
  if table.has_signal("game_victory"):table.connect("game_victory",campaign_record_win)
  table.setup(shift,_guard_action,low_quality)
+ _mount_company_cell()
  table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _fit_shift_frame()
  _install_pause_hud(table)
@@ -323,7 +362,9 @@ func _guard_action(command:String)->void:
   "exit_shift":
    if n[GuardPayroll.KEY].checkout!="receipt" or not table.can_leave_shift():return
    if not is_instance_valid(table.head_look.walk) or not table.head_look.walk.has_crossed_exit():return
-   _capture_shift();_clear_pause_hud();_clear_campaign_hud();shift={};_dispose(table);table=null;save_local();_show_apartment("dawn")
+   _capture_shift();_clear_pause_hud();_clear_campaign_hud()
+   CampaignLoan.withdraw(shift.night,inventory,card_games)
+   shift={};_dispose(table);table=null;save_local();_show_apartment("dawn")
   "back":
    if table.close_guard_overlay():return
    _capture_shift();show_menu();save_local()
