@@ -61,3 +61,5 @@ jobs:
             ${{ runner.temp }}/loan.log
           if-no-files-found: warn
           retention-days: 7
+
+# Trigger exact provisional source checks.
