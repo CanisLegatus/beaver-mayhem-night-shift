@@ -67,7 +67,7 @@ func _available()->bool:
  if not is_instance_valid(watch) or not watch.is_visible_in_tree() or watch.has_meta("guard_warming"):return false
  # Once the physical departure animation begins, don't capture a pause tap
  # while its one-shot completion is already queued for the next scene.
- return not apartment_mode or not bool(watch.get("exiting"))
+ return not apartment_mode or watch.get("exiting")!=true
 
 func _process(_dt:float)->void:
  var available:=_available()
@@ -84,7 +84,7 @@ func _input(event:InputEvent)->void:
   if touch.pressed and not touch.canceled and pause_touch_id<0 and inside:
    pause_touch_id=touch.index
    get_viewport().set_input_as_handled()
-  elif not touch.pressed and touch.index==pause_touch_id:
+  elif touch.index==pause_touch_id and (not touch.pressed or touch.canceled):
    pause_touch_id=-1
    get_viewport().set_input_as_handled()
    if inside and not touch.canceled and _available():pause_requested.emit()
