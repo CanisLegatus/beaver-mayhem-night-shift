@@ -1,4 +1,4 @@
-name: Night Shift | Shared physical FPS parity typed
+name: Night Shift | Shared FPS parity and audible PulseAudio spatial output
 on:
   push:
     branches: ['qa/ns-shared-fps-031']
@@ -33,6 +33,14 @@ jobs:
             godot --headless --check-only -s "res://$script" 2>&1 | tee "$RUNNER_TEMP/check-$(basename "$script").log"
             if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/check-$(basename "$script").log"; then exit 1; fi
           done
+      - name: Set up a real PulseAudio virtual output sink
+        run: |
+          set -euo pipefail
+          command -v pulseaudio >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils)
+          pulseaudio --start --exit-idle-time=-1 --log-target=file:"$RUNNER_TEMP/pulse.log"
+          pactl load-module module-null-sink sink_name=nightshift_test sink_properties=device.description=NightShiftQA
+          pactl set-default-sink nightshift_test
+          pactl info
       - name: Run real wide apartment touch, PC and actual mixer output
         run: |
           set -euo pipefail
@@ -40,7 +48,7 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg/cache"
           mkdir -p "$NIGHTSHIFT_CAPTURE_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
           command -v xvfb-run || sudo apt-get install -y xvfb xauth
-          timeout 210 xvfb-run -a -s '-screen 0 2560x1440x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/shared_fps_runtime.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/fps-apartment.log"
+          timeout 210 xvfb-run -a -s '-screen 0 2560x1440x24' godot --audio-driver PulseAudio --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/shared_fps_runtime.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/fps-apartment.log"
           grep -Fq 'SHARED_FPS_APARTMENT OK' "$RUNNER_TEMP/fps-apartment.log"
           if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/fps-apartment.log"; then exit 1; fi
       - name: Verify existing guard behavior from physical room and day intro
@@ -49,7 +57,7 @@ jobs:
           set -euo pipefail
           export XDG_DATA_HOME="$RUNNER_TEMP/guard-xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/guard-xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/guard-xdg/cache"
           mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
-          timeout 210 godot --headless --audio-driver Dummy -s res://tests/nightshift/shared_fps_runtime.gd -- --nightshift-test guard 2>&1 | tee "$RUNNER_TEMP/fps-guard.log"
+          timeout 210 godot --display-driver headless --audio-driver PulseAudio -s res://tests/nightshift/shared_fps_runtime.gd -- --nightshift-test guard 2>&1 | tee "$RUNNER_TEMP/fps-guard.log"
           grep -Fq 'SHARED_FPS_GUARD OK' "$RUNNER_TEMP/fps-guard.log"
           if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/fps-guard.log"; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -62,5 +70,6 @@ jobs:
             ${{ runner.temp }}/fps-apartment.log
             ${{ runner.temp }}/fps-guard.log
             ${{ runner.temp }}/fps-captures
+            ${{ runner.temp }}/pulse.log
           if-no-files-found: warn
           retention-days: 7
