@@ -150,6 +150,18 @@ static func horizontal_move(axis:Vector2,yaw:float)->Vector3:
  var basis:=Basis(Vector3.UP,yaw)
  return basis.x*axis.x+basis.z*axis.y
 
+## Exact standing camera interpolation from guard_walk: orientation is
+## unfiltered; position uses adjacent fixed physics samples and stride bob.
+static func render_eye(previous:Vector3,current:Vector3,distance:float,old_bob:float,dt:float)->Vector4:
+ var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.,1.)
+ var eye:=previous.lerp(current,fraction)
+ var traveled:=Vector2(previous.x-current.x,previous.z-current.z).length()
+ var motion:=traveled*Engine.physics_ticks_per_second
+ var stride_at_eye:=distance-traveled*(1.-fraction)
+ var bob:=.010*sin(stride_at_eye/STEP_DISTANCE*TAU) if motion>.06 else 0.
+ var smooth_bob:=lerpf(old_bob,bob,1.-exp(-dt*18.))
+ return Vector4(eye.x,eye.y+EYE_HEIGHT+smooth_bob,eye.z,smooth_bob)
+
 static func make_stick(parent:Control)->Control:
  var pad:=Stick.new()
  pad.size=Vector2(120,120)
