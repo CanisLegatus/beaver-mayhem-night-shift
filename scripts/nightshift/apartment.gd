@@ -115,6 +115,7 @@ func _ready()->void:
  action.text=action_caption.text;action.tooltip_text=action.text
  _fit_hud()
  resized.connect(_fit_hud)
+ surface.resized.connect(_fit_hud)
 
 func _recording(path:String,looped:bool)->AudioStream:
  if not ResourceLoader.exists(path):return null
@@ -183,7 +184,8 @@ func _process(dt:float)->void:
   previous_position=body.position;current_position=body.position
  var eye:=FPS.render_eye(previous_position,current_position,steps.total_distance,foot_bob,dt)
  foot_bob=eye.w
- camera.transform=Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch),Vector3(eye.x,eye.y,eye.z))
+ var target:=Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch),Vector3(eye.x,eye.y,eye.z))
+ if not camera.transform.is_equal_approx(target):camera.transform=target
  _refresh_context()
 
 func _apply_look()->void:
@@ -242,9 +244,10 @@ func _fit_hud()->void:
 func _refresh_context()->void:
  if not is_instance_valid(action) or not is_instance_valid(surface):return
  var available:=enabled and not exiting and not input_paused and _door_hit(surface.size*.5)
- action.visible=available
- action_caption.visible=available
- reticle.visible=enabled and not exiting and not input_paused
+ if action.visible!=available:action.visible=available
+ if action_caption.visible!=available:action_caption.visible=available
+ var show_reticle:=enabled and not exiting and not input_paused
+ if reticle.visible!=show_reticle:reticle.visible=show_reticle
 
 func _door_hit(screen:Vector2)->bool:
  if not is_instance_valid(camera) or not is_instance_valid(body):return false
