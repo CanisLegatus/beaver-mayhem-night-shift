@@ -109,23 +109,39 @@ func _test()->void:
  await shot("02_phone_ringing")
  await click_button(head.primary)
  expect(fixture.answer_count==1 and fixture.state.phase=="assigned","physical answer routes to campaign model")
+ expect(table.has_meta("campaign_phone_busy"),"immediate receiver lock")
+ fixture.state.due_report=true
+ head._activate()
+ expect(fixture.report_count==0,"rapid second tap cannot skip briefing")
+ fixture.state.due_report=false
  if not expect(await wait_for(func():return sound.checkout_voice_count>0,10000),"archival recording from handset"):quit(1);return
  expect(hud.subtitle_panel.visible and hud.subtitle_text.text==fixture.state.subtitle,"visible subtitle")
  expect(hud.objective.text.contains("Пятнашки"),"updated mission name")
  await shot("03_briefing")
- expect(await wait_for(func():return not table.has_meta("campaign_phone_busy"),14000),"handset hangs up")
+ # The CI llvmpipe renderer can take seconds per 3D frame. Advance the
+ # exact presentation clock deterministically, not real elapsed wall time.
+ for i in 80:
+  if not table.has_meta("campaign_phone_busy"):break
+  hud._process(.1)
+ if not expect(not table.has_meta("campaign_phone_busy"),"handset hangs up after recorded clip duration"):quit(1);return
  fixture.state.wins=1;fixture.state.due_report=true
- await create_timer(.15).timeout
+ hud._process(.15)
  if not expect(focus_phone(table),"refocus physical phone for report"):quit(1);return
  expect(head.primary.text=="Отзвониться" and head.secondary.text=="Заказать","report and original supplier separately available")
  expect(hud.progress_line.text=="Отзвонитесь начальству","completion reminder")
  await shot("04_report_reminder")
  await click_button(head.primary)
  expect(fixture.report_count==1 and fixture.state.phase=="reported","physical report")
- expect(await wait_for(func():return sound.checkout_voice_count>1,10000),"actual report voice")
+ for i in 15:
+  if sound.checkout_voice_count>1:break
+  hud._process(.1)
+ if not expect(sound.checkout_voice_count>1,"actual report voice"):quit(1);return
  expect(hud.subtitle_panel.visible and hud.progress_line.text=="Отчёт принят","report confirmation visible")
  await shot("05_report")
- expect(await wait_for(func():return not table.has_meta("campaign_phone_busy"),14000),"report receiver hangs up")
+ for i in 80:
+  if not table.has_meta("campaign_phone_busy"):break
+  hud._process(.1)
+ if not expect(not table.has_meta("campaign_phone_busy"),"report receiver hangs up"):quit(1);return
  if not expect(focus_phone(table),"phone stays accessible after report"):quit(1);return
  expect(head.primary.text=="Заказать","original supplier restored")
  await click_button(head.primary)
