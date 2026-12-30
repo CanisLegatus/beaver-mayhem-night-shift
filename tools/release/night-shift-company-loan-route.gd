@@ -120,6 +120,15 @@ func brief(instance)->bool:
  if not check(instance.campaign_status().phase=="assigned","answer actually assigns campaign"):return false
  return check(await wait_for(func():return not t.has_meta("campaign_phone_busy"),14000),"briefing handset released")
 
+func place_company(t,caption:String)->bool:
+ t.open_table_kit("solo")
+ if not await wait_for(func():return t.guard_overlay_kind=="kit_picker" and is_instance_valid(t.guard_overlay),5000):return false
+ for node in t.guard_overlay.find_children("*","Button",true,false):
+  if node is Button and node.text.contains(caption) and node.text.contains("выдано"):
+   node.pressed.emit()
+   return true
+ return false
+
 func win_fifteen(instance)->bool:
  var t=instance.table
  var venue=t.intellectual_venue
@@ -136,7 +145,7 @@ func win_fifteen(instance)->bool:
  walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false)
  walk.active=true;walk.suspended=false;walk.sit()
  if not check(await wait_for(func():return t.is_at_table() and not t.view_in_motion,5000),"physical chair seating completed"):return false
- if not check(venue.open_carried(),"real issued puzzle placed and opened"):return false
+ if not check(await place_company(t,"Пятнашки"),"actual issued puzzle picker button places and opens loan"):return false
  if not check(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session and not venue.host.busy(),15000),"actual game host resumed"):return false
  var game=venue.host
  var legal:Array=Mechanical.legal_actions(game.record.state)
@@ -172,7 +181,7 @@ func win_solitaire(instance)->bool:
  walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false)
  walk.active=true;walk.suspended=false;walk.sit()
  if not check(await wait_for(func():return t.is_at_table() and not t.view_in_motion,5000),"day2 physical chair seated"):return false
- if not is_instance_valid(t.card_game_host):t.open_card_games("solo")
+ if not check(await place_company(t,"Карты"),"actual issued card picker button places loan deck"):return false
  if not check(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel),12000),"physical solo host mounted"):return false
  var host=t.card_game_host
  var options:Array=host.session.provider.call("legal_actions",host.session.data.state,0)
