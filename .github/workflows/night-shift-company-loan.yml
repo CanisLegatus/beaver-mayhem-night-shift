@@ -1,0 +1,42 @@
+name: Night Shift | company issue model and route syntax
+on:
+  push:
+    branches: ['qa/ns-company-loan-026']
+    paths: ['.github/workflows/night-shift-company-loan.yml','scripts/nightshift/company_cell.gd','scripts/nightshift/campaign_loan.gd','scripts/nightshift/root.gd','tools/release/night-shift-company-loan-route.gd']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import unchanged real scenes plus company cell
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Parse company route and physical cell
+        run: |
+          set -euo pipefail
+          godot --headless --check-only -s scripts/nightshift/company_cell.gd
+          godot --headless --check-only -s tools/release/night-shift-company-loan-route.gd
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: company-issue-parse
+          path: ${{ runner.temp }}/import.log
+          if-no-files-found: warn
+          retention-days: 7
