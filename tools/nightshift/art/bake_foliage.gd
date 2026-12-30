@@ -25,4 +25,4 @@ func _initialize()->void:
   tris+=n.mesh.surface_get_array_len(0)/3;count+=1
  print("BAKED leaf batches=",count," tris=",tris," build_us=",elapsed)
  yard.free()
- quit(1 if failed or count!=7 else 0)
+ quit(1 if failed or count!=8 else 0)

@@ -1,21 +1,21 @@
 {
   "painted_wood": {
     "family": "board",
-    "roughness": 0.78,
+    "roughness": 0.88,
     "metallic": 0.0,
-    "normal_strength": 0.22
+    "normal_strength": 0.15
   },
   "old_wood": {
     "family": "grain",
-    "roughness": 0.83,
+    "roughness": 0.91,
     "metallic": 0,
-    "normal_strength": 0.26
+    "normal_strength": 0.18
   },
   "lacquered_wood": {
     "family": "grain",
-    "roughness": 0.45,
+    "roughness": 0.7,
     "metallic": 0,
-    "normal_strength": 0.16
+    "normal_strength": 0.12
   },
   "painted_metal": {
     "family": "enamel",
@@ -49,15 +49,15 @@
   },
   "concrete": {
     "family": "stone",
-    "roughness": 0.88,
+    "roughness": 0.96,
     "metallic": 0,
-    "normal_strength": 0.22
+    "normal_strength": 0.12
   },
   "asphalt": {
     "family": "stone",
-    "roughness": 0.92,
+    "roughness": 0.97,
     "metallic": 0,
-    "normal_strength": 0.18
+    "normal_strength": 0.12
   },
   "brick": {
     "family": "clay",
@@ -67,9 +67,9 @@
   },
   "rubber": {
     "family": "rubber",
-    "roughness": 0.88,
+    "roughness": 0.96,
     "metallic": 0,
-    "normal_strength": 0.13
+    "normal_strength": 0.1
   },
   "leather": {
     "family": "hide",

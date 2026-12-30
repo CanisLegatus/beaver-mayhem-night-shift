@@ -43,6 +43,7 @@ static func _hide_old_leaves(root:Node)->void:
 # Static sculpted vegetation is authored offline (tools/nightshift/art/bake_foliage.gd).
 # These are local-space, region-sized batches, not quads or raster backgrounds.
 const BATCHES={
+ "R12 workshop gardens":preload("res://assets/nightshift/art/minigames_ui/r12_workshop_gardens.res"),
  "R12 front perimeter -1":preload("res://assets/nightshift/art/minigames_ui/r12_front_perimeter_-1.res"),
  "R12 front perimeter 1":preload("res://assets/nightshift/art/minigames_ui/r12_front_perimeter_1.res"),
  "R12 rear planted border -1":preload("res://assets/nightshift/art/minigames_ui/r12_rear_planted_border_-1.res"),
@@ -70,6 +71,7 @@ static func rear(props:Node)->void:
  for node:Node in [props.court,props.court_detail_model,props.court_backdrop_model,ext]:
   if is_instance_valid(node):apply(node);_hide_old_leaves(node)
  ext.set_meta("r12_rear_foliage",true)
+ if is_instance_valid(props.court_detail_model):_add_batch(props.court_detail_model,"R12 workshop gardens",24.)
  for side in [-1,1]:_add_batch(ext,"R12 rear planted border "+str(side),35.)
  var b:=props.court_backdrop_model as Node3D
  if is_instance_valid(b):_add_batch(b,"R12 backdrop canopy",65.)

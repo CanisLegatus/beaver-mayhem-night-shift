@@ -42,9 +42,7 @@ func pose(eye:Vector3,target:Vector3,outside:bool,fov:=65.)->void:
  t.camera.projection=Camera3D.PROJECTION_PERSPECTIVE;t.camera.fov=fov
  t._refresh_environment()
 func shot(label:String)->void:
- var filter:=OS.get_environment("NIGHTSHIFT_ART_CAPTURE_FILTER")
- if not filter.is_empty() and not label in filter.split(","):return
- await frames(3)
+ await frames(1)
  var v:SubViewport=t.viewport
  if DisplayServer.get_name()!="headless" and not out.is_empty():
   var im:=v.get_texture().get_image();ck(im!=null and not im.is_empty(),"real rendered "+label)
@@ -53,6 +51,7 @@ func shot(label:String)->void:
  print("ART_FRAME ",label," visible_draws=",v.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)," triangles=",v.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)," video_mem=",Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
 func _test()->void:
  root.size=Vector2i(1280,720)
+ if OS.get_environment("NIGHTSHIFT_ART_CAPTURE_SMALL")=="1":root.size=Vector2i(960,540)
  out=OS.get_environment("NIGHTSHIFT_ART_CAPTURE_DIR")
  if not out.is_empty():DirAccess.make_dir_recursive_absolute(out)
  var hand:=Watch.create_shift(0,13);n=hand.night
@@ -63,6 +62,8 @@ func _test()->void:
  if not Context.checked_in(t):printerr("FAIL check-in fixture");quit(2);return
  t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  t.set_process(false);t.space.process_mode=Node.PROCESS_MODE_DISABLED
+ t.head_look.walk.set_physics_process(false);t.head_look.set_process(false)
+ if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  Engine.time_scale=.00001
  # Permanent scene, same poses for baseline/after, no decorative photograph.
  light(511,350.,true)
@@ -79,15 +80,16 @@ func _test()->void:
  light(0,350.);await shot("08-interior-blackout")
  light(511,350.)
  pose(Vector3(0,1.447,-3.420),Vector3(0,.808,-3.808),false,65.);await shot("09-desk-solitaire")
- var dog:Node3D=t.cozy.dog;var center:=dog.global_position+Vector3.UP*.35
- pose(center+Vector3(.85,.38,1.05),center,false,54.);await shot("11-zhuchka")
+ light(511,35.)
+ var dog:Node3D=t.cozy.dog
+ pose(Vector3(1.34,.98,-1.94),Vector3(1.907,.635,-1.326),false,54.);await shot("11-zhuchka")
  var c=t.raccoons;c.state.phase="active";c.state.last=float(n.seconds)
  for a:Dictionary in c.state.actors:
   a.phase="yard";a.pos=Vector3(float(a.side)*(1.8+float(a.id%6)*.6),.04,-6.8-float(a.id%5)*1.1);a.next=0.
  c.advance(.02)
  if not c.actors.is_empty():
   var p:Vector3=c.actors[0].node.global_position+Vector3.UP*.32
-  pose(p+Vector3(1.15,.42,1.0),p,true,50.);await shot("12-raccoon")
+  pose(p+Vector3(.28,.12,.68),p,true,50.);await shot("12-raccoon")
  n.stage="approach";n.progress=.5;t.yard.observe(n,.02)
  if t.yard.thief.visible:
   var p:Vector3=t.yard.thief.global_position+Vector3.UP*.80
@@ -95,6 +97,7 @@ func _test()->void:
  t.supply.props.show_delivery("knock",{},1.)
  var q:Vector3=t.supply.props.courier.global_position+Vector3.UP*.85
  pose(q+Vector3(1.4,.6,1.85),q,true,55.);await shot("14-courier")
+ light(511,350.)
  pose(Vector3(2.42,1.62,-8.2),Vector3(0.,1.4,-12.),true,75.)
  c.state.service_due=float(n.seconds)-14.;c.state.service_at=c.state.service_due;c.state.service_end=float(n.seconds)+52.;c.state.phase="service";c.state.service_started=true;c.state.service_failure_selected=false
  for a:Dictionary in c.state.actors:a.panic_at=float(n.seconds)

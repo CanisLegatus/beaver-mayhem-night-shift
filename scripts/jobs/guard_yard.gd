@@ -141,7 +141,7 @@ func setup(_high_quality:=true)->void:
  # Each curved pole and lens is authored in the yard GLB. Lights
  # sit in their actual heads; no duplicate proxy poles or floating lenses.
  lamp=OmniLight3D.new();lamp.position=Vector3(2.36,3.35,-9.55);lamp.light_color=Color("#ffc984")
- lamp.name="CourtyardWarmPool";lamp.omni_range=6.4;lamp.omni_attenuation=1.13;add_child(lamp)
+ lamp.name="CourtyardWarmPool";lamp.omni_range=8.1;lamp.omni_attenuation=.9;lamp.light_specular=.32;add_child(lamp)
  lamp_glass=_mat("#fed99a",.44)
  lamp_glass.emission_enabled=true;lamp_glass.emission=Color("#ffb062")
  _split_front_lenses(facility)
@@ -157,7 +157,7 @@ func setup(_high_quality:=true)->void:
  sack_spot=SpotLight3D.new();sack_spot.name="CentralPoleDownlight"
  sack_spot.position=Vector3(2.36,3.35,-9.55)
  sack_spot.basis=Basis.looking_at(Vector3(.0,.06,-10.65)-sack_spot.position)
- sack_spot.light_color=Color("#ffd5a1");sack_spot.spot_range=6.2;sack_spot.spot_angle=40.;sack_spot.spot_attenuation=1.06
+ sack_spot.light_color=Color("#ffd5a1");sack_spot.spot_range=6.2;sack_spot.spot_angle=47.;sack_spot.spot_attenuation=.85;sack_spot.light_specular=.24
  sack_spot.shadow_enabled=false;add_child(sack_spot)
  _bind_wet_surfaces(facility)
  _refresh_yard_lights()
@@ -255,7 +255,7 @@ func _yard_spot(at:Vector3,target:Vector3,tint:Color,angle:float)->void:
  var spot:=SpotLight3D.new()
  spot.name="YardFloodlight";spot.position=at;spot.basis=Basis.looking_at(target-at)
  spot.light_color=tint;spot.spot_angle=angle;spot.spot_range=7.6
- spot.spot_attenuation=1.55;spot.shadow_enabled=false
+ spot.spot_attenuation=1.02;spot.light_specular=.28;spot.shadow_enabled=false
  add_child(spot);yard_spots.append(spot)
 
 # A local material override preserves authored PBR normal maps and applies
@@ -339,7 +339,7 @@ func register_rear_lights(props:Node)->void:
   workshop_lens_materials.append(lens_material)
   _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],lens_material,"OpalWorkshopLens")
   var light:=SpotLight3D.new();fixture.add_child(light);light.position.y=-.088
-  light.name="WorkshopWarmPool";light.light_color=Color("#ffd0a1");light.spot_range=5.2;light.spot_angle=48.;light.spot_attenuation=1.10
+  light.name="WorkshopWarmPool";light.light_color=Color("#ffc47b");light.spot_range=6.0;light.spot_angle=63.;light.spot_attenuation=.73;light.light_specular=.25
   light.shadow_enabled=false
   var direction:=Vector3(-side*.65,-1.,.20);light.basis=Basis.looking_at(direction)
   workshop_spots.append(light)
@@ -396,11 +396,11 @@ func _refresh_yard_lights()->void:
  # No dusk automation: every energized breaker runs its actual fixture,
  # even in daylight. Central omni and focused pool share one physical lamp.
  practical_dial=1. if _circuit(0) else 0.
- _set_practical(lamp,_circuit(0),3.75)
- _set_practical(sack_spot,_circuit(0),3.35)
+ _set_practical(lamp,_circuit(0),3.1)
+ _set_practical(sack_spot,_circuit(0),2.85)
  _set_practical(street_lamp,_circuit(3),2.15)
- for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),5.4 if i==0 else 3.8)
- for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),4.2)
+ for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),4.1 if i==0 else 3.1)
+ for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),3.7)
  for i in front_lens_materials.size():
   var energy:=2.15 if _circuit(i) else 0.
   if front_lens_materials[i].emission_energy_multiplier!=energy:front_lens_materials[i].emission_energy_multiplier=energy

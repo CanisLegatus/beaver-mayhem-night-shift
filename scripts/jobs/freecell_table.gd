@@ -619,7 +619,7 @@ func _build_scene()->void:
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
-  lamp.omni_range=1.35;lamp.light_color=Color("#ffb454");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
+  lamp.omni_range=1.7;lamp.light_specular=.25;lamp.light_color=Color("#ffcc8e");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
   preload("res://scripts/nightshift/art/lighting/dust.gd").attach(lamp)
   # Use a private copy of the bundled font to avoid changing other UI.
   card_font=ThemeDB.fallback_font.duplicate() as FontFile
@@ -1135,7 +1135,7 @@ func _apply_booth_light()->void:
  var room_enabled:bool=lamp_on and powered
  var door_enabled:bool=powered and power_grid!=null and power_grid.is_on(6)
  shed_light.visible=enabled
- shed_light.light_energy=lerpf(.65,1.15,local_darkness) if enabled else 0.0
+ shed_light.light_energy=lerpf(.48,.82,local_darkness) if enabled else 0.0
  card_fill.visible=enabled
  card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
  cozy.set_lamp(enabled,local_darkness,powered,room_enabled,door_enabled)
@@ -1867,11 +1867,27 @@ func _process(dt:float)->void:
 
 
 var _pane_rain:float=-1.
+var _blue_sky_bounce:DirectionalLight3D
+
 
 func _refresh_environment()->void:
  var transition:float=yard.darkness(night.seconds)
  var toward:Vector3=sky.update_sky(night.seconds,GuardNight.duration(night),int(night.get("clock_profile",0)))
  sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
+ # One inexpensive, shadowless sky hemisphere approximation, exclusively on
+ # exterior geometry: room-marked furniture/card ink cannot acquire blue light
+ # through an opaque wall. This is natural skylight, not a powered fixture.
+ if not is_instance_valid(_blue_sky_bounce):
+  _blue_sky_bounce=DirectionalLight3D.new()
+  _blue_sky_bounce.name="NightExteriorSkyBounce"
+  _blue_sky_bounce.rotation_degrees=Vector3(-39.,-43.,0.)
+  _blue_sky_bounce.light_cull_mask=1
+  _blue_sky_bounce.shadow_enabled=false
+  _blue_sky_bounce.light_specular=.18
+  _blue_sky_bounce.light_color=Color("#83b9ff")
+  space.add_child(_blue_sky_bounce)
+ _blue_sky_bounce.light_energy=transition*lerpf(.36,.29,weather.rain)
+ _blue_sky_bounce.visible=transition>.002
  var rain:float=weather.rain
  var outage:bool=not yard.power_available
  var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
@@ -1895,12 +1911,12 @@ func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:boo
  sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
  ambient.environment.background_color=Color("#7e7670").lerp(Color("#172a4a"),transition)
  var sky_fill:=Color("#e4dac4").lerp(Color("#b2c7d8"),cloud_shade*.82)
- ambient.environment.ambient_light_color=sky_fill.lerp(Color("#5376a9"),transition)
- ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.008,transition)
+ ambient.environment.ambient_light_color=sky_fill.lerp(Color("#789edc"),transition)
+ ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.095,transition)
  ambient.environment.fog_enabled=true
  ambient.environment.fog_sky_affect=0.
  ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
- ambient.environment.fog_light_color=ambient.environment.ambient_light_color*lerpf(.66,.015,transition)
+ ambient.environment.fog_light_color=ambient.environment.ambient_light_color*lerpf(.66,.26,transition)
 
 func _setup_flashlight()->void:
  if not is_instance_valid(supply):return

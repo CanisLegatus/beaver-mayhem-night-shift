@@ -17,6 +17,8 @@ for name in "$apk" "$stockfish_source" "$strategy_source" "$license_source"; do
 done
 : "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GODOT_TEMPLATES_HOME:?}" "${BEAVER_FOOLFISH_BIN_DIR:?provide locked FoolFish native binaries}"
 tool="$ANDROID_HOME/build-tools/35.0.1"
+ndk="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
+test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" || { echo "Missing NDK r28c: $ndk" >&2; exit 1; }
 release_required="${BEAVER_NIGHT_SHIFT_REQUIRE_REGISTERED:-0}"
 [[ "$release_required" == 0 || "$release_required" == 1 ]]
 sign_mode="${BEAVER_NIGHT_SHIFT_SIGN_MODE:-auto}"

@@ -26,7 +26,7 @@ func shot(name:String)->void:
  root.get_texture().get_image().save_png(capture.path_join(name+".png"))
  RenderingServer.render_loop_enabled=false
 func yard_on()->bool:
- return table.yard.lamp.visible and table.yard.lamp.light_energy>1.3 and table.yard.yard_spots.size()==2 and table.yard.yard_spots.all(func(l):return l.visible and l.light_energy>3.5)
+ return table.yard.lamp.visible and table.yard.lamp.light_energy>1.3 and table.yard.yard_spots.size()==2 and table.yard.yard_spots.all(func(l):return l.visible and l.light_energy>3.0)
 func yard_off()->bool:
  return not table.yard.lamp.visible and table.yard.lamp.light_energy==0.0 and table.yard.yard_spots.all(func(l):return not l.visible and l.light_energy==0.0)
 func _test()->void:
@@ -66,7 +66,7 @@ func _test()->void:
  ck(table.power_available and table.attention.state.power and table.tea.power_available,"fifth correct pattern restores the whole electrical circuit")
  ck(yard_off() and table.shed_light.light_energy==0. and table.alarm_face.visible,"repair restores mains and clock but no automatic lighting")
  PowerFixture.all_on(table)
- ck(yard_on() and table.shed_light.light_energy>1.0,"manual breakers restore lighting")
+ ck(yard_on() and table.shed_light.light_energy>.75,"manual breakers restore lighting")
  await create_timer(.8).timeout;await shot("repair-success")
  table._set_view(true,false);table._process(.15);await shot("yard-restored")
  ck(yard_on(),"all exterior fixtures remain lit when player returns to window")

@@ -48,17 +48,24 @@ static func _facet(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,co:Color,flex:fl
   st.set_normal(normal);st.set_color(co);st.set_uv(Vector2(0,flex));st.add_vertex(point)
 
 static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,flex:float=1.)->void:
- var along:=tip-root
- var crosswise:=Vector3(-along.z,0,along.x).normalized()*width
- if crosswise.length_squared()<.000001:crosswise=Vector3.RIGHT*width
- var middle:=root+along*.48
- var spine:=middle+Vector3.UP*width*.42
- var l:=middle-crosswise
- var r:=middle+crosswise
- _facet(st,root,l,spine,co.darkened(.055),flex*.5)
- _facet(st,l,tip,spine,co,flex)
- _facet(st,tip,r,spine,co.lightened(.045),flex)
- _facet(st,r,root,spine,co,flex*.5)
+ # Curved elliptical leaf, thick rounded silhouette and smooth crown.
+ var direction:=tip-root
+ var across:=Vector3(-direction.z,0,direction.x).normalized()*width*1.35
+ if across.length_squared()<.000001:across=Vector3.RIGHT*width
+ var points:Array=[]
+ for frac in [0.,.24,.55,.80,1.]:
+  var t:=float(frac)
+  var center:=root+direction*t+Vector3.UP*sin(t*PI)*width*.9
+  var radius:=pow(maxf(0.,sin(t*PI)),.58)
+  var crown:=Vector3.UP*width*.36*radius
+  points.append([center-across*radius,center+crown,center+across*radius])
+ for row in 4:
+  for strip in 2:
+   var a:Vector3=points[row][strip];var b:Vector3=points[row][strip+1]
+   var c:Vector3=points[row+1][strip+1];var d:Vector3=points[row+1][strip]
+   var shade:=co.lightened(.035*float(strip)-.07*(1.-float(row)/4.))
+   if a.distance_squared_to(b)>.00000001:_facet(st,a,b,c,shade,flex)
+   if c.distance_squared_to(d)>.00000001:_facet(st,a,c,d,shade,flex)
 
 static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,detail:int)->void:
  # Five overlapping lobes, each a convex lens with a silhouette independent of view.
@@ -83,20 +90,20 @@ static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:Random
  var yaw:=rng.randf_range(0.,TAU)
  var base:=at+Vector3.UP*.012
  var tone:=Color("#396948").lerp(Color("#789844"),rng.randf())
- for j in 9:
+ for j in 7:
   var a:=yaw+float(j)*2.399
-  var radius:=w*(.44 if j<6 else .23)
-  _leaf(st,base,base+Vector3(cos(a)*radius,h*(.48 if j<6 else .9),sin(a)*radius),w*.078,tone, .8)
+  var radius:=w*(.52 if j<5 else .28)
+  _leaf(st,base,base+Vector3(cos(a)*radius,h*(.50 if j<5 else .9),sin(a)*radius),w*.155,tone, .8)
  if tile!=3:return
  # Cluster of warm, cup-shaped flowers, just above the outer rosette.
  for j in 3:
   var a:=yaw+float(j)*2.094
   var center:=base+Vector3(cos(a)*w*.15,h*.91,sin(a)*w*.15)
   _leaf(st,base,center,.008,Color("#597449"),.75)
-  var c:=Color("#d56a43") if j%2==0 else Color("#dcaa4f")
+  var c:=Color("#d66d43") if j%2==0 else Color("#efbb5a")
   for k in 5:
    var t:=a+float(k)*TAU/5.
-   _leaf(st,center,center+Vector3(cos(t)*w*.080,h*.048,sin(t)*w*.080),w*.028,c,.9)
+   _leaf(st,center,center+Vector3(cos(t)*w*.102,h*.075,sin(t)*w*.102),w*.045,c,.9)
   _facet(st,center+Vector3(-.011,.008,0),center+Vector3(.011,.008,0),center+Vector3(0,.019,.011),Color("#eccb70"),.9)
 
 static func _commit(root:Node3D,st:SurfaceTool,label:String,limit:=60.)->void:
@@ -143,6 +150,14 @@ static func rear(props:Node)->void:
  ext.set_meta("r12_rear_foliage",true)
  # Rear extension imports in local coordinate frame offset by court -0.765.
  var rng:=RandomNumberGenerator.new();rng.seed=176449
+ # Fill the real court_detail planted bed groups identified in GLTF source.
+ # No geometry is added to the bicycle, walk approach, or vehicle lane.
+ var beds:=SurfaceTool.new();beds.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for group:Vector3 in [Vector3(-6.14,0,.70),Vector3(-6.28,0,4.40),Vector3(-7.20,0,6.03),Vector3(6.65,0,6.08)]:
+  for k in 6:
+   var angle:=float(k)*2.399
+   _shrub(beds,group+Vector3(cos(angle)*.30,.025,sin(angle)*.33),rng.randf_range(.43,.64),rng.randf_range(.27,.42),3 if k%2==0 else 2,rng)
+ _commit(props.court_detail_model,beds,"R12 workshop gardens",24.)
  for side:int in [-1,1]:
   var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
   for z:float in [-1.,7.1]:_tree(st,Vector3(side*11.1,0.,z),5.0,rng,42)

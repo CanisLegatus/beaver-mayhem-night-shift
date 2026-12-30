@@ -53,13 +53,16 @@ func _run()->void:
  if baseline:
   quit(failed)
   return
- _ck(t.ambient.environment.ambient_light_energy<.030 and t.sunlight.light_energy<.055,"night no longer has bright global illumination")
+ _ck(t.ambient.environment.ambient_light_energy<.105 and t.sunlight.light_energy<.055,"night diffuse fill remains bounded")
  _ck(t.yard.yard_spots.size()==2 and t.yard.yard_spots.all(func(l):return l.visible and l.light_energy>0. and not l.shadow_enabled),"two localized no-shadow spotlights plus original lamp")
- _ck(t.yard.lamp.visible and t.yard.lamp.light_energy>1.3 and t.shed_light.light_energy>1.0,"yard and booth lit on power")
+ _ck(t.yard.lamp.visible and t.yard.lamp.light_energy>1.3 and t.shed_light.light_energy>.75,"yard and booth lit on power")
+ var natural_bounce:float=t._blue_sky_bounce.light_energy
+ _ck(t._blue_sky_bounce.light_cull_mask==1 and not t._blue_sky_bounce.shadow_enabled and natural_bounce>.20,"blue sky bounce only lights exterior geometry")
  t.set_guard_power_available(false)
  t._apply_booth_light()
  await _frame(t,"night-blackout",duration*.46)
- _ck(t.ambient.environment.ambient_light_energy<.009 and t.sunlight.light_energy<.024,"blackout has only faint natural night fill")
+ _ck(t.ambient.environment.ambient_light_energy<.105 and t.sunlight.light_energy<.024,"blackout retains bounded natural skylight")
+ _ck(is_equal_approx(t._blue_sky_bounce.light_energy,natural_bounce), "natural skylight independent from mains")
  _ck(t.yard.yard_spots.all(func(l):return not l.visible and is_zero_approx(l.light_energy)) and not t.yard.lamp.visible,"all 3 exterior lamps off")
  _ck(is_zero_approx(t.yard.lamp_glass.emission_energy_multiplier) and not t.yard.road_spill.visible and not t.yard.headlamp_air.visible,"fixtures and overlays do not keep glowing")
  _ck(is_zero_approx(t.shed_light.light_energy) and not t.cozy.fill.visible and not t.cozy.dog_light.source.visible,"booth lamp, bounce and dog fill off")
@@ -72,7 +75,7 @@ func _run()->void:
  PowerFixture.all_on(t)
  t._apply_booth_light()
  await _frame(t,"booth-restored",duration*.46)
- _ck(t.yard.lamp.visible and t.yard.yard_spots.all(func(l):return l.visible) and t.cozy.fill.visible and t.shed_light.light_energy>1.0,"manual lighting restores promptly")
+ _ck(t.yard.lamp.visible and t.yard.yard_spots.all(func(l):return l.visible) and t.cozy.fill.visible and t.shed_light.light_energy>.75,"manual lighting restores promptly")
  t._set_view(true,false)
  await _frame(t,"morning",duration*.98)
  _ck(t.ambient.environment.ambient_light_energy>.56 and t.sunlight.light_energy>.74,"morning restores natural lighting")

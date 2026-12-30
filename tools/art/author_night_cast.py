@@ -85,15 +85,21 @@ def beaver(a,thief=False):
   if not thief:
    for i in range(3):F(.04-i*.037,y-.032-i*.012,.141-i*.006,.063,.071-i*.006,.052,'A7512B' if i%2 else 'BC6935',point=.46,shear=(.025,.012*side),roll=.20*side)
    F(.218,y-.058,.059,.093,.069,.076,'DE9756',point=.26,tilt=-.22)
-   F(.290,y-.035,.008,.040,.034,.054,'382934')
-   F(.253,y-.108,.023,.024,.044,.020,'F1D294',point=.1)
+   F(.292,y-.039,.008,.030,.025,.042,'382934')
+   F(.248,y-.108,.023,.023,.031,.018,'F1D294',point=.1)
   # Film-style eyes are layered inclined volumes inset into the native orbit, with strong brows.
   xc=.105 if not thief else .202;zc=.115 if not thief else .094
   F(xc,y+.038,zc,.044,.040,.048,'F2D299')
   F(xc+.033,y+.037,zc+.012,.023,.028,.027,'88532D')
   F(xc+.048,y+.037,zc+.015,.014,.023,.018,'262536')
   F(xc+.059,y+.049,zc+.020,.006,.007,.006,'FAE9BA',res=8,rows=5)
-  F(xc-.003,y+.072,zc,.051,.016,.051,'502E29',tilt=.20,roll=.26*side)
+  F(xc-.003,y+.074,zc,.053,.019,.052,'502E29',point=.37,tilt=.20,roll=.26*side)
+  # Thick top lid, draped over the orbital volume rather than a floating ring.
+  F(xc+.033,y+.057,zc+.012,.031,.012,.030,'A65D38' if not thief else '39433D',point=.25,tilt=.16,roll=.18*side)
+  if not thief:
+   F(.176,y-.025,.135,.06,.053,.045,'C67B46',point=.49,shear=(.019,.009*side),tilt=-.58,roll=.20*side)
+   F(.099,y-.073,.166,.057,.058,.041,'AE6036',point=.35,shear=(.018,.013*side),tilt=-.43)
+   F(.095,y-.116,.133,.067,.041,.046,'BE6E3A',point=.38,shear=(.022,.008*side),tilt=-.35)
   if not thief:
    F(-.014,1.676,.159,.024,.053,.039,'B46944',roll=.25*side)
    F(.177,1.18,.081,.013,.046,.017,'C58438',bone=2,tilt=-.13)
@@ -107,7 +113,9 @@ def raccoon(a):
   F(.081,.315,-.402,.022,.024,.014,'976837')
   F(.079,.316,-.414,.012,.017,.007,'1D2734')
   F(.074,.325,-.420,.004,.005,.003,'FFE7BA',res=8,rows=5)
-  F(.091,.350,-.376,.043,.012,.025,'B2A991',tilt=-.24*side)
+  F(.091,.350,-.376,.043,.014,.025,'B2A991',point=.24,tilt=-.24*side)
+  F(.086,.337,-.408,.030,.010,.015,'454C53',tilt=-.10*side)
+  F(.105,.273,-.355,.049,.043,.036,'C2B89C',point=.53,shear=(-side*.030,.003),tilt=-.57*side)
   for i in range(3):F(.114+i*.006,.293+i*.011,-.327+i*.021,.046,.040,.035,['C4BC9F','9D9F95','879299'][i],point=.50,shear=(-side*.018,0),tilt=-.35*side)
   F(.036,.278,-.438,.037,.034,.035,'E2CDA5');F(.111,.384,-.304,.027,.036,.027,'B68D78',point=-.34)
  a.form((0,.292,-.478),(.032,.024,.022),'252B35')
@@ -115,7 +123,8 @@ def dogface(a):
  for side in [-1,1]:
   for i in range(3):
    a.form((-.026-i*.016,.008+i*.014,side*(.061+i*.006)),(.035,.044,.029),['A85D35','BB7543','AB6737'][i],0,point=.55,shear=(.013,-side*.006),roll=side*.19)
-  a.form((.053,.089,.040*side),(.020,.007,.021),'985732',0,shear=(.003,0),roll=.20*side)
+  a.form((.053,.089,.040*side),(.025,.010,.025),'985732',0,point=.32,shear=(.006,.003*side),roll=.20*side)
+  a.form((-.069,.026,.097*side),(.042,.030,.030),'CB864F',0,point=.52,tilt=-.38,roll=.28*side)
   a.form((.116,.028,.025*side),(.029,.020,.023),'DC9B64',0,point=.15)
 def chest(a):
  for s in [-1,1]:

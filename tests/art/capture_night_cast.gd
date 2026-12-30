@@ -16,11 +16,17 @@ func take(t,label:String,unit:Node3D,front:Vector3,distance:float,height:float)-
  var rig:Skeleton3D=skels[0];var i:=rig.find_bone("head")
  if i<0:push_error("No head bone: "+label);failures+=1;return
  var center:Vector3=rig.to_global(rig.get_bone_global_pose(i).origin)+Vector3.UP*height
- var facing:Vector3=unit.global_transform.basis*front;facing.y=0.;facing=facing.normalized()
+ var pose:Transform3D=rig.global_transform*rig.get_bone_global_pose(i)*rig.get_bone_global_rest(i).affine_inverse()
+ var facing:Vector3=pose.basis*front;facing.y=0.;facing=facing.normalized()
+ print("HEAD AXIS ",label," center ",center," front ",facing," pose ",pose.origin)
  var eye:Vector3=center+facing.rotated(Vector3.UP,.39)*distance+Vector3.UP*distance*.16
+ if label=="11-zhuchka":
+  eye=Vector3(1.34,.98,-1.94)
+ if not unit.is_visible_in_tree():push_error("Actor hidden: "+label);failures+=1;return
  t.camera.global_position=eye;t.camera.look_at(center,Vector3.UP);t.camera.fov=52.
  if DisplayServer.get_name()=="headless":print("POSE ONLY ",label," center ",center," eye ",eye);return
  await process_frame;await RenderingServer.frame_post_draw;await process_frame;await RenderingServer.frame_post_draw
+ if t.camera.global_position.distance_to(eye)>.001:push_error("Camera overridden: "+label);failures+=1;return
  var image:Image=t.viewport.get_texture().get_image()
  if not image or image.is_empty() or image.save_png(dir.path_join(label+".png"))!=OK:
   push_error("Could not save framebuffer: "+label);failures+=1
@@ -35,7 +41,13 @@ func _run()->void:
  var hand:=Watch.create_shift(0,23);hand.night.raids=[];hand.night.radio={};hand.night.chatter=[];hand.night.raccoons=R.seed_state(int(hand.night.seed),8,2.)
  var t:=Table.new();root.add_child(t);t.supply_stock=Stock.fresh();t.durak_wallet.assign([func():return 100,func(_delta):return true]);t.setup(hand,func(_cmd):pass,false);await process_frame
  if not Context.checked_in(t):quit(2);return
- t.set_process(false);t.power_grid.state.mask=511;t._sync_breaker_bank(true);t._refresh_environment()
+ t.set_process(false)
+ if is_instance_valid(t.camera_tween):t.camera_tween.kill()
+ if is_instance_valid(t.head_look):
+  t.head_look.set_process(false)
+  if is_instance_valid(t.head_look.walk):t.head_look.walk.set_physics_process(false)
+ t.power_grid.state.mask=511;t._sync_breaker_bank(true);t._refresh_environment()
+ hand.night.seconds=35.;t.weather.observe(hand.night.seconds);t._refresh_environment()
  t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  var dog:Node3D=t.cozy.dog
  await take(t,"11-zhuchka",dog,Vector3.RIGHT,.63,.035)
@@ -44,7 +56,7 @@ func _run()->void:
  c.advance(.02)
  await take(t,"12-raccoon",c.actors[0].node,Vector3.FORWARD,.73,.02)
  var thief:Node3D=t.yard.thief;thief.show();thief.global_position=Vector3(.4,.02,-9.)
- await take(t,"13-thief",thief,Vector3.FORWARD,1.30,.06);thief.hide()
+ await take(t,"13-thief",thief,Vector3.RIGHT,1.30,.06);thief.hide()
  var courier:Node3D=t.supply.props.courier;courier.show();courier.global_position=Vector3(1.,.04,-8.5)
- await take(t,"14-courier",courier,Vector3.FORWARD,1.16,.11);courier.hide()
+ await take(t,"14-courier",courier,Vector3.RIGHT,1.16,.11);courier.hide()
  t.queue_free();await process_frame;quit(failures)

@@ -80,7 +80,7 @@ func setup_ceiling()->void:
   shade_bulb.set_surface_override_material(0,ceiling_bulb)
  ceiling_fill=OmniLight3D.new();ceiling_fill.name="WarmPlafon"
  ceiling_fill.position=Vector3(-.05,2.148,-2.62)
- ceiling_fill.light_color=Color("#ffe0ac");ceiling_fill.omni_range=4.4
+ ceiling_fill.light_color=Color("#f9e3be");ceiling_fill.omni_range=4.4
  ceiling_fill.omni_attenuation=.87;ceiling_fill.light_specular=.22
  ceiling_fill.shadow_enabled=false
  ceiling_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
@@ -109,7 +109,9 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  _lamp_initialized=false
  glass=ShaderMaterial.new();glass.shader=Glass
  portals=Portals.new();portals.name="PhysicalCabinPortals";set_mesh.add_child(portals);portals.setup(set_mesh,glass)
- add_child(Dressing.instantiate())
+ var dressing:=Dressing.instantiate() as Node3D
+ add_child(dressing)
+ preload("res://scripts/nightshift/art/minigames_ui/felt.gd").apply(dressing)
  # New authored utility dressing already contains its fittings. Retain
  # actual interactable switch and existing functional dog/bed below.
  off_marker=SwitchLever.instantiate() as Node3D
@@ -183,10 +185,10 @@ func set_lamp(enabled:bool,darkness:float,powered:=true,room_enabled:=false,porc
   fill.visible=enabled
   glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
  if state_changed or darkness!=_lamp_darkness:
-  if is_instance_valid(ceiling_fill):ceiling_fill.light_energy=lerpf(1.30,1.75,darkness) if ceiling_powered else 0.
-  if is_instance_valid(wall_lamp):wall_lamp.light_energy=lerpf(.55,1.03,darkness) if ceiling_powered else 0.
-  if is_instance_valid(rear_fill):rear_fill.light_energy=lerpf(.27,.53,darkness) if ceiling_powered else 0.
-  fill.light_energy=lerpf(.40,.64,darkness) if enabled else 0.
+  if is_instance_valid(ceiling_fill):ceiling_fill.light_energy=lerpf(.82,1.12,darkness) if ceiling_powered else 0.
+  if is_instance_valid(wall_lamp):wall_lamp.light_energy=lerpf(.38,.65,darkness) if ceiling_powered else 0.
+  if is_instance_valid(rear_fill):rear_fill.light_energy=lerpf(.20,.36,darkness) if ceiling_powered else 0.
+  fill.light_energy=lerpf(.26,.42,darkness) if enabled else 0.
   glass.set_shader_parameter("daylight",1.0-darkness)
   glass.set_shader_parameter("blackout",darkness if not (enabled or ceiling_powered) else 0.0)
  _lamp_mask=mask;_lamp_darkness=darkness;_lamp_initialized=true
