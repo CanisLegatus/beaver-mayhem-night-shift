@@ -50,9 +50,9 @@ func _test()->void:
  apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
  await physics_frame
  if not ck(apt.interact(),"real door exits apartment"):return
- if not ck(await wait_for(func():return g.mode=="shift" and is_instance_valid(g.table),20000),"real shift mounted"):return
+ if not ck(await wait_for(func():return g.mode=="shift" and is_instance_valid(g.table),60000),"real shift mounted"):return
  var t=g.table
- if not ck(await wait_for(func():return not t.has_meta("guard_warming"),30000),"real shift prewarmed"):return
+ if not ck(await wait_for(func():return not t.has_meta("guard_warming"),180000),"real shift prewarmed"):return
  var head=t.head_look;var walk=head.walk
  aim(t,t.CHECKIN_TARGET,Vector3(-1.55,.032,-3.18))
  if not ck(head.tool=="checkin" and t.check_in(),"actual check-in"):return

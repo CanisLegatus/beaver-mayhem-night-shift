@@ -2106,7 +2106,7 @@ func _migrate_table_kits()->void:
  # undealt state and no fixture deck; the company delivers the mission kit.
  for kind in ["solo","multi"]:
   var old:String="guard:"+kind
-  var legacy_live:bool=kind=="solo" and state.get("dealt",false) and String(night.get("legacy_kit_id","")).is_empty()
+  var legacy_live:bool=(kind=="solo" and state.get("dealt",false) and String(night.get("legacy_kit_id","")).is_empty()) or (kind=="multi" and night.get("durak_stake",{}).get("verdict","")=="live" and String(night.get("durak_kit_id","")).is_empty())
   if not card_games.slots.has(old) and not legacy_live:continue
   var kit:=_table_kit(kind)
   if kit.is_empty():
@@ -2114,7 +2114,9 @@ func _migrate_table_kits()->void:
    if id.is_empty() or not inventory.place_game_kit(id,kind):continue
    kit=inventory.game_kit(id)
   if int(kit.get("deck_size",0))<=0:continue
-  if legacy_live:night.legacy_kit_id=String(kit.id)
+  if legacy_live:
+   if kind=="solo":night.legacy_kit_id=String(kit.id)
+   else:night.durak_kit_id=String(kit.id)
   if card_games.slots.has(old):
    card_games.slots[_card_slot(kind)]=card_games.slots[old];card_games.slots.erase(old)
 # Only an idle physically placed pack gets a closed deck prop. The actual
@@ -2150,7 +2152,7 @@ func open_table_kit(kind:String)->void:
      else:_refresh_watch()
     elif is_instance_valid(head_look.walk) and head_look.walk.can_sit():head_look.walk.sit()
     return
-   if kind=="multi" and _legacy_durak_ready() and _has_live_deal():open_durak_from_stand();return
+   if kind=="multi" and _legacy_durak_ready() and (_has_live_deal() or night.get("durak_stake",{}).get("verdict","")=="live"):open_durak_from_stand();return
    open_card_games(kind);return
   intellectual_venue.open_kit(String(kit.id),kind);return
  var available:Array=inventory.carried_game_kits(kind)
@@ -2199,6 +2201,7 @@ func open_card_games(kind:String)->void:
   if is_instance_valid(head_look.walk) and head_look.walk.active and head_look.walk.can_sit():
    head_look.walk.sit()
    camera_tween.finished.connect(func():if not guard_overlay_open():open_card_games("solo"),CONNECT_ONE_SHOT)
+  else:_set_notice("Сядьте за рабочий стол, чтобы продолжить.",AQUA)
   return
  if kind=="solo" and _desk_occupied_by_intellectual():return
  if kind=="multi":
