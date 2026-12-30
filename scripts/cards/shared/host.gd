@@ -324,12 +324,13 @@ func _settle_result()->bool:
  record.settled=true
  var authentic:=not bool(session.data.get("recorded",false)) and Stats.human_won(session.data)
  var solo:=session.player_count()==1
+ session.finish_once(store.statistics);record.session=session.data;store.slots[slot]=record
  if authentic:
-  VictoryAccent.show_for(self,String(session.desc.get("title","Карточная партия")).to_upper(),"ПАСЬЯНС СОБРАН" if solo else "ПОБЕДА")
   if session.data.mode!="replay":
    if solo:solo_win.emit(session.data.game,session.data.variant,session.data.mode,session.data.id)
    victory.emit(session.data.game,"cards:%d"%int(session.data.id),15 if solo else 0)
- session.finish_once(store.statistics);record.session=session.data;store.slots[slot]=record;changed.emit();return true
+  VictoryAccent.show_for(self,String(session.desc.get("title","Карточная партия")).to_upper(),"ПАСЬЯНС СОБРАН" if solo else "ПОБЕДА")
+ changed.emit();return true
 func _finish()->void:
  if session==null or session.playing():return
  if not _settle_result():panel.notice("Расчёт пока недоступен. Партия сохранена.");return

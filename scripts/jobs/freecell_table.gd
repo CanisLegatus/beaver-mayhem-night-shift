@@ -1576,8 +1576,8 @@ func prepare_durak_panel()->void:
  durak_panel.action_committed.connect(_durak_sync_action)
  durak_panel.action_committed.connect(func(_dog:bool,_action:StringName,_slot:int,_advantage:bool,result:StringName,_waiting:bool):
   if result==&"win":
-   VictoryAccent.show_for(self,"ДУРАК · ЖУЧКА ТРЕБУЕТ РЕВАНШ")
-   game_victory.emit("durak","durak:%s"%str(night.get("durak_stake",{}).get("seed",0)),0))
+   game_victory.emit("durak","durak:%s"%str(night.get("durak_stake",{}).get("seed",0)),0)
+   VictoryAccent.show_for(self,"ДУРАК · ЖУЧКА ТРЕБУЕТ РЕВАНШ"))
 
 func open_durak_from_stand()->void:
  if _checkin_required() or night.finished or _guard_asleep():return

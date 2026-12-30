@@ -199,8 +199,8 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
  _settle()
  if was_fresh_finish:
   var practice:bool=bool(record.get("solution_used",false)) or record.has("exercise_key") or bool(record.get("practice",false))
-  VictoryAccent.show_for(self,String(Registry.row(record.game).get("title",record.game)).to_upper()+(" · ТРЕНИРОВКА" if practice else ""),"РЕШЕНО" if result.state.get("status") in ["solved","complete"] else "ПОБЕДА")
   if not practice:victory.emit(record.game,"puzzle:%s:%d:%d"%[instance_id,int(record.seed),int(record.revision)],15 if record.game=="fifteen" else 0)
+  VictoryAccent.show_for(self,String(Registry.row(record.game).get("title",record.game)).to_upper()+(" · ТРЕНИРОВКА" if practice else ""),"РЕШЕНО" if result.state.get("status") in ["solved","complete"] else "ПОБЕДА")
  changed.emit(instance_id)
  if job.kind in ["create","resume"]:ready_for_play.emit()
 func _settle()->void:

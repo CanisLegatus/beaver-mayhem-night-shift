@@ -82,6 +82,7 @@ func _run()->void:
  ck(wins.size()==1 and venue.host.record.state==prior,"reopening solved board never double credits")
  # Central rule helper has the same supported statuses as actual stats.
  ck(CardStats.human_won({"state":{"status":"won"},"human_seat":0}),"solo terminal win")
+ ck(not CardStats.human_won({"state":{"status":"playing"},"human_seat":0}),"unfinished is not victory")
  ck(not CardStats.human_won({"state":{"status":"lost"},"human_seat":0}),"loss not victory")
  # Zero-stake Durak retains replay and never invokes money transfer.
  var night={"seconds":0.0,"finished":false};var wallet=[100,0]
