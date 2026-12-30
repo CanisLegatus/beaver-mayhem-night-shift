@@ -13,6 +13,7 @@ var sun:DirectionalLight3D
 var environment:Environment
 var sky:ProceduralSkyMaterial
 var lamp:OmniLight3D
+var desk_lamp:SpotLight3D
 var mats={}
 var batches={}
 var mesh_cache={}
@@ -95,8 +96,8 @@ func _materials()->void:
  float stem=1.-smoothstep(.012,.036,abs(p.x));
  stem*=1.-smoothstep(.03,.16,abs(abs(p.y)-.26));
  float stripe=.5+.5*sin(uv.x*3.14159*9.);
- vec3 paper=mix(vec3(.30,.26,.20),vec3(.48,.43,.33),.55+.18*stripe);
- ALBEDO=mix(paper,vec3(.17,.24,.14),clamp(leaf*.30+stem*.16+blossom*.26,0.,.27));
+ vec3 paper=mix(vec3(.36,.325,.255),vec3(.53,.49,.39),.55+.16*stripe);
+ ALBEDO=mix(paper,vec3(.235,.29,.20),clamp(leaf*.26+stem*.13+blossom*.22,0.,.23));
  ROUGHNESS=.92;
  }"""
  mats.wall=ShaderMaterial.new()
@@ -111,6 +112,8 @@ func _materials()->void:
  mats.curtain=_cloth("d7c7a6",Vector2(2.,3.))
  mats.curtain.cull_mode=BaseMaterial3D.CULL_DISABLED
  mats.linen=_cloth("d5d0bb",Vector2.ONE,.96)
+ mats.linen_edge=_cloth("b9b29b",Vector2.ONE,.96)
+ mats.quilt_edge=_cloth("87614b",Vector2.ONE,.96)
  mats.green=_mat("66774c",.91)
  mats.gold=_mat("ba904d",.52,.38)
  mats.bronze=_mat("806045",.58,.42)
@@ -122,8 +125,8 @@ func _materials()->void:
  mats.red=_cloth("9e5e46",Vector2.ONE,.91)
  mats.paper=_textured("paper","e7dbb2",Vector2.ONE,.86)
  mats.book=[]
- for c in ["854631","9e7740","55735e","376171","473b36","a8a08a","56364a","645e49"]:
-  mats.book.append(_textured("leather",c,Vector2.ONE,.81))
+ for c in ["925343","9b8054","66806a","426c73","695449","b3a68a","754b5c","786d58"]:
+  mats.book.append(_cloth(c,Vector2.ONE,.84))
  mats.foliage=_textured("foliage","92aa68",Vector2.ONE,.96)
  mats.leaf2=_mat("47794c",.94)
  mats.earth=_mat("6c5034",1.)
@@ -134,10 +137,12 @@ func _materials()->void:
  mats.screen.emission_enabled=true
  mats.screen.emission=Color("39786b")
  mats.screen.emission_energy_multiplier=.45
- mats.shade=_mat("ecd6ad",.78)
- mats.shade.emission_enabled=true
- mats.shade.emission=Color("ffb55d")
- mats.shade.emission_energy_multiplier=.045
+ mats.shade=_mat("d8c9ae",.85)
+ mats.diffuser=_mat("e5d7b4",.74)
+ mats.diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ mats.diffuser.emission_enabled=true
+ mats.diffuser.emission=Color("ffe1ad")
+ mats.diffuser.emission_energy_multiplier=.09
  mats.rug=_cloth("813e36",Vector2(1.5,2.),.97)
  mats.rug_dark=_mat("5e392f",.98)
  mats.rug_cream=_mat("d0b17a",.98)
@@ -246,9 +251,9 @@ func _contact_shadows()->void:
  render_mode unshaded,cull_disabled,depth_draw_never,blend_mix;
  void fragment(){
  vec2 d=(UV-vec2(.5))*2.;
- float e=1.-smoothstep(.20,1.,length(d));
- ALBEDO=vec3(.10,.09,.07);
- ALPHA=e*.26;
+ float e=1.-smoothstep(.15,1.,mix(length(d),max(abs(d.x),abs(d.y)),.42));
+ ALBEDO=vec3(.085,.075,.065);
+ ALPHA=e*.30+pow(e,3.)*.085;
  }"""
  var m=ShaderMaterial.new();m.shader=sh
  for bounds in [
@@ -261,7 +266,7 @@ func _contact_shadows()->void:
   var pl=PlaneMesh.new();pl.size=Vector2(bounds.z,bounds.w)
   var mi=MeshInstance3D.new();mi.mesh=pl;mi.material_override=m
   mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  mi.position=Vector3(bounds.x,.034,bounds.y);add_child(mi)
+  mi.position=Vector3(bounds.x,.047 if absf(bounds.x-.18)<.01 else .028,bounds.y);add_child(mi)
 
 func _floor_proxy(pos:Vector3,dim:Vector3)->void:
  var b=StaticBody3D.new()
@@ -310,6 +315,8 @@ func _shell()->void:
  _wall(Vector3(-1.13,1.32,1.95),Vector3(2.44,2.64,.16))
  _wall(Vector3(1.72,1.32,1.95),Vector3(1.28,2.64,.16))
  _wall(Vector3(.56,2.42,1.95),Vector3(.94,.44,.16))
+ # Continuous wallpaper fascia above jambs hides bevel seams; no change to wall collision.
+ _box(Vector3(0,2.405,1.844),Vector3(4.62,.31,.035),mats.wall,.003)
  for x in [-2.26,2.26]:
   _box(Vector3(x,.065,0),Vector3(.085,.12,3.82),mats.wood_dark,.009)
   _box(Vector3(x,2.575,0),Vector3(.10,.09,3.83),mats.trim,.012)
@@ -373,25 +380,35 @@ func _bed()->void:
  # quilt overlaps mattress and drapes at edge. Low amplitude wavy folds.
  _quilt(Vector3(x,.665,z+.26),1.11,1.55,mats.quilt)
  _box(Vector3(x,.665,z-.72),Vector3(.79,.18,.43),mats.linen,.08,Vector3(0,.035,.01))
+ # Pillow seam lies flush around the compressed end, never a floating edge.
+ _box(Vector3(x,.665,z-.513),Vector3(.68,.012,.014),mats.linen_edge,.004)
  _box(Vector3(x,.705,z-.34),Vector3(.99,.10,.27),mats.blanket,.035)
+ _box(Vector3(x,.737,z-.239),Vector3(.93,.034,.055),mats.blanket,.014)
+ _box(Vector3(x,.645,z-.217),Vector3(.94,.036,.035),mats.quilt_edge,.010)
  for dx in [-.44,.44]:
   _box(Vector3(x+dx,.54,z+.27),Vector3(.07,.20,1.55),mats.quilt,.025)
  _floor_proxy(Vector3(x,.46,z),Vector3(1.18,.92,2.18))
 
 func _quilt(pos:Vector3,width:float,length:float,mat:Material)->void:
  var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- for i in range(18):
-  for j in range(28):
+ for i in range(25):
+  for j in range(36):
    for c in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
-    var u=(i+c.x)/18.;var v=(j+c.y)/28.
-    var p=Vector3((u-.5)*width,.012*sin(u*TAU*5.)+.014*cos(v*TAU*5.+u*2.)+.013, (v-.5)*length)
+    var u=(i+c.x)/25.;var v=(j+c.y)/36.
+    var padded=.033*pow(sin(u*PI*5.),2.)*pow(sin(v*PI*6.),2.)
+    var fold=.008*sin(u*TAU*2.7+v*.85)+.007*cos(v*TAU*2.4+u*1.9)
+    var edge=-.025*smoothstep(.43,.5,maxf(absf(u-.5),absf(v-.5)))
+    var p=Vector3((u-.5)*width,.015+padded+fold+edge,(v-.5)*length)
     st.set_uv(Vector2(u,v))
     st.add_vertex(p)
  st.generate_normals()
  st.generate_tangents()
  _piece(st.commit(),mat,pos)
- for i in range(1,5):
-  _box(pos+Vector3((i/5.0-.5)*width,.018,0),Vector3(.012,.012,length*.95),mats.blanket,.005)
+ # Thin edge piping beside the quilted pads, sewn into the hem.
+ for x in [-width*.485,width*.485]:
+  _box(pos+Vector3(x,.005,0),Vector3(.018,.014,length*.96),mats.quilt_edge,.006)
+ for z in [-length*.485,length*.485]:
+  _box(pos+Vector3(0,.005,z),Vector3(width*.96,.014,.018),mats.quilt_edge,.006)
 
 func _desk()->void:
  var c=Vector3(.02,0.,-1.42)
@@ -439,7 +456,16 @@ func _desk()->void:
  _pipe(l+Vector3(0,.02,0),l+Vector3(0,.29,0),.014,mats.bronze)
  _pipe(l+Vector3(0,.29,0),l+Vector3(-.13,.37,0),.014,mats.bronze)
  _cyl(l+Vector3(-.15,.34,0),.145,.132,mats.green,Vector3(0,0,-.15),.066)
- _ellipsoid(l+Vector3(-.15,.271,0),Vector3(.09,.045,.09),mats.shade)
+ _ellipsoid(l+Vector3(-.15,.271,0),Vector3(.09,.045,.09),mats.diffuser)
+ # A small open notebook and pencil are tangible geometry on the desk.
+ var note=c+Vector3(.435,.828,.250)
+ _box(note,Vector3(.230,.030,.214),mats.book[5],.009,Vector3(0,-.09,0))
+ _box(note+Vector3(-.004,.020,0),Vector3(.213,.012,.200),mats.paper,.004,Vector3(0,-.09,0))
+ _box(note+Vector3(0,.026,0),Vector3(.006,.006,.192),mats.wood_dark,.002,Vector3(0,-.09,0))
+ for i in range(5):
+  _box(note+Vector3(-.052,.027,(i-2)*.025),Vector3(.073,.002,.003),mats.wood_dark,.0007,Vector3(0,-.09,0))
+ _pipe(note+Vector3(.065,.037,-.075),note+Vector3(.103,.037,.085),.006,mats.gold)
+ _ellipsoid(note+Vector3(.103,.037,.085),Vector3(.012,.012,.026),mats.dark)
  # chair turned off-axis to leave a generous walking aisle
  var chair=Vector3(.18,0.,-.64)
  _box(chair+Vector3(0,.455,0),Vector3(.46,.095,.46),mats.red,.035)
@@ -636,7 +662,7 @@ func _detail()->void:
  _cyl(Vector3(0,2.59,.05),.10,.065,mats.bronze)
  _pipe(Vector3(0,2.57,.05),Vector3(0,2.32,.05),.011,mats.dark)
  _cyl(Vector3(0,2.28,.05),.245,.19,mats.shade,Vector3.ZERO,.083)
- _ellipsoid(Vector3(0,2.167,.05),Vector3(.15,.076,.15),mats.shade)
+ _ellipsoid(Vector3(0,2.167,.05),Vector3(.15,.076,.15),mats.diffuser)
  # Coat hooks/scarf by the door, light switch, power outlet.
  _box(Vector3(-.55,1.83,1.827),Vector3(.68,.16,.065),mats.wood_dark,.015)
  for x in [-.77,-.55,-.33]:
@@ -686,7 +712,7 @@ func _yard()->void:
  _pipe(Vector3(-1.85,-1.87,-5.2),Vector3(-1.85,.54,-5.2),.055,mats.iron)
  _pipe(Vector3(-1.85,.54,-5.2),Vector3(-1.45,.54,-5.2),.035,mats.iron)
  _box(Vector3(-1.36,.52,-5.2),Vector3(.34,.14,.18),mats.gold,.028)
- _ellipsoid(Vector3(-1.36,.43,-5.2),Vector3(.22,.09,.13),mats.shade)
+ _ellipsoid(Vector3(-1.36,.43,-5.2),Vector3(.22,.09,.13),mats.diffuser)
 
 func _lighting()->void:
  var world=WorldEnvironment.new()
@@ -723,33 +749,50 @@ func _lighting()->void:
  lamp.light_color=Color("ffe2b4")
  lamp.shadow_enabled=false
  add_child(lamp)
+ # Light emerges from underneath the physical green desk shade and is
+ # aimed onto the notebook/keyboard, not a global warm overlay.
+ desk_lamp=SpotLight3D.new()
+ desk_lamp.position=Vector3(.35,.995,-1.62)
+ desk_lamp.spot_range=1.65
+ desk_lamp.spot_angle=55.
+ desk_lamp.spot_attenuation=1.15
+ desk_lamp.spot_angle_attenuation=1.7
+ desk_lamp.light_color=Color("ffd3a7")
+ desk_lamp.light_energy=.36
+ desk_lamp.shadow_enabled=false
+ add_child(desk_lamp)
+ desk_lamp.look_at(Vector3(.23,.79,-1.36),Vector3.UP)
 
 func set_phase(phase:String)->void:
  if not is_instance_valid(environment):return
  match phase:
   "night":
-   sky.sky_top_color=Color("111f39");sky.sky_horizon_color=Color("273a55")
-   environment.ambient_light_color=Color("b8bfca");environment.ambient_light_energy=.24
-   sun.light_color=Color("9fb5cf");sun.light_energy=.045
-   window_light.light_color=Color("8ca8c6");window_light.light_energy=.16
-   lamp.light_color=Color("ffe2bb");lamp.light_energy=.65
+   sky.sky_top_color=Color("101c35");sky.sky_horizon_color=Color("263a57")
+   environment.ambient_light_color=Color("c0c5d0");environment.ambient_light_energy=.30
+   sun.light_color=Color("9fb5cf");sun.light_energy=.040
+   window_light.light_color=Color("92b4df");window_light.light_energy=.31
+   lamp.light_color=Color("ffe0b9");lamp.light_energy=.31
+   desk_lamp.light_color=Color("ffd3a2");desk_lamp.light_energy=.42
   "dawn":
-   sky.sky_top_color=Color("738fa9");sky.sky_horizon_color=Color("eac2a0")
-   environment.ambient_light_color=Color("d4d2c8");environment.ambient_light_energy=.39
-   sun.light_color=Color("f8dfc7");sun.light_energy=.30
-   window_light.light_color=Color("d5e0dc");window_light.light_energy=.58
-   lamp.light_color=Color("ffe4c5");lamp.light_energy=.19
+   sky.sky_top_color=Color("7996b0");sky.sky_horizon_color=Color("e7c2a8")
+   environment.ambient_light_color=Color("d8d5cc");environment.ambient_light_energy=.46
+   sun.light_color=Color("f7dfc8");sun.light_energy=.32
+   window_light.light_color=Color("d4e0df");window_light.light_energy=.65
+   lamp.light_color=Color("ffe5c7");lamp.light_energy=.11
+   desk_lamp.light_color=Color("ffe0bc");desk_lamp.light_energy=.13
   "day":
-   sky.sky_top_color=Color("6893b1");sky.sky_horizon_color=Color("d8dfdf")
-   environment.ambient_light_color=Color("d8d6cf");environment.ambient_light_energy=.45
-   sun.light_color=Color("fff1da");sun.light_energy=.49
-   window_light.light_color=Color("ecede4");window_light.light_energy=.70
-   lamp.light_color=Color("ffe9ca");lamp.light_energy=.075
+   sky.sky_top_color=Color("6b96b5");sky.sky_horizon_color=Color("dce5e2")
+   environment.ambient_light_color=Color("dfded5");environment.ambient_light_energy=.50
+   sun.light_color=Color("fff3df");sun.light_energy=.50
+   window_light.light_color=Color("e8ede7");window_light.light_energy=.78
+   lamp.light_color=Color("ffe9ca");lamp.light_energy=.025
+   desk_lamp.light_color=Color("ffe5c1");desk_lamp.light_energy=.055
   _:
-   sky.sky_top_color=Color("344a68");sky.sky_horizon_color=Color("b0806c")
-   environment.ambient_light_color=Color("c9c9c8");environment.ambient_light_energy=.34
-   sun.light_color=Color("e5c4aa");sun.light_energy=.17
-   window_light.light_color=Color("acbed1");window_light.light_energy=.31
-   lamp.light_color=Color("ffdfb6");lamp.light_energy=.55
+   sky.sky_top_color=Color("324766");sky.sky_horizon_color=Color("b17f73")
+   environment.ambient_light_color=Color("d5d3cf");environment.ambient_light_energy=.41
+   sun.light_color=Color("e5c4aa");sun.light_energy=.15
+   window_light.light_color=Color("a7bdd7");window_light.light_energy=.29
+   lamp.light_color=Color("ffe1bd");lamp.light_energy=.30
+   desk_lamp.light_color=Color("ffd3a7");desk_lamp.light_energy=.36
  sky.ground_bottom_color=Color("494641")
  sky.ground_horizon_color=sky.sky_horizon_color
