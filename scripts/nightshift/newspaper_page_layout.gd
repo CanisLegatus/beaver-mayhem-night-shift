@@ -9,6 +9,13 @@ const MUTED:=Color("#665c4d")
 const RULE:=Color("#877d68")
 const ACC:=Color("#6f4835")
 const GAP:=28
+# CanvasItem draw commands outlive the draw callback. Keep imported engravings
+# alive until the shared layout script is released, rather than freeing their RID.
+static var _images:Dictionary={}
+
+static func _engraving(path:String)->Texture2D:
+ if not _images.has(path):_images[path]=load(path) as Texture2D
+ return _images.get(path) as Texture2D
 
 static func _wrap(value:String,font:Font,px:int,width:int)->Array[String]:
  var lines:Array[String]=[]
@@ -125,7 +132,7 @@ static func draw_page(canvas:Control,data:Dictionary,_px:int,width:int,_height:i
  canvas.draw_line(Vector2(margin,y-5),Vector2(width-margin,y-5),RULE,1.)
  var image_h:=int(data.get("image_height",0))
  if image_h>0:
-  var tex:=load(str(data.get("image",""))) as Texture2D
+  var tex:=_engraving(str(data.get("image","")))
   if tex!=null:
    var ratio:=float(tex.get_width())/maxf(1.,tex.get_height())
    var img_w:=minf(float(available),float(image_h)*ratio)
