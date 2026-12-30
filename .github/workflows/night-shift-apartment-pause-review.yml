@@ -45,3 +45,5 @@ jobs:
             ${{ runner.temp }}/route.log
           if-no-files-found: warn
           retention-days: 7
+
+# Second run: explicit Dictionary type in QA fixture.
