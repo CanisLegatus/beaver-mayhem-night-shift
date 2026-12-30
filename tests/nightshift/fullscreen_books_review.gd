@@ -21,13 +21,18 @@ func touch(p:Vector2,pressed:bool,id:=5)->void:
  ev.position=p;ev.index=id;ev.pressed=pressed
  Input.parse_input_event(ev)
 func gesture(from:Vector2,to:Vector2,id:=5)->void:
- touch(from,true,id);await wait_frames(2)
+ touch(from,true,id);Input.flush_buffered_events()
+ if from.is_equal_approx(to):
+  # Real mobile tap is milliseconds: do not wait software-render frames
+  # and accidentally invoke the inventory long-hold gesture.
+  touch(to,false,id);Input.flush_buffered_events();await wait_frames(2);return
+ await wait_frames(2)
  if not from.is_equal_approx(to):
   for i in range(1,5):
    var d:=InputEventScreenDrag.new()
    d.index=id;d.position=from+(to-from)*float(i)/4.;d.relative=(to-from)/4.
    Input.parse_input_event(d);await wait_frames(1)
- touch(to,false,id);await wait_frames(2)
+ touch(to,false,id);Input.flush_buffered_events();await wait_frames(2)
 func cover_point(b:Node3D,cam:Camera3D,target:Rect2)->Vector2:
  var world:Vector3=b._model.to_global(Vector3(b.extent.x*.25,b._base_y+.007,0.))
  return target.position+cam.unproject_position(world)*target.size/Vector2(cam.get_viewport().size)
@@ -51,7 +56,7 @@ func spread_turn(b:Node3D,prefix:String)->bool:
 func close_spread(b:Node3D)->bool:
  var a:=Vector2(root.size)*Vector2(.73,.89);var z:=Vector2(root.size)*Vector2(.73,.997)
  await gesture(a,z);await create_timer(.75).timeout
- return ck(not b.is_fullscreen() and b.is_inspecting() and not root.has_meta("nightshift_book_fullscreen"),"downward gesture returns closed tactile book")
+ return ck(not b.is_fullscreen() and b.is_inspecting() and b._world_model.is_empty() and b._orbit.get_parent()==b and not root.has_meta("nightshift_book_fullscreen"),"downward returns original closed model; no duplicate overlay")
 func _test()->void:
  Input.emulate_mouse_from_touch=false
  for arg in OS.get_cmdline_user_args():
@@ -133,13 +138,23 @@ func _test()->void:
  await snap("05-textbook-closed-16x9")
  var screen:=cover_point(text_book,table.camera,table.table_hit.get_global_rect())
  await gesture(screen,screen,6);await create_timer(.85).timeout
- if not ck(text_book.is_fullscreen() and not text_book.is_inspecting(),"real guard cover tap opens independent fullscreen"):return
+ print("GUARD opened page=",host._page," alive=",is_instance_valid(text_book)," meta=",root.has_meta("nightshift_book_fullscreen"))
+ if not ck(is_instance_valid(text_book) and host._page=="book" and text_book.is_fullscreen() and not text_book.is_inspecting() and text_book._world_model.orbit.get_parent()==text_book,"real guard cover tap opens isolated physical clone, original retained"):return
  await snap("06-textbook-open-16x9")
  if not await spread_turn(text_book,"07-textbook-16x9"):return
  if not await close_spread(text_book):return
  await gesture(Vector2(15.,root.size.y*.62),Vector2(15.,root.size.y*.94),6);await create_timer(.85).timeout
  if not ck(host._page=="game" and not is_instance_valid(host._physical_book) and host.session.data.state==before.state and host.session.data.moves==before.moves and table.night.seconds>clock,"return to exact same physical card game, watch continues"):return
  await snap("08-guard-game-restored-16x9")
+ # Existing deliberate long hold still takes the physical book into the
+ # inventory, distinct from opening; no live party or overlay survives it.
+ host.panel.book_requested.emit("freecell");await create_timer(.7).timeout
+ var borrow=host._physical_book
+ if not ck(is_instance_valid(borrow) and not game.book_owned("freecell"),"unowned physical manual available for long hold"):return
+ var borrow_at:=cover_point(borrow,table.camera,table.table_hit.get_global_rect())
+ touch(borrow_at,true,7);Input.flush_buffered_events();await create_timer(.85).timeout
+ touch(borrow_at,false,7);Input.flush_buffered_events();await create_timer(.7).timeout
+ if not ck(game.book_owned("freecell") and host._page=="game" and not is_instance_valid(host._physical_book) and not root.has_meta("nightshift_book_fullscreen") and host.session.data.state==before.state,"actual long hold takes book and restores the same party"):return
  game.show_menu();await wait_frames(8)
  # Simulated external disposal while a reader is open (Android back/menu).
  var reader=load("res://scripts/books/portable_reader.gd").new()
