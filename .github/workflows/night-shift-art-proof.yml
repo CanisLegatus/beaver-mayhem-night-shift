@@ -1,0 +1,71 @@
+name: Night Shift | art review and baseline
+on:
+  push:
+    branches: ['preview/stylized-overhaul']
+    paths: ['.github/workflows/night-shift-art-proof.yml','assets/**','scripts/**','tests/nightshift/art*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nightshift-art-proof-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [headless, rendered]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot 4.7.2
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/nightshift-art-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+          if [[ "${{ matrix.group }}" == rendered ]]; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri; fi
+      - name: Clean exact import
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/art-proof"; mkdir -p "$out/captures" "$out/xdg"/{data,config,cache}
+          git rev-parse HEAD > "$out/commit.txt"
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+      - name: Headless real guard profile and deterministic fixture
+        if: matrix.group == 'headless'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/art-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache"
+          timeout 240 godot --headless --path . --script tests/nightshift/art_profile.gd -- --frames=150 mass 2>&1 | tee "$out/profile.log"
+          timeout 240 godot --headless --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
+          if test -f tests/nightshift/verify_materials.gd; then timeout 140 godot --headless --path . --script tests/nightshift/verify_materials.gd 2>&1 | tee "$out/materials.log"; fi
+          if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
+      - name: Real Godot photos and software GL profile (not mobile fps)
+        if: matrix.group == 'rendered'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/art-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" LIBGL_ALWAYS_SOFTWARE=1 NIGHTSHIFT_ART_CAPTURE_DIR="$out/captures"
+          timeout 720 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
+          test "$(find "$out/captures" -name '*.png' | wc -l)" -eq 16
+          timeout 720 xvfb-run -a -s '-screen 0 960x540x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --path . --script tests/nightshift/art_profile.gd -- --frames=20 mass 2>&1 | tee "$out/profile.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-art-${{ matrix.group }}
+          path: |
+            ${{ runner.temp }}/art-proof/*.log
+            ${{ runner.temp }}/art-proof/commit.txt
+            ${{ runner.temp }}/art-proof/captures
+          if-no-files-found: warn
+          retention-days: 7
