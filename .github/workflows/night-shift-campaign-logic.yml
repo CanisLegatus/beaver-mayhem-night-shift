@@ -2,7 +2,7 @@ name: Night Shift | campaign accounting
 on:
   push:
     branches: ['qa/ns-campaign-logic-025']
-    paths: ['.github/workflows/night-shift-campaign-logic.yml', 'tools/release/night-shift-campaign-rules.gd', 'scripts/nightshift/campaign.gd', 'scripts/nightshift/root.gd', 'scripts/jobs/guard_shift_ledger.gd']
+    paths: ['.github/workflows/night-shift-campaign-logic.yml', 'tools/release/night-shift-campaign-rules.gd', 'tools/release/night-shift-campaign-route.gd', 'scripts/nightshift/campaign.gd', 'scripts/nightshift/root.gd', 'scripts/jobs/guard_shift_ledger.gd']
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,8 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Parse integrated route harness before scene merge
+        run: godot --headless --check-only -s tools/release/night-shift-campaign-route.gd
       - name: Campaign tests
         run: |
           set -euo pipefail
