@@ -1,0 +1,53 @@
+name: Night Shift | Provisional joint import and smoke
+on:
+  push:
+    branches: ['qa/ns-next-joint-runtime']
+    paths: ['.github/workflows/night-shift-next-joint-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import and check focused runtime scripts
+        id: compile
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for script in scripts/nightshift/root.gd scripts/nightshift/day_title.gd scripts/nightshift/pause_hud.gd scripts/jobs/guard_shift_warm.gd tests/nightshift/chapter_after_warmup.gd scripts/nightshift/company_cell.gd scripts/nightshift/campaign_loan.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_free_look.gd scripts/nightshift/apartment.gd scripts/nightshift/local_inventory.gd scripts/nightshift/newspaper_issue.gd scripts/nightshift/newspaper_model.gd scripts/nightshift/newspaper_page_layout.gd scripts/books/portable_reader.gd scripts/cards/spatial/book_3d.gd scripts/cards/spatial/book_fullscreen.gd scripts/cards/shared/host.gd scripts/intellectual/shared/guard_venue.gd scripts/jobs/guard_weather.gd tools/release/night-shift-inventory-kits.gd tests/nightshift/fullscreen_books_review.gd; do
+            godot --headless --check-only -s "res://$script" 2>&1 | tee "$RUNNER_TEMP/check-$(basename "$script").log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/check-$(basename "$script").log"; then exit 1; fi
+          done
+      - name: Interrupted chapter and ordinary continue (actual menu and door)
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/resume/data" XDG_CONFIG_HOME="$RUNNER_TEMP/resume/config" XDG_CACHE_HOME="$RUNNER_TEMP/resume/cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 90 godot --headless --audio-driver Dummy --resolution 1200x540 --max-fps 60 -s res://tests/nightshift/chapter_after_warmup.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/chapter-resume.log"
+          grep -Fq 'CHAPTER_ORDER_RESUME OK' "$RUNNER_TEMP/chapter-resume.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/chapter-resume.log"; then exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-next-joint-smoke
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/check-*.log
+            ${{ runner.temp }}/chapter-resume.log
+          if-no-files-found: warn
+          retention-days: 7
