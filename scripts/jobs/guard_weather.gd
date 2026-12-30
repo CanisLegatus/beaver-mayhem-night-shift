@@ -11,6 +11,7 @@ const RAIN_SHADER=preload("res://scripts/jobs/guard_rain.gdshader")
 const SPLASH_SHADER=preload("res://scripts/jobs/guard_splash.gdshader")
 const PUDDLE_SHADER=preload("res://scripts/jobs/guard_wet_ground.gdshader")
 const GUARD_PUDDLE_SHADER=preload("res://scripts/jobs/guard_wet_ground_r11.gdshader")
+const GUARD_POOL_MASK=preload("res://assets/nightshift/art/lighting/guard_wet_pool_mask.png")
 var guard_yard_surface:=false
 var state:Dictionary
 var plan:Dictionary
@@ -37,6 +38,7 @@ var last_splash_state:=Vector2(INF,INF)
 var last_wet_state:=Vector4(INF,INF,INF,INF)
 var last_surface_damp := 0.0
 var last_reflected_darkness := -1.0
+var last_portable_beam:=false
 var last_lamp_mask := -1
 var visual_sample:=0.
 var last_motion_sample:=-1.
@@ -162,6 +164,9 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
   rain_points.append(Transform3D(basis,at))
  drops=_batch("YardRain",quad,rain_mat,rain_points,AABB(Vector3(-17.,-1.,-29.),Vector3(36.,8.,35.)) if quarry else AABB(Vector3(-13.,-1.,-25.),Vector3(26.,8.,32.)))
  wet_mat=ShaderMaterial.new();wet_mat.shader=GUARD_PUDDLE_SHADER if guard_yard_surface else PUDDLE_SHADER
+ if guard_yard_surface:
+  wet_mat.set_shader_parameter("wet_pool_map",GUARD_POOL_MASK)
+  wet_mat.set_shader_parameter("pool_map_bound",true)
  var plane:=PlaneMesh.new();plane.size=Vector2(1.,1.)
  var ponds:Array[Transform3D]=[]
  var wet_points:=[Vector4(.42,-7.90,2.02,.91),Vector4(-1.65,-7.95,1.72,.59),Vector4(1.62,-9.41,1.72,.92),Vector4(-2.44,-11.74,2.25,1.11),
@@ -191,6 +196,7 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
   film_mesh.set_meta("guard_walk_collider",true)
   register_wet_hardstand(get_parent())
  splash_mat=ShaderMaterial.new();splash_mat.shader=SPLASH_SHADER
+ splash_mat.set_shader_parameter("guard_surface",guard_yard_surface)
  var impacts:Array[Transform3D]=[]
  # One cheap batch on the two hardstanding areas; not a physics particle per drop.
  for i in (130 if high else 54):
@@ -210,6 +216,7 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
    var span:=workshop_rng.randf_range(.078,.19)
    impacts.append(Transform3D(Basis.from_scale(Vector3(span,1.,span)),at))
  splash=_batch("RainImpactRings",plane,splash_mat,impacts,AABB(Vector3(-11.,0.,-4.),Vector3(22.,1.,8.)) if quarry else AABB(Vector3(-7.,0.,-20.),Vector3(14.,1.,27.)))
+ _use_paving_water()
  lightning=OmniLight3D.new();lightning.name="DistantLightning"
  lightning.position=Vector3(-8.,12.5,-16.);lightning.light_color=Color("#c5d6ff")
  lightning.omni_range=63.;lightning.omni_attenuation=.72;lightning.shadow_enabled=false
@@ -267,6 +274,16 @@ func register_wet_hardstand(root:Node)->void:
  arrays[Mesh.ARRAY_VERTEX]=film_vertices
  var film:=ArrayMesh.new();film.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  film_mesh.mesh=film;film_mesh.show()
+ _use_paving_water()
+
+# When authored ground is available it is the ONLY water surface. The old
+# multimesh poses remain as fallback/prewarm compatibility, but no overlapping
+# flat quads or ring decals can float across raised paving or curbs. The new
+# coherent puddle mask, ripples and impact glints all use actual triangle X/Z.
+func _use_paving_water()->void:
+ if not guard_yard_surface or film_vertices.is_empty():return
+ if is_instance_valid(wet):wet.multimesh.visible_instance_count=0
+ if is_instance_valid(splash):splash.multimesh.visible_instance_count=0
 
 # The sky already renders this cache in its own SubViewport. Puddles reuse it.
 func bind_sky(source:Node)->void:
@@ -286,10 +303,27 @@ func sync_practical_reflections(mask:int)->void:
  for m:ShaderMaterial in [wet_mat,film_mat]:
   m.set_shader_parameter("lamp_mask",mask)
   m.set_shader_parameter("lamp_power",1. if mask!=0 else 0.)
+ for m:ShaderMaterial in [rain_mat,splash_mat]:
+  if is_instance_valid(m):m.set_shader_parameter("lamp_mask",mask)
+
+# The physical flashlight and natural night exposure also govern optical rain.
+# Only changed values are submitted; no extra per-frame shader/material build.
+func sync_visual_exposure(darkness:float,beam:bool)->void:
+ if not guard_yard_surface or not is_instance_valid(wet_mat):return
+ var changed_dark:=absf(darkness-last_reflected_darkness)>.012
+ var changed_beam:=beam!=last_portable_beam
+ if not changed_dark and not changed_beam:return
+ for m:ShaderMaterial in [wet_mat,film_mat,rain_mat,splash_mat]:
+  if not is_instance_valid(m):continue
+  if changed_dark:m.set_shader_parameter("sky_darkness",darkness)
+  if changed_beam:m.set_shader_parameter("portable_beam",beam)
+ if changed_dark:last_reflected_darkness=darkness
+ if changed_beam:last_portable_beam=beam
 
 func set_west_fixture_point(at:Vector3)->void:
  if not guard_yard_surface or not is_instance_valid(wet_mat) or not is_instance_valid(film_mat):return
- for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("west_fixture_point",at)
+ for m:ShaderMaterial in [wet_mat,film_mat,rain_mat,splash_mat]:
+  if is_instance_valid(m):m.set_shader_parameter("west_fixture_point",at)
 
 func observe(seconds:float)->void:
  var sampled:=snapshot(plan,seconds);rain=sampled.x;rumble=sampled.y;flash=sampled.z;strike=int(sampled.w)
@@ -322,9 +356,7 @@ func observe(seconds:float)->void:
    var yard=get_parent()
    var dark:float=yard.darkness(seconds)
    # Existing ephemeris memoization is shared with the lighting path.
-   if absf(dark-last_reflected_darkness)>.012:
-    for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("sky_darkness",dark)
-    last_reflected_darkness=dark
+   sync_visual_exposure(dark,last_portable_beam)
    var mask:int=int(yard.breaker_mask)&127 if yard.power_available else 0
    sync_practical_reflections(mask)
    var power:float=1. if mask!=0 else 0.
@@ -364,9 +396,11 @@ func begin_render_warmup()->Dictionary:
  _warm_uniforms(saved.params,rain_mat,{"watch_seconds":sample_time,"rain_amount":rain_sample,"flash":pulse,
   "wind_velocity":Vector2(flow.x,flow.y),"wind_displacement":Vector2(flow.z,flow.w)})
  _warm_uniforms(saved.params,splash_mat,{"time_seconds":sample_time,"rain_amount":rain_sample,"flash":pulse})
+ if guard_yard_surface:
+  for m:ShaderMaterial in [rain_mat,splash_mat]:_warm_uniforms(saved.params,m,{"lamp_mask":127,"sky_darkness":1.,"portable_beam":true})
  for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
   _warm_uniforms(saved.params,m,{"watch_seconds":sample_time,"wetness":.8,"rain_amount":rain_sample,"flash":pulse})
-  if guard_yard_surface:_warm_uniforms(saved.params,m,{"lamp_power":1.,"lamp_mask":127})
+  if guard_yard_surface:_warm_uniforms(saved.params,m,{"lamp_power":1.,"lamp_mask":127,"sky_darkness":1.,"portable_beam":true})
  drops.show();wet.show();splash.show()
  lightning.visible=pulse>0.;lightning.light_energy=pulse*1.10
  return saved

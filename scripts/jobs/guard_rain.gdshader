@@ -6,6 +6,10 @@ uniform float flash;
 uniform vec2 wind_velocity;
 uniform vec2 wind_displacement;
 uniform bool quarry = false;
+uniform float sky_darkness=0.;
+uniform int lamp_mask=0;
+uniform bool portable_beam=false;
+uniform vec3 west_fixture_point=vec3(-6.265,1.905,-.60);
 varying float id_seed;
 varying float height_fade;
 varying vec3 world_position;
@@ -33,11 +37,40 @@ void vertex() {
  vec2 edge=min(xz-lower,upper-xz);
  height_fade=smoothstep(.09,.54,y)*(1.-smoothstep(5.5,6.8,y))*smoothstep(0.,.6,min(edge.x,edge.y));
 }
+float lamp_visibility(vec3 p,vec3 source,float reach) {
+ float f=1.-smoothstep(.15,reach,length(source-p));
+ return f*f;
+}
+float local_visibility(vec3 p){
+ float light=0.;
+ if ((lamp_mask&1)!=0)light=max(light,lamp_visibility(p,vec3(2.36,3.35,-9.55),8.1));
+ if ((lamp_mask&2)!=0)light=max(light,lamp_visibility(p,vec3(-7.21,3.70,-19.58),6.2));
+ if ((lamp_mask&4)!=0)light=max(light,lamp_visibility(p,vec3(5.18,2.31,-18.43),6.7));
+ if ((lamp_mask&8)!=0)light=max(light,lamp_visibility(p,vec3(7.21,3.70,-19.58),5.0));
+ if ((lamp_mask&16)!=0)light=max(light,lamp_visibility(p,west_fixture_point,6.8));
+ if ((lamp_mask&32)!=0)light=max(light,lamp_visibility(p,vec3(6.37,2.41,-1.005),6.8));
+ if ((lamp_mask&64)!=0)light=max(light,lamp_visibility(p,vec3(0.,2.025,-.71),4.4));
+ if (portable_beam){
+  vec3 forward=-normalize(INV_VIEW_MATRIX[2].xyz);
+  vec3 origin=CAMERA_POSITION_WORLD+INV_VIEW_MATRIX[0].xyz*.195-INV_VIEW_MATRIX[1].xyz*.160+forward*.45;
+  vec3 d=p-origin;
+  float range=length(d);
+  float beam=smoothstep(.9135,.973,dot(d/max(range,.001),forward))*(1.-smoothstep(13.,18.,range))/(1.+range*range*.08);
+  light=max(light,beam);
+ }
+ return light;
+}
 void fragment() {
  // The authored cabin roof intercepts the surrounding rain field.
  if (quarry && abs(world_position.x)<2.12 && world_position.z>0.02 && world_position.z<4.13 && world_position.y<2.66) discard;
  if (!quarry && abs(world_position.x)<2.78 && world_position.z> -4.48 && world_position.z< -.88 && world_position.y<2.51) discard;
  float tail=smoothstep(0.,.13,UV.y)*(1.-smoothstep(.50,1.,UV.y));
- ALBEDO=mix(vec3(.34,.50,.70),vec3(.65,.81,.89),id_seed)+vec3(.35,.43,.52)*flash;
- ALPHA=height_fade*tail*mix(.22,.74,id_seed)*rain_amount*step(id_seed,mix(.37,1.,rain_amount));
+ vec3 daylight=mix(vec3(.34,.50,.70),vec3(.65,.81,.89),id_seed);
+ float night=quarry?0.:1.-pow(1.-clamp(sky_darkness,0.,1.),2.);
+ float local_light=0.;
+ if(night>.01) local_light=local_visibility(world_position);
+ // Airborne drops are lit by the real local lights, not luminous blue rods
+ // floating in a blacked-out yard. Their trajectory is unchanged.
+ ALBEDO=mix(daylight,daylight*.105+vec3(.70,.62,.47)*local_light,night)+vec3(.35,.43,.52)*flash;
+ ALPHA=height_fade*tail*mix(.22,.74,id_seed)*rain_amount*step(id_seed,mix(.37,1.,rain_amount))*mix(1.,.28+.67*max(local_light,flash),night);
 }

@@ -2,6 +2,8 @@ extends Control
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const CampaignLoan=preload("res://scripts/nightshift/campaign_loan.gd")
+const DayTitle=preload("res://scripts/nightshift/day_title.gd")
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardPayroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
@@ -48,6 +50,11 @@ var guard_manual:Control
 var pause_hud:Control
 var campaign_hud:Control
 var day_intro:Control
+# A newly created watch is not entered until its actual render warmup and
+# chapter card have finished. Persist this so an interrupted arrival can
+# continue the same chapter without creating or charging another watch.
+var chapter_pending:=false
+var chapter_view_update:=SubViewport.UPDATE_WHEN_VISIBLE
 var manually_paused_audio:Array[Node]=[]
 var manual_bookmark:=0
 class LocalVenue extends Control:
@@ -82,6 +89,8 @@ func _handle_back()->void:
   if table.has_meta("guard_warming"):return
   if is_instance_valid(guard_manual):guard_manual.close_reader();return
   _guard_action("back");return
+ if mode=="apartment" and is_instance_valid(home_room) and home_room.has_method("has_open_newspaper") and bool(home_room.call("has_open_newspaper")):
+  home_room.call("close_newspaper");return
  if mode in ["apartment","intro"]:
   show_menu();save_local();return
  if mode=="reading" and is_instance_valid(activity):activity.close_reader();return
@@ -111,7 +120,8 @@ func show_menu()->void:
  if is_instance_valid(active_loader):end_loading(active_loader)
  _dispose(home_room);home_room=null;_dispose(library);library=null
  if is_instance_valid(table):
-  _capture_shift();_dispose(table);table=null
+  if mode=="shift":_capture_shift()
+  _dispose(table);table=null
  _clear_menu();mode="menu";sound.set_menu(true)
  menu=load("res://scripts/nightshift/front_menu.gd").new()
  menu.configure(not shift.is_empty(),"Кошелёк $%d · Смен %d · День %d"%[money,completed,campaign_day])
@@ -137,7 +147,8 @@ func start_shift()->void:
  # The menu confirms discarding any saved watch before emitting start_requested.
  # Keep the independent account, stock, game/book data and campaign day.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity):return
- shift={}
+ if not shift.is_empty():CampaignLoan.withdraw(shift.night,inventory,card_games)
+ shift={};chapter_pending=false
  save_local();_show_apartment("evening")
 func _show_apartment(phase:String)->void:
  var source:=load("res://scripts/nightshift/apartment.gd") as Script
@@ -146,31 +157,50 @@ func _show_apartment(phase:String)->void:
  _dispose(day_intro);day_intro=null
  _dispose(home_room);home_room=null;mode="apartment";sound.set_menu(false)
  home_room=source.new()
- home_room.configure(campaign_day,low_quality,phase)
+ home_room.configure(campaign_day,low_quality,phase,maxi(1,serial+1))
  home_room.exit_requested.connect(_depart_apartment,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  add_child(home_room)
  _install_pause_hud(home_room,true)
 
 func _depart_apartment()->void:
  if mode!="apartment" or not is_instance_valid(home_room):return
- var title_script:=load("res://scripts/nightshift/day_title.gd") as Script
- if title_script==null:return
  serial+=1
  var seed:=randi_range(1,0x7ffffffe)
  shift=Night.create_shift(posmod(seed,10000),seed)
  shift.night[Campaign.KEY]=Campaign.create(campaign_day)
+ CampaignLoan.prepare(shift.night,inventory,card_games)
+ chapter_pending=true
  save_local()
  _clear_pause_hud()
- _dispose(home_room);home_room=null;mode="intro"
- day_intro=title_script.new()
- day_intro.setup(campaign_day,Campaign.title(campaign_day))
+ _dispose(home_room);home_room=null
+ # Mount exactly once. The existing real loading screen submits all guard
+ # variants first. Only the completed, restored watch can introduce its day.
+ _mount_shift(true)
+
+func _show_warmed_day_intro(owner:Control)->void:
+ if mode!="warming" or not is_instance_valid(table) or owner!=table or shift.is_empty():return
+ mode="intro"
+ table.process_mode=Node.PROCESS_MODE_DISABLED
+ # The last real warmup pass has restored the physical arrival view. Keep
+ # that framebuffer, but don't waste a GPU frame behind the black chapter.
+ chapter_view_update=table.viewport.render_target_update_mode
+ table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ var day:=Campaign.day(int(Campaign.current(shift.night).get("day",campaign_day)))
+ day_intro=DayTitle.new()
+ day_intro.setup(day,Campaign.title(day))
  day_intro.finished.connect(_finish_day_intro,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  add_child(day_intro)
 
 func _finish_day_intro()->void:
- if mode!="intro" or shift.is_empty():return
+ if mode!="intro" or shift.is_empty() or not is_instance_valid(table):return
  _dispose(day_intro);day_intro=null
- _mount_shift()
+ table.viewport.render_target_update_mode=chapter_view_update
+ table.process_mode=Node.PROCESS_MODE_INHERIT
+ mode="shift";chapter_pending=false
+ _install_shift_huds()
+ # This is the first playable frame of the already prepared watch. Commit
+ # the arrival flag asynchronously; no second loading screen or scene mount.
+ _autosave()
 
 # Public adapter used by the physical telephone, mission HUD and authentic
 # game-completion signals. No direct cash is added here: the payroll ledger
@@ -188,11 +218,45 @@ func campaign_report()->bool:
  _autosave()
  return true
 
+# Physical company-issued kit adapter. The canonical item lives in the
+# inventory store and belongs only to the current campaign watch.
+func campaign_loan_id()->String:
+ return CampaignLoan.loan_id(shift.night) if not shift.is_empty() else ""
+
+func campaign_loan_record()->Dictionary:
+ return CampaignLoan.record(shift.night,inventory) if not shift.is_empty() else {}
+
+func campaign_has_loan()->bool:
+ return not shift.is_empty() and CampaignLoan.taken(shift.night,inventory)
+
+func campaign_pickup_loan()->bool:
+ if mode!="shift" or shift.is_empty() or not is_instance_valid(table) or shift.night.finished:return false
+ var cell:Variant=table.get("company_cell")
+ if not is_instance_valid(cell) or not cell.available() or not is_instance_valid(table.head_look):return false
+ var head=table.head_look;var walk=head.walk
+ if head.tool!="company_loan" or not is_instance_valid(walk) or not walk.active or walk.outdoor:return false
+ var at:Vector3=cell.target_position()
+ if walk.horizontal(walk.body.position,at)>1.40 or table.camera.global_position.distance_to(at)>2.0:return false
+ if not CampaignLoan.pickup(shift.night,inventory):return false
+ cell.refresh()
+ _autosave()
+ return true
+
+func _mount_company_cell()->void:
+ if not is_instance_valid(table) or campaign_loan_record().is_empty():return
+ var script:=load("res://scripts/nightshift/company_cell.gd") as Script
+ if script==null:return
+ var cell:Node3D=script.new()
+ table.space.add_child(cell)
+ cell.setup(self)
+ table.cozy.mark_room(cell)
+ table.set("company_cell",cell)
+
 func campaign_allows_game(game_id:String)->bool:
- return mode!="shift" or shift.is_empty() or Campaign.allows_game(shift.night,game_id)
+ return mode not in ["warming","intro","shift"] or shift.is_empty() or Campaign.allows_game(shift.night,game_id)
 
 func campaign_allows_wagers()->bool:
- return mode!="shift" or shift.is_empty() or Campaign.current(shift.night).is_empty()
+ return mode not in ["warming","intro","shift"] or shift.is_empty() or Campaign.current(shift.night).is_empty()
 
 func campaign_record_win(game_id:String,token:String,reward:int)->int:
  if mode!="shift" or shift.is_empty():return 0
@@ -208,7 +272,7 @@ func start_new_game()->void:
  # before resetting, so a stale worker cannot overwrite the new profile.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity) or is_instance_valid(active_loader):return
  _finish_save_worker()
- money=250;serial=0;completed=0;campaign_day=1;shift={}
+ money=250;serial=0;completed=0;campaign_day=1;shift={};chapter_pending=false
  guard_stock=GuardSupply.fresh();card_games=CardStore.fresh();inventory=Inventory.new()
  jigota_charge=Charge.new();jigota_charge.refill();jigota_previous_maze=""
  manual_bookmark=0;kitchen_sim=null;save_elapsed=0.
@@ -221,13 +285,20 @@ func backgammon_save_path()->String:
 
 func continue_shift()->void:
  if shift.is_empty():start_shift();return
- _mount_shift()
-func _mount_shift()->void:
- if is_instance_valid(table) or is_instance_valid(activity):return
- _clear_pause_hud()
- _clear_menu();_dispose(day_intro);day_intro=null;_dispose(home_room);home_room=null;mode="shift";sound.set_menu(false)
+ _mount_shift(chapter_pending)
+func _mount_shift(chapter_intro:=false)->void:
+ if is_instance_valid(table) or is_instance_valid(activity) or shift.is_empty():return
+ CampaignLoan.prepare(shift.night,inventory,card_games)
+ var show_chapter:bool=chapter_intro and not bool(shift.night.finished) and shift.night.get("checkin",{}).get("phase")=="waiting"
+ _clear_pause_hud();_clear_campaign_hud()
+ _clear_menu();_dispose(day_intro);day_intro=null;_dispose(home_room);home_room=null
+ mode="warming" if show_chapter else "shift"
+ if not show_chapter:chapter_pending=false
+ sound.set_menu(false)
  var source:Script=load("res://scripts/jobs/freecell_table.gd")
- table=source.new();add_child(table)
+ table=source.new()
+ if show_chapter:table.process_mode=Node.PROCESS_MODE_DISABLED
+ add_child(table)
  var exact_night:Dictionary=shift.night
  table.durak_wallet.assign([func()->int:return money,func(delta:int)->bool:
   if mode!="shift" or not is_instance_valid(table) or shift.is_empty() or not is_same(shift.night,exact_night) or exact_night.finished or money+delta<0:return false
@@ -235,15 +306,22 @@ func _mount_shift()->void:
  table.supply_stock=guard_stock;table.card_games=card_games;table.bind_book_inventory(self)
  if table.has_signal("game_victory"):table.connect("game_victory",campaign_record_win)
  table.setup(shift,_guard_action,low_quality)
+ _mount_company_cell()
  table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _fit_shift_frame()
+ if not show_chapter:_install_shift_huds()
+ if not shift.night.finished:
+  var warm=load("res://scripts/jobs/guard_shift_warm.gd").new();table.add_child(warm)
+  if show_chapter:warm.warming_finished.connect(_show_warmed_day_intro.bind(table),CONNECT_ONE_SHOT)
+  warm.start(table,false,show_chapter)
+
+func _install_shift_huds()->void:
  _install_pause_hud(table)
  if not Campaign.current(shift.night).is_empty():
   var hud_script:=load("res://scripts/nightshift/campaign_hud.gd") as Script
   if hud_script!=null:
    campaign_hud=hud_script.new();campaign_hud.setup(self,table);add_child(campaign_hud)
- if not shift.night.finished:
-  var warm=load("res://scripts/jobs/guard_shift_warm.gd").new();table.add_child(warm);warm.start(table)
+
 # One shared pause layer for any first-person scene. The apartment and the
 # booth own their input/physics; the host freezes the actual SceneTree and
 # only the active scene's recorded audio players.
@@ -323,7 +401,9 @@ func _guard_action(command:String)->void:
   "exit_shift":
    if n[GuardPayroll.KEY].checkout!="receipt" or not table.can_leave_shift():return
    if not is_instance_valid(table.head_look.walk) or not table.head_look.walk.has_crossed_exit():return
-   _capture_shift();_clear_pause_hud();_clear_campaign_hud();shift={};_dispose(table);table=null;save_local();_show_apartment("dawn")
+   _capture_shift();_clear_pause_hud();_clear_campaign_hud()
+   CampaignLoan.withdraw(shift.night,inventory,card_games)
+   shift={};chapter_pending=false;_dispose(table);table=null;save_local();_show_apartment("dawn")
   "back":
    if table.close_guard_overlay():return
    _capture_shift();show_menu();save_local()
@@ -404,15 +484,17 @@ func _open_book(id:String)->void:
 func _intellectual_exercise(exercise:Dictionary)->void:
  var registry=load("res://scripts/intellectual/shared/registry.gd");var game_id:=String(exercise.get("game",""));var row:Dictionary=registry.row(game_id)
  if row.is_empty() or not exercise.get("options",{}) is Dictionary:return
- var data:Dictionary=inventory.intellectual_games;var record:Dictionary={}
- var key:="exercise:"+game_id+":"+String(exercise.get("variant",""))+":"+str(int(exercise.get("seed",0)))+":"+str(hash(exercise.get("options",{})))
- for r:Dictionary in data.instances.values():
-  if r.get("exercise_key","")==key:record=r;break
- if record.is_empty():
-  record=PuzzleStore.create(data,"practice",key,game_id,int(exercise.get("seed",0)))
-  if record.is_empty():return
-  record.exercise_key=key;record.initial_variant=String(exercise.get("variant",""));record.initial_options=exercise.options.duplicate(true) if exercise.has("options") else {};PuzzleStore.move(data,record.id,"inventory","")
- if record.location=="inventory":inventory.intellectual_selected=String(record.id)
+ # A reading link must not create a physical, transferable gameplay kit.
+ # Opening the player's own kit preserves its existing saved position.
+ if not is_instance_valid(activity):return
+ var notice:=Label.new();notice.name="ExerciseNotice";notice.text="Для упражнения откройте свой комплект в сторожке. Позиция партии сохранена."
+ notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ notice.add_theme_font_size_override("font_size",18);notice.add_theme_color_override("font_color",Color("#f5e6c6"));notice.add_theme_color_override("font_shadow_color",Color("#182823"));notice.add_theme_constant_override("shadow_offset_x",1);notice.add_theme_constant_override("shadow_offset_y",2)
+ notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var prior:=activity.get_node_or_null("ExerciseNotice")
+ if is_instance_valid(prior):prior.queue_free()
+ activity.add_child(notice);notice.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);notice.offset_left=24;notice.offset_right=-24;notice.offset_top=-68;notice.offset_bottom=-12
+ get_tree().create_timer(4.0).timeout.connect(func():if is_instance_valid(notice):notice.queue_free())
 func begin_loading(detail:String)->Control:
  if is_instance_valid(active_loader):return active_loader
  active_loader=load("res://scripts/nightshift/loading_screen.gd").new();add_child(active_loader);active_loader.begin(1,detail);return active_loader
@@ -421,7 +503,7 @@ func end_loading(screen:Control)->void:
  if active_loader==screen:active_loader=null
  _dispose(screen)
 func snapshot()->Dictionary:
- return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
+ return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"chapter_pending":chapter_pending,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
 # Autosave does not perform I/O in the active shift. The main thread takes a
 # pure Variant snapshot; the worker owns only immutable data and path strings.
 # At explicit checkpoints join the worker before writing the newest version.
@@ -472,6 +554,7 @@ func restore_local()->void:
  if saved is Dictionary and not saved.is_empty() and Freecell.valid(saved) and Night.valid(saved.get("night"),true) and GuardPayroll.valid_deal(saved):
   if saved.night.has(Campaign.KEY) and not Campaign.valid(saved.night[Campaign.KEY]):saved.night.erase(Campaign.KEY)
   saved.night.delivery=GuardSupply.restore_order(saved.night.get("delivery"),guard_stock,float(saved.night.seconds));shift=saved
+  chapter_pending=data.get("chapter_pending",false)==true and not bool(saved.night.finished) and saved.night.get("checkin",{}).get("phase")=="waiting"
 func book_take(id:String)->bool:return inventory.take_card_book(id)
 func book_owned(id:String)->bool:return inventory.owns_card_book(id)
 func book_reading()->Dictionary:return inventory.card_book_progress()
