@@ -65,7 +65,7 @@ func _housing()->void:
   _box(self,"Lower bracket",Vector3(.035,.105,.148),Vector3(x*.82,-.270,-.026),rim,.006)
  _box(self,"Front retaining rail",Vector3(.55,.024,.024),Vector3(0,-.194,.126),rim,.004)
  _box(self,"Brass issue plaque",Vector3(.348,.056,.009),Vector3(0,.219,.12),brass,.004)
- _print(self,"ВЫДАЧА • ЗАДАНИЕ",Vector3(0,.219,.125),.00079,Color("#302d27"),36)
+ _print(self,"ВЫДАЧА • ЗАДАНИЕ",Vector3(0,.219,.125),.00079,Color("#f4e3b9"),36)
 
 func _puzzle_case()->void:
  # Compact physical board carrying case; warm wood frame, hinged lid,
