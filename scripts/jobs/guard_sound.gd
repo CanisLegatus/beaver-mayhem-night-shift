@@ -438,6 +438,7 @@ static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rai
  return Vector3(sqrt(insects),sqrt(maxf(0.,1.-insects-birds)),sqrt(birds))
 
 func _process(dt:float)->void:
+ if get_tree().paused and get_tree().has_meta("nightshift_manual_pause"):return
  if not is_instance_valid(one_shot):return
  var night:Dictionary=table.get("night") if is_instance_valid(table) else {}
  if night.is_empty():_stop();return
