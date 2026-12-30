@@ -56,7 +56,7 @@ func setup(table,store:Dictionary)->void:
  _restore_parked.call_deferred("multi")
 func _restore_parked(kind:String="solo")->void:
  var r:=Store.at(data,"guard","workbench" if kind=="solo" else "multi")
- if r.is_empty() or is_instance_valid(host) and host.instance_id==r.id:return
+ if r.is_empty() or r.has("exercise_key") or is_instance_valid(host) and host.instance_id==r.id:return
  if kind=="solo" and is_instance_valid(parked_host) or kind=="multi" and is_instance_valid(multi_host):return
  var row:=Registry.row(r.game)
  var size:=Vector2(float(row.extent[0]),float(row.extent[1]))
@@ -100,7 +100,7 @@ func select_slot(_key:String)->bool:return false
 func return_to_cabinet()->bool:return false
 func open_kit(id:String,kind:String)->bool:
  var r:=_record(id)
- if r.is_empty() or r.location!="guard" or r.anchor!=("workbench" if kind=="solo" else "multi"):return false
+ if r.is_empty() or r.has("exercise_key") or r.location!="guard" or r.anchor!=("workbench" if kind=="solo" else "multi"):return false
  held_id=id;active_table=kind
  return open_carried()
 

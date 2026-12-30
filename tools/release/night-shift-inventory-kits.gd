@@ -36,6 +36,8 @@ func _test()->void:
  var a:=i.grant_game_kit("fifteen",true,"company")
  var b:=i.grant_game_kit("cards52")
  var c:=i.grant_game_kit("shogi")
+ var small:=i.grant_game_kit("cards36")
+ if not ck(not i.carried_game_kits("solo").any(func(r):return r.id==small) and i.carried_game_kits("multi").any(func(r):return r.id==small),"36 pack not in incompatible solo picker"):return
  if not ck(not a.is_empty() and i.game_kit(a).location=="company","company creates physical loan only"):return
  if not ck(not i.place_game_kit(a,"solo") and i.take_game_kit(a) and not i.take_game_kit(a),"no duplicate pickup"):return
  if not ck(not i.place_game_kit(c,"solo") and i.place_game_kit(a,"solo") and not i.place_game_kit(b,"solo") and not i.place_game_kit(a,"multi"),"one compatible kit per table"):return
@@ -119,5 +121,19 @@ func _test()->void:
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and t.card_game_host.session!=null and not t.view_in_motion),"same deck restores session"):return
  if not ck(t.card_game_host.session.data.id==deal.id,"same real card game identity"):return
  await capture("05_whist")
+ if DisplayServer.get_name()=="headless":
+  t.close_guard_overlay();g._capture_shift()
+  var path:="user://kit-test-save.dat";g.save_path=path;g.saving_allowed=true;g.save_local();g.saving_allowed=false
+  if not ck(FileAccess.file_exists(path),"actual save written"):return
+  current_scene=null;g.queue_free();g=null
+  await process_frame;await process_frame
+  var restored=load("res://scenes/main.tscn").instantiate();restored.save_path=path;root.add_child(restored);current_scene=restored
+  restored.restore_local()
+  if not ck(restored.inventory.game_kit_at("solo").id==id and restored.inventory.game_kit_at("multi").id==deck and restored.inventory.game_kit(multi).location=="inventory","cold restore multiple owned kits without duplication"):return
+  if not ck(restored.card_games.slots.has("guard:kit:%s:multi"%deck),"cold restore exact card namespace"):return
+  restored.continue_shift()
+  if not ck(await wait_for(func():return is_instance_valid(restored.table) and not restored.table.has_meta("guard_warming"),30000),"cold mount guard from actual save"):return
+  if not ck(await wait_for(func():return is_instance_valid(restored.table.intellectual_venue.parked_host) and restored.table.multi_parked(),10000),"cold mount both physical boards"):return
+  if not ck(restored.table.intellectual_venue.parked_host.record.state==st,"cold restored Fifteen state"):return
  print("NIGHTSHIFT_INVENTORY_KITS_OK ",checks)
  quit(0)

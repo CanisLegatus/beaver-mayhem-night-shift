@@ -11,8 +11,8 @@ const MULTI_GAMES=["shogi","dai_shogi","xiangqi","sprouts","domino"]
 const CARD_SIZE={"cards":104,"cards52":52,"cards36":36,"cards32":32}
 const Registry=preload("res://scripts/intellectual/shared/registry.gd")
 static func compatible(game:String,table:String)->bool:
- if CARD_SIZE.has(game):return table in ["solo","multi"]
- if Registry.row(game).is_empty():return false
+ if CARD_SIZE.has(game):return table=="multi" or (table=="solo" and int(CARD_SIZE[game])>=52)
+ if table not in ["solo","multi"] or Registry.row(game).is_empty():return false
  return (table=="multi")== (game in MULTI_GAMES)
 func grant_game_kit(game:String,loan:=false,location:String="inventory")->String:
  if location not in ["inventory","company"]:return ""
@@ -34,12 +34,12 @@ func game_kit(id:String)->Dictionary:
 func game_kit_ids(game:String="")->Array:
  var result:Array=[]
  for r:Dictionary in card_kits.values()+intellectual_games.instances.values():
-  if game.is_empty() or r.game==game:result.append(r.id)
+  if not r.has("exercise_key") and (game.is_empty() or r.game==game):result.append(r.id)
  return result
 func game_kit_at(table:String)->Dictionary:
  var anchor:="workbench" if table=="solo" else "multi"
  for r:Dictionary in card_kits.values()+intellectual_games.instances.values():
-  if r.location=="guard" and r.anchor==anchor:return r
+  if not r.has("exercise_key") and r.location=="guard" and r.anchor==anchor:return r
  return {}
 func carried_game_kits(table:String)->Array:
  var result:Array=[]
@@ -49,7 +49,7 @@ func carried_game_kits(table:String)->Array:
  return result
 func place_game_kit(id:String,table:String)->bool:
  var r:=game_kit(id)
- if table not in ["solo","multi"] or r.is_empty() or r.location!="inventory" or not compatible(r.game,table) or not game_kit_at(table).is_empty():return false
+ if table not in ["solo","multi"] or r.is_empty() or r.location!="inventory" or r.has("exercise_key") or not compatible(r.game,table) or not game_kit_at(table).is_empty():return false
  var anchor:="workbench" if table=="solo" else "multi"
  if card_kits.has(id):r.location="guard";r.anchor=anchor;return true
  return Store.move(intellectual_games,id,"guard",anchor)
@@ -117,4 +117,6 @@ func restore(data:Dictionary)->void:
   for id in intellectual_games.instances.keys():
    var r:Dictionary=intellectual_games.instances[id]
    if r.location=="guard" and String(r.anchor).begins_with("cabinet:"):intellectual_games.instances.erase(id)
+ for r:Dictionary in intellectual_games.instances.values():
+  if r.has("exercise_key") and r.location in ["guard","inventory"]:r.location="practice";r.anchor=String(r.exercise_key).left(120)
 
