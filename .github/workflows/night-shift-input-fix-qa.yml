@@ -1,0 +1,113 @@
+name: Night Shift | Reader ownership and Back correction
+on:
+  push:
+    branches: ['qa/ns-next-input-fix']
+    paths: ['.github/workflows/night-shift-input-fix-qa.yml']
+permissions:
+  contents: read
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import and check runtime scripts
+        id: compile
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Independent gameplay regressions
+        run: |
+          set +e
+          set -uo pipefail
+          failures=0
+          run_check () {
+            local label="$1" script="$2" marker="$3" deadline="$4"
+            export XDG_DATA_HOME="$RUNNER_TEMP/$label/data" XDG_CONFIG_HOME="$RUNNER_TEMP/$label/config" XDG_CACHE_HOME="$RUNNER_TEMP/$label/cache"
+            mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+            timeout "$deadline" godot --headless --audio-driver Dummy --resolution 1200x540 --max-fps 60 -s "res://$script" -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/$label.log"
+            code=${PIPESTATUS[0]}
+            if [[ "$code" != 0 ]] || ! grep -Fq "$marker" "$RUNNER_TEMP/$label.log" || grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed' "$RUNNER_TEMP/$label.log"; then failures=$((failures+1)); fi
+          }
+
+
+
+          run_check pause tests/nightshift/apartment_pause_031.gd 'APARTMENT_PAUSE OK checks=35 failed=0' 120
+
+          run_check chapter tests/nightshift/chapter_after_warmup.gd 'CHAPTER_ORDER_RESUME OK' 90
+          run_check cards-guard tests/cards/shared/guard_entry.gd 'CARDS GUARD ENTRY' 150
+
+
+
+          exit "$failures"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-input-fix-headless
+          path: ${{ runner.temp }}/*.log
+          if-no-files-found: warn
+          retention-days: 7
+  native_readers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import and check runtime scripts
+        id: compile
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Native fullscreen book and actual newspaper Back handling
+        run: |
+          set +e
+          set -uo pipefail
+          failures=0
+          command -v xvfb-run || sudo apt-get install -y xvfb xauth
+          run_native () {
+            local label="$1" script="$2" marker="$3" deadline="$4"
+            export XDG_DATA_HOME="$RUNNER_TEMP/$label/data" XDG_CONFIG_HOME="$RUNNER_TEMP/$label/config" XDG_CACHE_HOME="$RUNNER_TEMP/$label/cache"
+            mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$RUNNER_TEMP/$label/captures"
+            timeout "$deadline" xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --resolution 1200x540 --position 0,0 --audio-driver Dummy --max-fps 30 --path . -s "res://$script" -- --nightshift-test "capture=$RUNNER_TEMP/$label/captures" 2>&1 | tee "$RUNNER_TEMP/$label.log"
+            code=${PIPESTATUS[0]}
+            if [[ "$code" != 0 ]] || ! grep -Eq "$marker" "$RUNNER_TEMP/$label.log" || grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed|Program crashed' "$RUNNER_TEMP/$label.log"; then failures=$((failures+1)); fi
+          }
+          run_native books tests/nightshift/fullscreen_books_review.gd 'NIGHT_SHIFT_FULLSCREEN_BOOKS_OK' 540
+          run_native newspaper tests/nightshift/newspaper_runtime.gd 'NEWSPAPER CHECKS [0-9]+ FAIL 0' 350
+
+          exit "$failures"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-input-fix-native-readers
+          path: |
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/books/captures
+            newspaper-review
+          if-no-files-found: warn
+          retention-days: 7
