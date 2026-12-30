@@ -24,7 +24,7 @@ func _ready()->void:
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  z_index=80
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- pause_button=_button("PauseShift","",16,pause_requested.emit)
+ pause_button=_button("PauseShift","",16,_request_pause)
  pause_button.custom_minimum_size=Vector2(44.,44.)
  pause_button.focus_mode=Control.FOCUS_NONE
  for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
@@ -53,6 +53,10 @@ func _ready()->void:
  resume_button=_button("ResumeShift","Продолжить" if apartment_mode else "Продолжить смену",19,resume_requested.emit);content.add_child(resume_button)
  menu_button=_button("SaveAndMenu","Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
  set_paused(false)
+
+func _request_pause()->void:
+ # GUI touch fallback can arrive one frame before visibility catches up.
+ if _available() and not shade.visible:pause_requested.emit()
 
 func _draw_pause_icon()->void:
  # Small, clear diegetic-style mark; preserve a 44x44 logical touch target.
@@ -91,7 +95,7 @@ func _input(event:InputEvent)->void:
   elif touch.index==pause_touch_id and (not touch.pressed or touch.canceled):
    pause_touch_id=-1
    get_viewport().set_input_as_handled()
-   if inside and not touch.canceled and _available():pause_requested.emit()
+   if inside and not touch.canceled:_request_pause()
  elif event is InputEventScreenDrag and event.index==pause_touch_id:
   get_viewport().set_input_as_handled()
 
