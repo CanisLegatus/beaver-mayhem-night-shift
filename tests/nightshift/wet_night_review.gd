@@ -145,8 +145,12 @@ func _test()->void:
  light(0,35.,false);workshop();await shot("01_workshop_day")
  front();await shot("02_front_day")
  light(511,midnight,true);workshop();await shot("03_workshop_rain_on")
+ if candidate:
+  expect(is_instance_valid(t.yard.west_apron_bounce) and t.yard.west_apron_bounce.visible,"actual west local bounce linked to powered breaker")
  front();await shot("04_front_rain_on")
  light(0,midnight,true);workshop();await shot("05_workshop_rain_off")
+ if candidate:
+  expect(not t.yard.west_apron_bounce.visible and is_zero_approx(t.yard.west_apron_bounce.light_energy),"west local bounce blacked out with real breaker")
  front();await shot("06_front_rain_off")
  t.toggle_flashlight();expect(t.flashlight_on and t.flashlight.visible,"real flashlight activated")
  workshop();await shot("07_workshop_rain_flashlight")
@@ -168,6 +172,9 @@ func _test()->void:
  t.toggle_flashlight();expect(t.flashlight_on,"interior real flashlight")
  interior();await shot("13_interior_flashlight")
  t.release_flashlight()
+ if candidate:
+  light(16,midnight,true);workshop();await shot("14_workshop_west_only")
+  expect(t.yard.west_apron_bounce.visible and t.yard.workshop_spots[0].visible and not t.yard.workshop_spots[1].visible,"single west breaker controls physical return and fixture only")
  var f=FileAccess.open(out.path_join("metrics.json"),FileAccess.WRITE)
  f.store_string(JSON.stringify(metrics,"  "));f.close()
  if candidate:
