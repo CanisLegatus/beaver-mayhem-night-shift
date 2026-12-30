@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 40
+          fetch-depth: 45
       - name: Materialize reviewed 20-file overlay
         run: |
           set -euo pipefail
@@ -37,10 +37,12 @@ jobs:
       - name: Apply exact frozen geometry and original collision shapes
         run: |
           set -euo pipefail
-          cat qa-r7/geometry-*.b64 | base64 -d > "$RUNNER_TEMP/geom.tar"
+          cat qa-r7/geometry-[0-9][0-9].b64 | base64 -d > "$RUNNER_TEMP/geom.tar"
           printf '%s  %s\n' 65f874e5d6b599a351854f60dd392f106dbb47cbe2fe60e3a70aece87ec727b6 "$RUNNER_TEMP/geom.tar" | sha256sum -c
-          mkdir -p "$RUNNER_TEMP/geom"
-          python3 - "$RUNNER_TEMP/geom.tar" "$RUNNER_TEMP/geom" <<'PY'
+          cat qa-r7/geometry-fix-*.b64 | base64 -d > "$RUNNER_TEMP/geom-fix.tar"
+          printf '%s  %s\n' fe6ce507676e2c5bfbe9bba37c80db577858aa5e5f55a4f891091391d0679d0b "$RUNNER_TEMP/geom-fix.tar" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/geom" "$RUNNER_TEMP/geom-fix"
+          python3 - "$RUNNER_TEMP/geom.tar" "$RUNNER_TEMP/geom" "$RUNNER_TEMP/geom-fix.tar" "$RUNNER_TEMP/geom-fix" <<'PY'
           import tarfile,pathlib,sys,json,subprocess,hashlib,os,tempfile
           out=pathlib.Path(sys.argv[2])
           def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -52,9 +54,20 @@ jobs:
               t.extractall(out,filter='data')
           m=json.loads((out/'manifest.json').read_text())
           assert m['expected_sha']=='9dd2f13a2b56b50a15ae6cf1cddedadc173a3758' and len(m['files'])==25
-          for r in m['files']:
+          fix=pathlib.Path(sys.argv[4])
+          with tarfile.open(sys.argv[3]) as t:
+              for e in t.getmembers():
+                  assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                  assert e.isfile() or e.isdir()
+              t.extractall(fix,filter='data')
+          fm=json.loads((fix/'manifest.json').read_text())
+          corrected={'assets/jobs/guard/keeper-tea-counter-r11.glb','assets/jobs/guard/supply/cabinet-r11.glb'}
+          assert fm['expected_sha']==m['expected_sha'] and {r['path'] for r in fm['files']}==corrected
+          rows=[(r,out) for r in m['files'] if r['path'] not in corrected]+[(r,fix) for r in fm['files']]
+          assert len(rows)==25
+          for r,origin in rows:
               p=pathlib.Path(r['path']); assert not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests','tools','docs')
-              source=out/r['blob']; assert sha(source)==r['blob_sha256']
+              source=origin/r['blob']; assert sha(source)==r['blob_sha256']
               if r['original_sha256']: assert p.is_file() and sha(p)==r['original_sha256'],str(p)
               else: assert not p.exists(),str(p)
               p.parent.mkdir(parents=True,exist_ok=True)
