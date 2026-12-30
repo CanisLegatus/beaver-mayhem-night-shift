@@ -2,7 +2,7 @@ name: Night Shift | campaign accounting
 on:
   push:
     branches: ['qa/ns-campaign-logic-025']
-    paths: ['.github/workflows/night-shift-campaign-logic.yml']
+    paths: ['.github/workflows/night-shift-campaign-logic.yml', 'tools/release/night-shift-campaign-rules.gd', 'scripts/nightshift/campaign.gd', 'scripts/nightshift/root.gd', 'scripts/jobs/guard_shift_ledger.gd']
 permissions:
   contents: read
 jobs:
