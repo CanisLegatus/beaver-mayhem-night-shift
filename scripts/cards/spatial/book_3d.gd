@@ -49,6 +49,7 @@ var _landing:AudioStreamPlayer3D
 var _fullscreen
 var _closed_scale:=1.0
 var _closed_fit_local:=PackedVector3Array()
+var _world_model:Dictionary={}
 const LEGACY_BINDINGS={"zamshel":["#245448","#d4a959"],"censer":["#4b2734","#c18a57"],"thimble":["#344f6b","#dfa275"],"b.navigation":["#284a5a","#d6b77d"],"b.ledger":["#304e48","#e6bb79"],"b.bell":["#553739","#b6d5aa"],"b.map":["#394963","#e3bdb9"],"b.rest":["#304e48","#e6bb79"],"b.binding":["#553739","#b6d5aa"],"b.ovenbook":["#394963","#e3bdb9"]}
 
 func setup(id:String,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
@@ -391,17 +392,52 @@ func _actual_fit_points()->PackedVector3Array:
 					for iz in [-extent.y*.5,extent.y*.5]:pts.append(hinge.to_global(Vector3(ix,iy,iz)))
 	return pts
 func is_fullscreen()->bool:return is_instance_valid(_fullscreen)
-func _enter_fullscreen()->void:
-	if is_fullscreen() or not is_inside_tree():return
+func _clone_index(original:Node,copy:Node,index:Dictionary)->void:
+	index[original.get_instance_id()]=copy
+	for i in mini(original.get_child_count(),copy.get_child_count()):_clone_index(original.get_child(i),copy.get_child(i),index)
+func _enter_fullscreen()->bool:
+	if is_fullscreen():return true
+	if not is_inside_tree():return false
 	_closed_fit_local.clear()
 	for point in _actual_fit_points():_closed_fit_local.append(to_local(point))
-	_fullscreen=Fullscreen.new();_fullscreen.setup(self,_orbit,extent);get_tree().root.add_child(_fullscreen)
+	# A live MeshInstance must never migrate between independent World3D
+	# viewports (the mobile GL renderer may keep world-local instance state).
+	# Duplicate only the physical mesh tree, reuse its four ink textures and
+	# the very same Book3D state. All gestures and leaf transforms target
+	# the clone while the original closed binder remains hidden in its world.
+	var clone:=_orbit.duplicate(0) as Node3D
+	if not is_instance_valid(clone):return false
+	var original:=_orbit;var index:Dictionary={};_clone_index(original,clone,index)
+	for node in [_model,_leaf,_cover_hinge,_ribbon]+_surfaces+_left_parts:
+		if not index.has(node.get_instance_id()):clone.free();return false
+	_world_model={"orbit":_orbit,"model":_model,"surfaces":_surfaces.duplicate(),"leaf":_leaf,"cover":_cover_hinge,"ribbon":_ribbon,"left":_left_parts.duplicate()}
+	var copies:Array=[]
+	for node:Node3D in _surfaces:copies.append(index[node.get_instance_id()])
+	var left:Array=[]
+	for node:Node3D in _left_parts:left.append(index[node.get_instance_id()])
+	_model=index[_model.get_instance_id()]
+	_leaf=index[_leaf.get_instance_id()]
+	_cover_hinge=index[_cover_hinge.get_instance_id()]
+	_ribbon=index[_ribbon.get_instance_id()]
+	_orbit=clone;_surfaces=copies;_left_parts=left;original.hide()
+	_fullscreen=Fullscreen.new();_fullscreen.setup(self,clone,extent);get_tree().root.add_child(_fullscreen)
+	return true
 func _exit_tree()->void:
 	if is_fullscreen():
-		var old=_fullscreen;_fullscreen=null;old.discard()
+		var old=_fullscreen;_fullscreen=null;_world_model.clear();old.discard()
 func _leave_fullscreen()->void:
 	if not is_fullscreen():return
-	var old=_fullscreen;_fullscreen=null;old.detach();_closed_fit_local.clear()
+	var old=_fullscreen;_fullscreen=null
+	if not _world_model.is_empty():
+		_orbit=_world_model.orbit;_model=_world_model.model;_surfaces=_world_model.surfaces
+		_leaf=_world_model.leaf;_cover_hinge=_world_model.cover;_ribbon=_world_model.ribbon;_left_parts=_world_model.left
+		_world_model.clear()
+		_orbit.show();_pose(_yaw,_pitch);_model.scale=Vector3(_closed_scale,1.,1.)
+		_model.position=Vector3(-extent.x*.25*_closed_scale,-_base_y*.5,0)
+		_cover_hinge.rotation.z=0.;_cover_hinge.show();_leaf.hide()
+		for part in _left_parts:part.hide()
+		_display(page_index);_ribbon.hide()
+	old.discard();_closed_fit_local.clear()
 func _reading_point(screen:Vector2)->Vector2:
 	var size:Vector2=camera.get_viewport().get_visible_rect().size
 	return screen*Vector2(_fullscreen.view.size)/Vector2(maxf(1.,size.x),maxf(1.,size.y))
@@ -518,7 +554,7 @@ func _process(delta:float):
 func open_from_inspection()->bool:
 	if not _inspection or _moving:return false
 	_moving=true;_velocity=Vector2.ZERO;_held=false
-	_enter_fullscreen()
+	if not _enter_fullscreen():_moving=false;return false
 	_cover_hinge.show();_paper_sound()
 	var y=_yaw;var p=_pitch
 	_turn=create_tween()
