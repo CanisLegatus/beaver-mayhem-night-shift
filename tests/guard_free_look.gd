@@ -50,7 +50,7 @@ func button(b:Button)->void:
  await process_frame
 
 func swipe(diff:Vector2,amount:=8)->void:
- var p:Vector2=table.table_hit.get_global_rect().position+Vector2(480.,50.)
+ var p:Vector2=table.table_hit.get_global_rect().position+Vector2(table.table_hit.size.x*.5,50.)
  await touch(p,true)
  for i:int in range(1,amount+1):
   var event:=InputEventScreenDrag.new()
