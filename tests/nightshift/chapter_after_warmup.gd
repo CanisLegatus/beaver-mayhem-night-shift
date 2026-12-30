@@ -69,6 +69,9 @@ func _test()->void:
  root.add_child(game);await frames(4)
  isolate="user://ns-chapter-order-%d.dat"%Time.get_ticks_usec()
  game.save_path=isolate;game.saving_allowed=true
+ var before_exercise:Dictionary=game.inventory.snapshot().duplicate(true)
+ game._intellectual_exercise({"game":"fifteen","seed":92,"variant":"","options":{}})
+ expect(game.inventory.snapshot()==before_exercise,"standalone exercise cannot mint/alter owned game kits")
  var b:Button=game.menu.find_child("NewShift",true,false)
  if not expect(is_instance_valid(b) and not b.disabled,"real NewShift"):quit(1);return
  await tap(b)
