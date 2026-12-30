@@ -1,7 +1,11 @@
 diff --git a/scripts/jobs/freecell_table.gd b/scripts/jobs/freecell_table.gd
 --- a/scripts/jobs/freecell_table.gd
 +++ b/scripts/jobs/freecell_table.gd
-@@ -1921,68 +1921,73 @@
+@@ -1917,77 +1917,82 @@
+ var _blue_sky_bounce:DirectionalLight3D
+ var _night_sky_rim:DirectionalLight3D
+ 
+ 
  func _refresh_environment()->void:
   var transition:float=yard.darkness(night.seconds)
 + # Keep twilight continuous, but remove the formerly daylight-strength
@@ -81,3 +85,8 @@ diff --git a/scripts/jobs/freecell_table.gd b/scripts/jobs/freecell_table.gd
   ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
 - ambient.environment.fog_light_color=Color("#c2cbd1").lerp(Color("#718298"),transition)*lerpf(.60,.21,transition)
 + ambient.environment.fog_light_color=Color("#c2cbd1").lerp(Color("#718298"),transition)*lerpf(.60,.095,night_exposure)
+ 
+ func _setup_flashlight()->void:
+  if not is_instance_valid(supply):return
+  flashlight=SpotLight3D.new();flashlight.name="GuardHandFlashlight"
+  flashlight.position=Vector3(.195,-.160,-.450)
