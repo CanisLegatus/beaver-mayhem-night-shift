@@ -115,7 +115,9 @@ func _settings_changed(settings:Dictionary)->void:
 func guard_audio_available(owner:Control)->bool:
  return mode=="shift" and is_instance_valid(table) and table==owner and is_instance_valid(sound) and not bool(sound.get("muted"))
 func start_shift()->void:
- if not shift.is_empty():continue_shift();return
+ # The menu confirms discarding any saved watch before emitting start_requested.
+ # Keep the independent account, stock, game/book data and completed shifts.
+ if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity):return
  serial+=1
  var seed:=randi_range(1,0x7ffffffe);shift=Night.create_shift(posmod(seed,10000),seed)
  save_local();_mount_shift()
