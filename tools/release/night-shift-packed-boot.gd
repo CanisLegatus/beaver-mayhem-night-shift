@@ -86,6 +86,31 @@ func _probe()->void:
  if not _check(instance.mode=="menu" and instance.sound.music_player.playing and AudioServer.get_bus_index(previous_bus)<0,"menu resumes and private watch bus freed"):
   quit(1);return
  print("NIGHT_SHIFT_PACKED_AUDIO_OK")
+ # Actual buttons, not a bypass of the menu signals: a saved shift never
+ # disables New Shift. Cancellation must leave the entire save untouched.
+ var prior:Dictionary=instance.shift
+ var prior_serial:int=instance.serial
+ var prior_money:int=instance.money
+ var prior_completed:int=instance.completed
+ var prior_stock:Dictionary=instance.guard_stock
+ var prior_cards:Dictionary=instance.card_games
+ if not _check(not instance.menu._new.disabled and not instance.menu._continue.disabled,"both new and continue enabled with save"):
+  quit(1);return
+ instance.menu._new.pressed.emit()
+ if not _check(instance.mode=="menu" and instance.menu._detail_open and is_same(instance.shift,prior),"restart confirmation preserves saved watch"):
+  quit(1);return
+ instance.menu.find_child("Back",true,false).pressed.emit()
+ if not _check(not instance.menu._detail_open and is_same(instance.shift,prior) and instance.serial==prior_serial,"cancel leaves saved watch intact"):
+  quit(1);return
+ instance.menu._new.pressed.emit()
+ instance.menu.find_child("ConfirmNewShift",true,false).pressed.emit()
+ for i in 12:
+  await process_frame
+ if not _check(instance.mode=="shift" and is_instance_valid(instance.table) and not is_same(instance.shift,prior) and instance.serial==prior_serial+1,"confirmed new watch starts"):
+  quit(1);return
+ if not _check(instance.money==prior_money and instance.completed==prior_completed and is_same(instance.guard_stock,prior_stock) and is_same(instance.card_games,prior_cards),"new watch preserves persistent profile"):
+  quit(1);return
+ print("NIGHT_SHIFT_PACKED_NEW_SHIFT_OK")
  menu=null
  main=null
  instance.queue_free()
