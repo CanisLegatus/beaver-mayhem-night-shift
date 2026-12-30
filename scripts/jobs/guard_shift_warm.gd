@@ -7,6 +7,8 @@ const Style=preload("res://scripts/systems/service_menu_style.gd")
 const LoadingArt=preload("res://assets/jobs/guard/guard-loading-r30.webp")
 const LoadingMotion=preload("res://scripts/jobs/guard_loading_art_r30.gdshader")
 signal pass_completed(completed:int,total:int)
+# Emitted only after the actual final camera/viewport restoration pass.
+signal warming_finished
 var art:TextureRect
 var tag:Label
 var heading:Label
@@ -17,9 +19,10 @@ var planned_passes:=0
 var completed_passes:=0
 var stamps:Array=[]
 var restored:=false
+var hold_after_completion:=false
 
-func start(target:Control,exercise_without_graphics:=false)->void:
- table=target
+func start(target:Control,exercise_without_graphics:=false,hold_after:=false)->void:
+ table=target;hold_after_completion=hold_after
  table.prepare_durak_panel()
  # Headless is used by old CI input tests; no GPU resources exist there.
  if DisplayServer.get_name()=="headless" and not exercise_without_graphics:
@@ -27,6 +30,8 @@ func start(target:Control,exercise_without_graphics:=false)->void:
   # the first real touch when no render warming is required.
   restored=true
   hide()
+  if hold_after_completion:table.process_mode=Node.PROCESS_MODE_DISABLED
+  warming_finished.emit()
   queue_free()
   return
  name="GuardShiftLoading"
@@ -336,7 +341,8 @@ func _warm()->void:
  table.viewport.render_target_update_mode=update
  restored=true
  table.remove_meta("guard_warming")
- table.process_mode=Node.PROCESS_MODE_INHERIT
+ if not hold_after_completion:table.process_mode=Node.PROCESS_MODE_INHERIT
+ warming_finished.emit()
  queue_free()
 
 # Submit real all-powered indoor and outdoor light variants before the player
