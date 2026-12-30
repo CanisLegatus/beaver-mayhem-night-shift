@@ -37,7 +37,7 @@ func _test()->void:
  head=table.head_look;flow=table.supply;walker=head.walk
  if not Checkin.checked_in(table):printerr("FAIL solitaire check-in");quit(1);return
  table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
- var deck:String=g.inventory.grant_game_kit("cards104")
+ var deck:String=g.inventory.grant_game_kit("cards")
  if not g.inventory.place_game_kit(deck,"solo"):printerr("FAIL physical owned deck");quit(1);return
  var solo_slot:="guard:kit:%s:solo"%deck
  table.open_card_games("solo")

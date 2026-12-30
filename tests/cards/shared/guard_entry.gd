@@ -92,7 +92,7 @@ func _test()->void:
  var seat_deadline:=Time.get_ticks_msec()+15000
  while table.view_in_motion and Time.get_ticks_msec()<seat_deadline:await process_frame
  await wait(.18);head.refresh()
- var deck:String=g.inventory.grant_game_kit("cards104")
+ var deck:String=g.inventory.grant_game_kit("cards")
  var multi_deck:String=g.inventory.grant_game_kit("cards52")
  var solo_slot:="guard:kit:%s:solo"%deck
  check(not deck.is_empty() and not multi_deck.is_empty() and head.tool=="table_solo","actual private cards and physical empty desk context")
