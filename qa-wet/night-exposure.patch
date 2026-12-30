@@ -1,0 +1,83 @@
+diff --git a/scripts/jobs/freecell_table.gd b/scripts/jobs/freecell_table.gd
+--- a/scripts/jobs/freecell_table.gd
++++ b/scripts/jobs/freecell_table.gd
+@@ -1921,68 +1921,73 @@
+ func _refresh_environment()->void:
+  var transition:float=yard.darkness(night.seconds)
++ # Keep twilight continuous, but remove the formerly daylight-strength
++ # directional fills on a full night. This is purely visual exposure.
++ var night_exposure:=1.-pow(1.-transition,2.)
+  var toward:Vector3=sky.update_sky(night.seconds,GuardNight.duration(night),int(night.get("clock_profile",0)))
+  sunlight.look_at_from_position(toward,Vector3.ZERO,Vector3.UP)
+  # One inexpensive, shadowless sky hemisphere approximation, exclusively on
+  # exterior geometry: room-marked furniture/card ink cannot acquire blue light
+  # through an opaque wall. This is natural skylight, not a powered fixture.
+  if not is_instance_valid(_blue_sky_bounce):
+   _blue_sky_bounce=DirectionalLight3D.new()
+   _blue_sky_bounce.name="NightExteriorSkyBounce"
+   _blue_sky_bounce.rotation_degrees=Vector3(-39.,-43.,0.)
+   _blue_sky_bounce.light_cull_mask=1
+   _blue_sky_bounce.shadow_enabled=false
+   _blue_sky_bounce.light_specular=.18
+   _blue_sky_bounce.light_color=Color("#cfd6dd")
+   space.add_child(_blue_sky_bounce)
+  # Natural outdoor fill is separated from cabin ambient even before check-in.
+  # Light is directional in both periods, rather than a saturated global wash.
+  _blue_sky_bounce.light_color=Color("#dce1e4").lerp(Color("#b0c1d0"),transition)
+- _blue_sky_bounce.light_energy=lerpf(lerpf(.42,.34,weather.rain),lerpf(.33,.29,weather.rain),transition)
++ _blue_sky_bounce.light_energy=lerpf(lerpf(.42,.34,weather.rain),lerpf(.023,.011,weather.rain),night_exposure)
+  _blue_sky_bounce.visible=true
+  # Opposite hemisphere lobe: the first direction leaves the workshop's west
+  # facade in shadow. A modest cool-neutral rim is exterior only, never a blue
+  # global ambient wash or a shadow-map pass.
+  if not is_instance_valid(_night_sky_rim):
+   _night_sky_rim=DirectionalLight3D.new();_night_sky_rim.name="NightExteriorRim"
+   _night_sky_rim.basis=Basis.looking_at(Vector3(-.72,-.54,-.22))
+   _night_sky_rim.light_cull_mask=1;_night_sky_rim.shadow_enabled=false
+   _night_sky_rim.light_specular=.13;_night_sky_rim.light_color=Color("#a4b9ca")
+   space.add_child(_night_sky_rim)
+- _night_sky_rim.light_energy=transition*lerpf(.32,.27,weather.rain)
++ _night_sky_rim.light_energy=transition*lerpf(.018,.007,weather.rain)
+  _night_sky_rim.visible=transition>.002
+  var rain:float=weather.rain
++ weather.sync_visual_exposure(transition,flashlight_on)
+  var outage:bool=not yard.power_available
+  var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
+  var target_cloud:float=3. if weather.plan.kind=="storm" else 2.
+  var blend_cloud:float=smoothstep(.015,.42,rain)
+  var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
+  sky.apply_cloud_cover(rain,weather.flash,cloud_class,float(posmod(int(night.seed),101)))
+  _apply_sky_exposure(transition,rain,cloud_class,outage)
+  if is_instance_valid(cozy) and cozy.glass and not is_equal_approx(_pane_rain,rain):
+   cozy.glass.set_shader_parameter("rain_strength",rain);_pane_rain=rain
+  local_darkness=maxf(transition,rain*.38);_apply_booth_light()
+ 
+ # Use the same cloud formation for sky opacity, the direct beam and diffuse ground
+ # illumination. Diffuse fill remains while the optically thick deck occludes the sun.
+ func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:bool)->void:
+  var transmittance:float=sky.direct_transmittance(formation,rain)
+  var cloud_shade:=1.-transmittance
++ var night_exposure:=1.-pow(1.-transition,2.)
+  sunlight.light_color=sky.surface_light.lerp(Color("#eacba4"),.15*(1.-transition)).lerp(Color("#a5c1df"),cloud_shade*.36)
+  var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
+  var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
+- sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
++ sunlight.light_energy=(.93*sun_ground+.014*moon_ground)*transmittance
+  # On mobile low quality the sun has no shadow map: restrict its direct
+  # directional exposure to outside layers to prevent rays through walls.
+  sunlight.light_cull_mask=1
+  ambient.environment.background_color=Color("#7e7670").lerp(Color("#172a4a"),transition)
+  # Ambient in Compatibility affects ALL materials equally, including those
+  # behind opaque cabin walls. Keep this modest and almost neutral; directional
+  # exterior sky and the actual window portal supply the missing volume.
+  var sky_fill:=Color("#d6d3c9").lerp(Color("#c5cad0"),cloud_shade*.66)
+  ambient.environment.ambient_light_color=sky_fill.lerp(Color("#a2aab4"),transition)
+- ambient.environment.ambient_light_energy=lerpf(lerpf(.30,.26,cloud_shade),.070,transition)
+- if is_instance_valid(cozy):cozy.set_natural_window_light(1.-transition,cloud_shade)
++ ambient.environment.ambient_light_energy=lerpf(lerpf(.30,.26,cloud_shade),lerpf(.014,.007,cloud_shade),night_exposure)
++ if is_instance_valid(cozy):cozy.set_natural_window_light(1.-night_exposure,cloud_shade)
+  ambient.environment.fog_enabled=true
+  ambient.environment.fog_sky_affect=0.
+  ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
+- ambient.environment.fog_light_color=Color("#c2cbd1").lerp(Color("#718298"),transition)*lerpf(.60,.21,transition)
++ ambient.environment.fog_light_color=Color("#c2cbd1").lerp(Color("#718298"),transition)*lerpf(.60,.095,night_exposure)
