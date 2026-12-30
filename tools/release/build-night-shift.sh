@@ -119,6 +119,8 @@ mkdir -p "$tmp/packed-data" "$tmp/packed-cache" "$tmp/packed-config" "$tmp/packe
 grep -Fxq 'NIGHT_SHIFT_PACKED_BOOT_OK' "$out/PACKED_BOOT.txt"
 if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error' "$out/PACKED_BOOT.txt"; then exit 1; fi
 godot --headless --path "$project" --export-release "Android Night Shift" "$tmp/unsigned.apk"
+python3 "$project/tools/release/repair-android-export.py" "$tmp/unsigned.apk" "$tmp/unsigned-repaired.apk"
+mv "$tmp/unsigned-repaired.apk" "$tmp/unsigned.apk"
 bash "$project/tools/chess/build-stockfish-android.sh" "$out/$stockfish_source" "$tmp/stockfish-android" "$ndk"
 python3 "$project/tools/chess/package-android-engine.py" "$tmp/unsigned.apk" "$tmp/chess.apk" "$tmp/stockfish-android"
 bash "$project/tools/go/build-katago-android.sh" "$tmp/katago-android" "$ndk"

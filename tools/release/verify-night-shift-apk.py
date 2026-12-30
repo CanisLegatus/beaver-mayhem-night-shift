@@ -12,6 +12,7 @@ import zipfile
 apk_path, project, native, companion = map(Path, sys.argv[1:])
 helper = runpy.run_path(str(project/'tools/strategy/package-strategy-android.py'))
 stockfish = runpy.run_path(str(project/'tools/chess/package-android-engine.py'))
+repair = runpy.run_path(str(project/'tools/release/repair-android-export.py'))
 registry = (project/'scripts/intellectual/shared/registry.gd').read_text(encoding='utf-8')
 rows = re.findall(r'^\s*\["([a-z0-9_]+)","([a-z0-9_]+)",', registry, re.M)
 assert len(rows) == 21 and len({name for name, _ in rows}) == 21, rows
@@ -120,6 +121,11 @@ with zipfile.ZipFile(apk_path) as apk:
     assert len(project_binary)==1
     assert b'Beaver Mayhem: Night Shift' in apk.read(project_binary[0]), 'Wrong project title'
     rawmanifest=apk.read('AndroidManifest.xml')
+    assert repair['repair_manifest'](rawmanifest)==rawmanifest, 'Provider authority repair missing'
+    if 'res/mipmap-anydpi-v26/icon.xml' in paths:
+        assert 'res/mipmap-anydpi-v26/themed_icon.xml' in paths, 'Missing themed adaptive icon XML'
+    resource_info=apk.getinfo('resources.arsc')
+    assert resource_info.compress_type==zipfile.ZIP_STORED, 'Resource table must be uncompressed for Android 11+'
     assert rawmanifest == stockfish['set_native_extraction'](rawmanifest), 'extractNativeLibs not true'
     elf_names=sorted(n for n in paths if n.startswith('lib/') and n.endswith('.so'))
     assert elf_names and all(n.startswith('lib/arm64-v8a/') for n in elf_names), elf_names

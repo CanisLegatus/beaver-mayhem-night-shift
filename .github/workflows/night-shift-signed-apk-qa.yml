@@ -1,0 +1,61 @@
+name: Night Shift | Signed draft APK install gate
+on:
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: 'Numeric APK asset ID from the draft release'
+        required: true
+        type: string
+      sha256:
+        description: 'Expected SHA-256 of exact permanently signed draft APK'
+        required: true
+        type: string
+      api_level:
+        description: 'Android API level (35 or 36)'
+        default: '36'
+        required: true
+        type: choice
+        options: ['35','36']
+permissions:
+  contents: write
+jobs:
+  signed-install:
+    if: github.ref == 'refs/heads/main' && github.repository == 'CanisLegatus/beaver-mayhem-night-shift'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Download exact signed draft APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          EXPECTED_SHA: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$ASSET_ID" =~ ^[0-9]+$ && "$EXPECTED_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -se --argjson id "$ASSET_ID" 'flatten | any(.[]; .draft and any(.assets[]; .id == $id and .name == "beaver-mayhem-night-shift-arm64.apk"))'
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" -H 'Accept: application/octet-stream' > "$RUNNER_TEMP/ns-signed.apk"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/ns-signed.apk" | sha256sum -c
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'build-tools;35.0.1'
+          tool="$ANDROID_HOME/build-tools/35.0.1"
+          "$tool/apksigner" verify --print-certs "$RUNNER_TEMP/ns-signed.apk" > "$RUNNER_TEMP/cert.txt"
+          actual="$(awk '/Signer #1 certificate SHA-256 digest:/{print $NF}' "$RUNNER_TEMP/cert.txt")"
+          [[ "$actual" == "$(tr -d '[:space:]' < tools/release/night-shift-signer.sha256)" ]]
+          "$tool/zipalign" -c -P 16 4 "$RUNNER_TEMP/ns-signed.apk"
+      - name: Real Android PackageManager install and launcher smoke
+        env:
+          API_LEVEL: ${{ inputs.api_level }}
+        run: bash tools/release/android-package-manager-smoke.sh "$RUNNER_TEMP/ns-signed.apk" "$RUNNER_TEMP/ns-install-proof" "$API_LEVEL"
+      - name: Retain final signed install evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nightshift-final-signed-install-proof
+          path: ${{ runner.temp }}/ns-install-proof/
+          retention-days: 7
