@@ -67,7 +67,9 @@ var enabled:=true:
 func configure(value:int,low:bool=false,time_of_day:String="evening",publication:int=0)->void:
  day=maxi(1,value)
  issue_serial=maxi(1,publication if publication>0 else day)
+ var previous_issue:=str(newspaper_issue.get("id",""))
  newspaper_issue=News.issue(day,issue_serial)
+ if previous_issue!=str(newspaper_issue.id):newspaper_mark=0
  if is_instance_valid(newspaper_model):newspaper_model.setup(newspaper_issue)
  low_quality=low
  phase=time_of_day if time_of_day in ["day","evening","night","dawn"] else "evening"
