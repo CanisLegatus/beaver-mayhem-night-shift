@@ -1,6 +1,7 @@
 extends RefCounted
 ## A shift accrues once per real interception or completed deal. Purchases
 ## and Durak settlements already affect the wallet and are never paid twice.
+const Campaign=preload("res://scripts/nightshift/campaign.gd")
 const BASE:=50
 const RIFLE:=15
 const DOG:=10
@@ -65,20 +66,25 @@ static func book_deal(n:Dictionary,level:int)->int:
  if level<0 or level>=PRIZES.size():return 0
  ledger.credited=ledger.deal
  ledger.wins[level]+=1
+ if not Campaign.current(n).is_empty():
+  return Campaign.prize(n,"freecell",PRIZES[level])
  return PRIZES[level]
 
 static func breakdown(n:Dictionary)->Dictionary:
  var ledger:Dictionary=n[KEY]
  var rifle_cash:=int(ledger.rifle)*RIFLE
  var dog_cash:=int(ledger.dog)*DOG
+ var mission:=Campaign.current(n)
  var cards:=wins_cash(ledger)+15*int(ledger.get("extra_cards",0))
+ if not mission.is_empty():cards=int(mission.earned)
  var gross:=BASE+rifle_cash+dog_cash+cards
  var sacks:=clampi(int(n.lost),0,6)
  # Calculate using the full gross before rounding. Six sacks always erase
  # the complete payout; no separate per-sack rounding bias accumulates.
  var penalty:=roundi(float(gross*sacks)/6.)
- var paid:=maxi(0,gross-penalty-int(ledger.withheld))
- return {"gross":gross,"penalty":penalty,"paid":paid,"rifle_cash":rifle_cash,"dog_cash":dog_cash,
+ var mission_penalty:=Campaign.penalty(n,gross-penalty)
+ var paid:=maxi(0,gross-penalty-mission_penalty-int(ledger.withheld))
+ return {"gross":gross,"penalty":penalty,"mission_penalty":mission_penalty,"paid":paid,"rifle_cash":rifle_cash,"dog_cash":dog_cash,
   "cards":cards,"net":paid+int(ledger.durak)+int(ledger.get("cards_cash",0))-int(ledger.goods)-int(ledger.delivery)-int(ledger.claims)-int(ledger.get("pest_cash",0))}
 
 static func note_wallet(n:Dictionary,field:String,delta:int)->void:
@@ -93,6 +99,8 @@ static func note_order(n:Dictionary,goods:int,delivery:int,debt:int)->void:
 static func receipt(n:Dictionary)->String:
  var ledger:Dictionary=n[KEY]
  var p:=breakdown(n)
+ var mission:=Campaign.current(n)
+ if not mission.is_empty():return _campaign_receipt(n,ledger,p,mission)
  var extra:="\nДругие пасьянсы: %d · +$%d\nПокер: %s$%d (уже в кошельке)"%[int(ledger.get("extra_cards",0)),15*int(ledger.get("extra_cards",0)),"+" if int(ledger.get("cards_cash",0))>=0 else "−",absi(int(ledger.get("cards_cash",0)))] if int(ledger.get("extra_cards",0))!=0 or int(ledger.get("cards_cash",0))!=0 else ""
  return ("Ставка: +$%d
 "
@@ -121,3 +129,15 @@ static func receipt(n:Dictionary)->String:
    ledger.wins[0],ledger.wins[1],ledger.wins[2],wins_cash(ledger),p.gross,n.lost,p.penalty,ledger.withheld,p.paid,
    "+" if ledger.durak>=0 else "−",absi(ledger.durak),ledger.goods,ledger.delivery,ledger.claims,ledger.get("pest_cash",0),ledger.get("pest_credit",0),ledger.get("pest_withheld",0),
    "+" if p.net>=0 else "−",absi(p.net)]+extra
+
+static func _campaign_receipt(n:Dictionary,ledger:Dictionary,p:Dictionary,mission:Dictionary)->String:
+ var outcome:="ЗАЧТЕНО · доклад принят" if Campaign.passed(n) else ("НЕ ЗАЧТЕНО · не было доклада" if int(mission.wins)>=int(mission.required) else "НЕ ЗАЧТЕНО · задача не выполнена")
+ var next_status:="Следующий день: %d"%Campaign.next_day(n,int(mission.day)) if Campaign.passed(n) else "Повтор дня %d"%int(mission.day)
+ return ("ДЕНЬ %d · %s\n"%[int(mission.day),Campaign.title(int(mission.day))]+
+  "Задание: %s · %d/%d · %s\n"%[Campaign.activity(int(mission.day)),mini(int(mission.wins),int(mission.required)),int(mission.required),outcome]+
+  "Ставка: +$%d\nОстановлено ружьём: %d · +$%d\nОстановлено Жучкой: %d · +$%d\n"%[BASE,ledger.rifle,p.rifle_cash,ledger.dog,p.dog_cash]+
+  "Оплачиваемые победы: %d · +$%d\nНачислено до штрафов: $%d\n"%[mission.wins,mission.earned,p.gross]+
+  "Потеряно мешков: %d / 6 · −$%d\nШтраф за задание (50%%): −$%d\nПрочие удержания: −$%d\nВыплачено: $%d\n"%[n.lost,p.penalty,p.mission_penalty,ledger.withheld,p.paid]+
+  "Закупки: −$%d · доставка: −$%d\nОплаченные претензии: −$%d\n"%[ledger.goods,ledger.delivery,ledger.claims]+
+  "P.E.S.T.: наличные −$%d, запасы $%d, из зарплаты −$%d\n"%[ledger.get("pest_cash",0),ledger.get("pest_credit",0),ledger.get("pest_withheld",0)]+
+  "Чистый итог смены: %s$%d\n%s"%["+" if p.net>=0 else "−",absi(int(p.net)),next_status])
