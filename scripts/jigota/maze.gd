@@ -156,6 +156,7 @@ render_mode unshaded;
 uniform vec3 eye;
 uniform bool slab = false;
 uniform float sight;
+uniform sampler2D finish_tex:source_color,repeat_enable,filter_linear_mipmap;
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -173,9 +174,11 @@ void fragment() {
 	float tile = smoothstep(0.022, 0.042, edge);
 	float bevel = smoothstep(0.04, 0.10, edge);
 	float n = noise(floor(grid));
-	float grain = noise(floor(plane * 83.0));
-	vec3 baked = mix(vec3(0.045, 0.046, 0.048), slab ? vec3(0.17, 0.16, 0.13) : vec3(0.42, 0.20, 0.125), tile);
-	baked *= (0.76 + 0.34*n + 0.15*bevel + 0.10*grain);
+	vec3 pigment = texture(finish_tex,plane*.87).rgb;
+	float grain = dot(pigment,vec3(0.2126,0.7152,0.0722));
+	float soft_volume = smoothstep(0.04,0.17,edge);
+	vec3 baked = mix(vec3(0.078, 0.083, 0.078), slab ? vec3(0.17, 0.18, 0.18) : vec3(0.40, 0.22, 0.145), tile);
+	baked *= (0.76 + 0.29*n + 0.12*bevel + 0.16*soft_volume + 0.16*grain);
 	baked += tile * (1.0 - smoothstep(0.03, 0.085, brick_uv.y)) * vec3(0.052, 0.029, 0.016);
 	float dist = distance(wp, eye);
 	float halo = 1.0 - smoothstep(sight * (0.75 / 2.85), sight, dist);
@@ -186,9 +189,11 @@ void fragment() {
 	_wall_material = ShaderMaterial.new()
 	_wall_material.shader = brick
 	_wall_material.set_shader_parameter("sight", SIGHT)
+	_wall_material.set_shader_parameter("finish_tex", preload("res://assets/nightshift/art/materials/brick_color.png"))
 	_slab_material = ShaderMaterial.new()
 	_slab_material.shader = brick
 	_slab_material.set_shader_parameter("sight", SIGHT)
+	_slab_material.set_shader_parameter("finish_tex", preload("res://assets/nightshift/art/materials/concrete_color.png"))
 	_slab_material.set_shader_parameter("slab", true)
 
 func _make_player() -> void:

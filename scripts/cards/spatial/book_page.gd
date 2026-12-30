@@ -5,8 +5,8 @@ const W=720
 const H=1024
 const M=44
 const END=930
-const INK=Color("#41372c")
-const ACC=Color("#8d513a")
+const INK=Color("#253139")
+const ACC=Color("#77513c")
 static func _wrap(text:String,font:Font,px:int,width:int)->Array:
 	var lines=[]
 	for para in text.split("\n",true):
@@ -99,7 +99,7 @@ func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)-
 			if tex!=null:
 				var picture=TextureRect.new();picture.texture=tex;picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 				picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				picture.position=Vector2(M,y+10);picture.size=Vector2(W-M*2,416);picture.modulate=Color("#f0e2bf");picture.mouse_filter=MOUSE_FILTER_IGNORE
+				picture.position=Vector2(M,y+10);picture.size=Vector2(W-M*2,416);picture.modulate=Color("#f0eee3");picture.mouse_filter=MOUSE_FILTER_IGNORE
 				add_child(picture)
 		elif row.kind=="link":links.append({"rect":Rect2(M,y,W-M*2,row.height),"target":row.target})
 		elif row.kind=="exercise":links.append({"rect":Rect2(M,y,W-M*2,row.height),"exercise":row.exercise})
@@ -107,9 +107,12 @@ func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)-
 	queue_redraw()
 func _body_start()->int:return 96+_wrap(str(data.get("title","")),ThemeDB.fallback_font,font_px+5,W-M*2).size()*(font_px+11)
 func _draw():
-	draw_rect(Rect2(0,0,W,H),Color("#f0e2bf"))
+	draw_rect(Rect2(0,0,W,H),Color("#f0eee3"))
 	for i in 12:
-		draw_line(Vector2(0,i),Vector2(W,i),Color(0.35,0.24,0.14,.015))
+		var alpha:=.022*(1.-float(i)/12.)
+		draw_line(Vector2(0,i),Vector2(W,i),Color(.35,.25,.13,alpha))
+		draw_line(Vector2(i,0),Vector2(i,H),Color(.35,.25,.13,alpha))
+		draw_line(Vector2(W-i,0),Vector2(W-i,H),Color(.35,.25,.13,alpha))
 	draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
 	var f=ThemeDB.fallback_font
 	draw_string(f,Vector2(M,62),"‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,22,ACC)

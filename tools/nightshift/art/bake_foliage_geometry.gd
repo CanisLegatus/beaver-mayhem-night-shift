@@ -67,24 +67,49 @@ static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,f
    if a.distance_squared_to(b)>.00000001:_facet(st,a,b,c,shade,flex)
    if c.distance_squared_to(d)>.00000001:_facet(st,a,c,d,shade,flex)
 
+# Rounded, connected canopy lobes (smooth ellipsoidal normals), rather
+# than many disconnected diamond facets. Triangle budget stays comparable:
+# 48 tris/lobe, 8-11 lobes for nearby trees, 5 for distant backdrops.
+static func _crown_vertex(st:SurfaceTool,origin:Vector3,radii:Vector3,n:Vector3,tone:Color,offset:float)->void:
+ var bend:=1.+.055*sin(4.*atan2(n.z,n.x)+offset)*(1.-absf(n.y))
+ var shape:=Vector3(n.x*bend,n.y,n.z*bend)
+ st.set_normal((shape/radii).normalized())
+ st.set_color(tone.darkened(maxf(0.,-.13*n.y)).lightened(maxf(0.,.09*n.y)))
+ st.set_uv(Vector2(0.,.78+.22*n.y))
+ st.add_vertex(origin+shape*radii)
+
+static func _crown(st:SurfaceTool,at:Vector3,radii:Vector3,tone:Color,angle:float)->void:
+ var rows:Array=[]
+ for elevation:float in [-PI/4.,0.,PI/4.]:
+  var row:Array[Vector3]=[]
+  for k in 8:
+   var theta:=angle+float(k)*TAU/8.
+   row.append(Vector3(cos(theta)*cos(elevation),sin(elevation),sin(theta)*cos(elevation)))
+  rows.append(row)
+ for k in 8:
+  var j:=(k+1)%8
+  for n:Vector3 in [Vector3.DOWN,rows[0][j],rows[0][k],Vector3.UP,rows[2][k],rows[2][j]]:
+   _crown_vertex(st,at,radii,n,tone,angle)
+  for ring in 2:
+   for n:Vector3 in [rows[ring][k],rows[ring][j],rows[ring+1][j],rows[ring][k],rows[ring+1][j],rows[ring+1][k]]:
+    _crown_vertex(st,at,radii,n,tone,angle)
+
 static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,detail:int)->void:
- # Five overlapping lobes, each a convex lens with a silhouette independent of view.
- for i in detail:
-  var layer:=float(i%4)
-  var angle:=float(i)*2.399+rng.randf_range(-.24,.24)
-  var rad:=h*(.20-.019*layer)*rng.randf_range(.62,1.05)
-  var center:=at+Vector3(cos(angle)*rad,h*(.50+.118*layer),sin(angle)*rad)
-  var scale_:=h*rng.randf_range(.085,.14)
-  var tone:=Color("#376452").lerp(Color("#769349"),rng.randf_range(.08,.85))
-  var cap:=center+Vector3.UP*scale_*.62
-  var bottom:=center-Vector3.UP*scale_*.47
-  for k in 6:
-   var a:=angle+float(k)*TAU/6.
-   var b:=a+TAU/6.
-   var p:=center+Vector3(cos(a)*scale_,sin(2.*a)*scale_*.11,sin(a)*scale_*.86)
-   var q:=center+Vector3(cos(b)*scale_,sin(2.*b)*scale_*.11,sin(b)*scale_*.86)
-   _facet(st,cap,q,p,tone.lightened(.035),1.)
-   _facet(st,bottom,p,q,tone.darkened(.08),.72)
+ var tone:=Color("#386755").lerp(Color("#728d47"),rng.randf_range(.15,.55))
+ var yaw:=rng.randf_range(0.,TAU)
+ # Central crown carries the visual mass. Neighbour lobes overlap rather
+ # than leaving sky gaps; shoulder and top vary naturally by tree seed.
+ _crown(st,at+Vector3(0,h*.69,0),Vector3(h*.257,h*.265,h*.231),tone,yaw)
+ var lobes:=10 if detail>=40 else (7 if detail>=24 else 4)
+ for i in lobes:
+  var a:=yaw+TAU*float(i)/float(lobes)
+  var top:=i%3==0
+  var r:=h*rng.randf_range(.165,.218)
+  var layer:=h*(.79 if top else .61)+h*rng.randf_range(-.035,.035)
+  var reach:=h*(.12 if top else .19)
+  var pivot:=at+Vector3(cos(a)*reach,layer,sin(a)*reach)
+  var v:=tone.lerp(Color("#73974f"),rng.randf_range(.0,.27))
+  _crown(st,pivot,Vector3(r,r*.85,r*.9),v,a)
 
 static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator)->void:
  var yaw:=rng.randf_range(0.,TAU)

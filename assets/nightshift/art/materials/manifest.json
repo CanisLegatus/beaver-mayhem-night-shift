@@ -1,27 +1,31 @@
 {
   "painted_wood": {
     "family": "board",
-    "roughness": 0.88,
+    "roughness": 0.85,
     "metallic": 0.0,
-    "normal_strength": 0.15
+    "normal_strength": 0.13,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "old_wood": {
     "family": "grain",
-    "roughness": 0.91,
-    "metallic": 0,
-    "normal_strength": 0.18
+    "roughness": 0.86,
+    "metallic": 0.0,
+    "normal_strength": 0.13,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "lacquered_wood": {
     "family": "grain",
-    "roughness": 0.7,
-    "metallic": 0,
-    "normal_strength": 0.12
+    "roughness": 0.67,
+    "metallic": 0.0,
+    "normal_strength": 0.11,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "painted_metal": {
     "family": "enamel",
-    "roughness": 0.59,
-    "metallic": 0.1,
-    "normal_strength": 0.1
+    "roughness": 0.66,
+    "metallic": 0.08,
+    "normal_strength": 0.08,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "steel": {
     "family": "metal",
@@ -49,9 +53,10 @@
   },
   "concrete": {
     "family": "stone",
-    "roughness": 0.96,
-    "metallic": 0,
-    "normal_strength": 0.12
+    "roughness": 0.95,
+    "metallic": 0.0,
+    "normal_strength": 0.11,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "asphalt": {
     "family": "stone",

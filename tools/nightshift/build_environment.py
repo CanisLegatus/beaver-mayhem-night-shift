@@ -178,6 +178,17 @@ for a,b in [(-7.93,4.31),(5.89,7.93)]:
   pier(s,x,-18.635)
  for y in [.365,1.738]:
   s.box(((a+b)/2,y,-18.60),(b-a,.09,.07),.016,'blue')
+# Original live fence corrugation is nearly flat at the player's usual
+# viewing range. Folded cover seams and coping caps add readable sectional
+# depth without changing the fence obstacle or spanning the staff gate.
+for a,b in [(-7.93,4.31),(5.89,7.93)]:
+ section_count=max(1,round((b-a)/.86));pitch=(b-a)/section_count
+ s.box(((a+b)/2,1.852,-18.657),(b-a,.077,.115),.022,'enamel')
+ for i in range(section_count):
+  x=a+(i+.50)*pitch
+  # Hemmed seam with a second shallow fold, not full duplicate shadow slabs.
+  s.box((x,1.025,-18.625),(.062,1.57,.039),.012,'blue')
+  for y in [.302,1.735]:bolts(s,x,y,-18.59)
 # Cast drain beside the central sack pad; recessed joints in an otherwise open surface.
 for i in range(8):
  x=-2.56+i*.69
@@ -273,15 +284,70 @@ for side in [-1,1]:
   s.box((side*2.769,.079,z),(.120,.168,.595),.014,'stone',tone=rng.uniform(.96,1.04))
 s.export('lodge_flanks')
 s=Sector()
-# Depot canopy: cantilevers are fastened to real building, no posts in player/van circulation.
+# Depot canopy: sculpted rolled-edge gutter and cast swept brackets, attached
+# only overhead. Existing lamp and play-clearance remain untouched.
+def bracket(s,x,z,y,sgn):
+ # Curved filigree brace, intentionally substantial like the reference's beams.
+ # closed cross-section with smoothly tapered sculpted silhouette.
+ outer=np.array([(0,-.46),(.10,-.44),(.22,-.28),(.35,-.18),(.51,-.115),(.56,-.075),(.56,-.015),(0,-.015)])
+ inner=np.array([(0,-.33),(.08,-.32),(.205,-.207),(.335,-.108),(.445,-.070),(.46,-.050),(.46,-.043),(0,-.043)])
+ def v(q,zz):return np.array([x+sgn*q[0],y+q[1],z+zz])
+ for wall,zz,nn in [(1,.038,(0,0,1)),(-1,-.038,(0,0,-1))]:
+  for i in range(len(outer)):
+   j=(i+1)%len(outer)
+   for tri in [[v(outer[i],zz),v(outer[j],zz),v(inner[i],zz)],[v(outer[j],zz),v(inner[j],zz),v(inner[i],zz)]]:
+    aa,bb,cc=tri
+    if np.dot(np.cross(bb-aa,cc-aa),nn)<0:tri=tri[::-1]
+    s.poly(tri,nn,'blue',.99)
+ for profile in [outer,inner]:
+  for i in range(len(profile)):
+   j=(i+1)%len(profile)
+   a,b,c,d=[v(profile[i],.038),v(profile[j],.038),v(profile[j],-.038),v(profile[i],-.038)]
+   normal=np.cross(b-a,c-a);length=np.linalg.norm(normal)
+   if length<1.e-6:continue
+   normal/=length
+   for tri in [[a,b,c],[a,c,d]]:
+    if profile is inner:tri=tri[::-1]
+    s.poly(tri,normal*(-1 if profile is inner else 1),'blue',1.06)
+ s.box((x+sgn*.018,y-.24,z),(.054,.43,.128),.014,'enamel')
+ for yy in [y-.075,y-.39]:bolts(s,x+sgn*.052,yy,z)
+def gutter(s,x,y,z0,z1):
+ # True hollow semicircular trough, rolled lip with physically distinct rim.
+ r=.075;th=.010;cs=12
+ for i in range(cs):
+  a=-math.pi*i/cs;b=-math.pi*(i+1)/cs
+  for rad,inward in [(r,False),(r-th,True)]:
+   def at(angle,z):return np.array([x+rad*math.cos(angle),y+rad*math.sin(angle),z])
+   n=np.array([math.cos((a+b)*.5),math.sin((a+b)*.5),0])*(-1 if inward else 1)
+   verts=[at(a,z0),at(b,z0),at(b,z1),at(a,z1)]
+   for tri in [[verts[0],verts[1],verts[2]],[verts[0],verts[2],verts[3]]]:
+    if np.dot(np.cross(tri[1]-tri[0],tri[2]-tri[0]),n)<0:tri=tri[::-1]
+    s.poly(tri,n,'enamel',1.08)
+ for dx in [-r,r]:s.box((x+dx,y,(z0+z1)/2),(.023,.026,z1-z0),.010,'iron')
+ for z in [z0,z1]:
+  # Fitted closed end, shallow caps cut round in silhouette.
+  for i in range(cs):
+   a=-math.pi*i/cs;b=-math.pi*(i+1)/cs
+   tri=[[x,y,z],[x+r*math.cos(a),y+r*math.sin(a),z],[x+r*math.cos(b),y+r*math.sin(b),z]]
+   n=(0,0,1 if z==z1 else -1)
+   if np.dot(np.cross(np.subtract(tri[1],tri[0]),np.subtract(tri[2],tri[0])),n)<0:tri=tri[::-1]
+   s.poly(tri,n,'iron',.95)
 for x,zmin,zmax,level,sgn in [(-6.48,-1.12,2.05,2.74,1),(6.60,-3.26,-.64,2.86,-1)]:
- for z in np.linspace(zmin+.09,zmax-.09,4):
-  member(s,(x,level-.39,z),(x+sgn*.55,level-.04,z),.055,.066,.009,'iron')
-  s.box((x+sgn*.285,level-.03,z),(.61,.064,.076),.009,'blue')
+ for z in [zmin+.12,zmin+(zmax-zmin)*.62,zmax-.12]:
+  bracket(s,x,z,level-.015,sgn)
  s.box((x+sgn*.29,level+.026,(zmin+zmax)/2),(.69,.065,zmax-zmin+.055),.020,'roof')
  for cz in np.linspace(zmin+.035,zmax-.035,5):
   s.box((x+sgn*.29,level+.065,cz),(.64,.035,.034),.010,'enamel')
  s.box((x+sgn*.625,level-.003,(zmin+zmax)/2),(.07,.091,zmax-zmin+.10),.018,'enamel')
+ gutter(s,x+sgn*.675,level-.026,zmin-.025,zmax+.025)
+# Eliminate zero-area bridge triangles where the curved inner and outer
+# profiles meet the flat wall flange; these are corners, not visible faces.
+for key,verts in list(s.geo.items()):
+ valid=[]
+ for i in range(0,len(verts),3):
+  a,b,c=[np.array(verts[j][0]) for j in range(i,i+3)]
+  if np.linalg.norm(np.cross(b-a,c-a))>1.e-7:valid.extend(verts[i:i+3])
+ s.geo[key]=valid
 s.export('depot_canopies')
 s=Sector()
 # Shallow visible bevelled upper slab faces, not a second walking floor or a costly solid per slab.

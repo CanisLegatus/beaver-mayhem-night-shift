@@ -47,7 +47,7 @@ func setup()->void:
  art.wood=NightJoinery.finish(&"old_wood",Color("#8c8388"))
  art.burl=NightJoinery.finish(&"lacquered_wood",Color("#e4c3a9"))
  art.gold=NightJoinery.finish(&"brass",Color.WHITE)
- art.felt=NightJoinery.finish(&"fabric",Color("#80a8a4"),.93)
+ art.felt=preload("res://scripts/nightshift/art/minigames_ui/felt.gd").material()
  art.shadow=_mat("#181527")
  art.velvet=NightJoinery.finish(&"fabric",Color("#c88580"),.91)
  art.cream=_mat("#f6e6c8")

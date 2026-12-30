@@ -46,11 +46,31 @@ func _draw():
 			draw_line(Vector2(box.position.x+9,y),Vector2(box.end.x-9,y),Color(.15,.10,.08,.026))
 	if cover!=null:
 		draw_texture_rect(cover,FRONT,false)
-		# SVG artwork may contain unsupported text elements on mobile. Stamp the
-		# real Cyrillic title into its lower title cartouche explicitly.
-		var cartouche=Rect2(FRONT.position+Vector2(36,FRONT.size.y*.76),Vector2(FRONT.size.x-72,FRONT.size.y*.17))
-		draw_rect(cartouche,leather.darkened(.16));draw_rect(cartouche,foil.darkened(.24),false,1.5)
-		_centered(cartouche,title,31,cartouche.position.y+36)
+		# Print into the cover's own UVs. Grain and engraving lines remain underneath
+		# all legible glyphs, unlike the old opaque raised-looking name plaque.
+		draw_texture_rect(GRAIN,FRONT,false,Color(1.,.96,.89,.075))
+		var margin:=Rect2(FRONT.position+Vector2(22,22),FRONT.size-Vector2(44,44))
+		draw_rect(margin,foil.darkened(.28),false,2.)
+		for sx in [0,1]:
+			for sy in [0,1]:
+				var signx:=1. if sx==0 else -1.;var signy:=1. if sy==0 else -1.
+				var at:=margin.position+Vector2(9 if sx==0 else margin.size.x-9,9 if sy==0 else margin.size.y-9)
+				draw_polyline(PackedVector2Array([at+Vector2(0,57*signy),at+Vector2(0,14*signy),at+Vector2(14*signx,0),at+Vector2(57*signx,0)]),foil,2.2,true)
+				draw_circle(at+Vector2(18*signx,18*signy),4.,foil.darkened(.08))
+		# SVG artwork contains a few unsupported font elements on mobile. Stamp
+		# the actual Cyrillic title in a flat letterpress cartouche with restrained
+		# engraved fillets rather than adding geometry or raised text.
+		var cartouche:=Rect2(FRONT.position+Vector2(32,FRONT.size.y*.745),Vector2(FRONT.size.x-64,FRONT.size.y*.21))
+		draw_rect(cartouche,Color(.08,.14,.15,.80))
+		draw_rect(cartouche,foil.darkened(.30),false,1.8)
+		var inset:=cartouche.grow(-6);draw_rect(inset,foil.darkened(.43),false,1.)
+		var px:=39
+		while _lines(title,px,int(cartouche.size.x*.85)).size()>2 and px>24:px-=1
+		_centered(cartouche,title,px,cartouche.position.y+18+px)
+		var f:=ThemeDB.fallback_font
+		var imprint_text:="БИБЛИОТЕКА • NIGHT SHIFT"
+		var tw:=f.get_string_size(imprint_text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+		draw_string(f,Vector2(cartouche.get_center().x-tw*.5,cartouche.end.y-14),imprint_text,HORIZONTAL_ALIGNMENT_LEFT,-1,15,foil.darkened(.10))
 	else:
 		_centered(FRONT,title,48,FRONT.position.y+100)
 		_centered(FRONT,imprint,21,FRONT.end.y-65)

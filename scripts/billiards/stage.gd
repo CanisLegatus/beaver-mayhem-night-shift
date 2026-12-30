@@ -54,7 +54,7 @@ func _ready() -> void:
 
 func _textures() -> void:
  cloth_mat=_mat("1e614d","felt",0.,.88)
- cloth_mat.uv1_scale=Vector3(3.2,3.2,3.2)
+ cloth_mat.uv1_scale=Vector3(1.35,1.35,1.35)
 
 func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
  var k:="%s/%s/%s/%s"%[c,finish,metal,rough]
@@ -63,7 +63,9 @@ func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
   m.albedo_color=Color(c)
   m.metallic=metal;m.roughness=rough
   if finish=="wood":m=NightJoinery.finish(&"lacquered_wood",Color(c).lightened(.42),rough)
-  elif finish=="felt":m=NightJoinery.finish(&"fabric",Color(c).lightened(.30),rough)
+  elif finish=="felt":
+   m=preload("res://scripts/nightshift/art/minigames_ui/felt.gd").material().duplicate() as StandardMaterial3D
+   m.albedo_color=Color("#b2d8ca") if c!="1e614d" else Color.WHITE
   if finish=="emit":
    m.emission_enabled=true;m.emission=Color(c);m.emission_energy_multiplier=.72
   materials[k]=m

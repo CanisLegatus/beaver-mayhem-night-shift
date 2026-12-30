@@ -69,8 +69,10 @@ for i in range(53):
   d.rounded_rectangle((3,3,176,240),radius=8,outline=(196,175,141),width=1)
   def corner():
    c=Image.new('RGBA',(180,244));q=ImageDraw.Draw(c)
-   q.text((23,20),ranks[r-1],font=font(35),fill=col,anchor='mm')
-   pip(q,23,48,29,su,col)
+   corner_font=font(39, '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
+   if r==10:corner_font=font(35, '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
+   q.text((27 if r==10 else 23,23),ranks[r-1],font=corner_font,fill=col,anchor='mm')
+   pip(q,23,52,29,su,col)
    return c
   c=corner();tile.paste(c,(0,0),c);rev=c.rotate(180);tile.paste(rev,(0,0),rev)
   if r==1:pip(d,90,122,86,su,col)

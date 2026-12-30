@@ -32,6 +32,7 @@ var last_drop_state:=Vector2(INF,INF)
 var last_splash_state:=Vector2(INF,INF)
 var last_wet_state:=Vector4(INF,INF,INF,INF)
 var last_surface_damp := 0.0
+var last_reflected_darkness := -1.0
 var last_lamp_mask := -1
 var visual_sample:=0.
 var last_motion_sample:=-1.
@@ -130,6 +131,11 @@ static func step_heard(n:Dictionary,rain_amount:float,rumble_amount:float,outsid
 static func step_mask_db(rain_amount:float,rumble_amount:float)->float:
  return rain_amount*12.+rumble_amount*21.
 
+# Real pavement elevations from the authored guard yard/hardstanding meshes.
+static func guard_pool_height(at:Vector2)->float:
+ if at.x>=-6.21 and at.x<=-4.23 and at.y>=-.085 and at.y<=3.195:return .0718
+ return .027 if at.y>-.6 else (.047 if at.y> -19. else .078)
+
 func setup(n:Dictionary,high:bool,quarry:=false)->void:
  state=n
  guard_yard_surface=not quarry
@@ -157,9 +163,15 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  var wet_points:=[Vector4(.42,-7.90,2.02,.91),Vector4(-1.65,-7.95,1.72,.59),Vector4(1.62,-9.41,1.72,.92),Vector4(-2.44,-11.74,2.25,1.11),
   Vector4(1.18,-13.02,1.38,.83),Vector4(-.69,-15.08,2.28,.97),Vector4(3.21,-17.87,2.34,1.05),
   Vector4(1.36,-20.32,2.7,.74),Vector4(-4.4,-20.64,4.2,1.17),Vector4(-3.65,1.38,1.65,.72),Vector4(-4.25,4.85,1.48,.77),Vector4(4.75,2.95,1.36,.62),Vector4(-.91,2.35,1.2,.73),Vector4(5.55,5.25,.84,.59)]
+ if not quarry:
+  wet_points.append_array([Vector4(-5.31,1.08,1.35,1.06),Vector4(-5.19,2.35,1.36,.71),
+   Vector4(-3.2,3.55,1.69,.67),Vector4(4.62,.12,1.40,.73),Vector4(-.18,-10.51,2.26,1.06),
+   Vector4(-1.85,-13.08,1.39,.96),Vector4(4.21,-17.19,1.90,1.11)])
  if quarry:wet_points=[Vector4(4.21,-.37,1.83,.56),Vector4(-2.31,-.85,1.72,.59),Vector4(7.2,1.4,1.46,1.27),Vector4(-6.34,-1.69,1.11,.75)]
  for row:Vector4 in wet_points:
-  var y:=.027 if guard_yard_surface and row.y>-.6 else (.047 if row.y> -19. else (.078 if guard_yard_surface else .074))
+  # West workshop apron top is exactly .070 m (measured imported mesh bounds).
+  # Prior .027 m puddles/rings were hidden *under* that raised concrete.
+  var y:=guard_pool_height(Vector2(row.x,row.y)) if guard_yard_surface else (.047 if row.y> -19. else .074)
   ponds.append(Transform3D(Basis(Vector3.UP,rng.randf_range(-.7,.7)).scaled(Vector3(row.z,1.,row.w)),Vector3(row.x,y,row.y)))
  wet=_batch("RainPuddles",plane,wet_mat,ponds,AABB(Vector3(-9.,0.,-4.),Vector3(18.,1.,8.)) if quarry else AABB(Vector3(-8.,0.,-24.),Vector3(16.,1.,30.)))
  var damp_patch:=MeshInstance3D.new();damp_patch.name="DampPavingSkin"
@@ -181,6 +193,13 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
    z=rng.randf_range(-2.8,4.45)
   var r:=rng.randf_range(.085,.20)
   impacts.append(Transform3D(Basis.from_scale(Vector3(r,1.,r)),Vector3(x,.027 if guard_yard_surface and rear else .049,z)))
+ if guard_yard_surface:
+  var workshop_rng:=RandomNumberGenerator.new();workshop_rng.seed=84072
+  for i in (27 if high else 12):
+   var at:=Vector3(workshop_rng.randf_range(-6.07,-4.37),0.,workshop_rng.randf_range(.04,3.04))
+   at.y=guard_pool_height(Vector2(at.x,at.z))+.0003
+   var span:=workshop_rng.randf_range(.078,.19)
+   impacts.append(Transform3D(Basis.from_scale(Vector3(span,1.,span)),at))
  splash=_batch("RainImpactRings",plane,splash_mat,impacts,AABB(Vector3(-11.,0.,-4.),Vector3(22.,1.,8.)) if quarry else AABB(Vector3(-7.,0.,-20.),Vector3(14.,1.,27.)))
  lightning=OmniLight3D.new();lightning.name="DistantLightning"
  lightning.position=Vector3(-8.,12.5,-16.);lightning.light_color=Color("#c5d6ff")
@@ -195,6 +214,13 @@ func _batch(id:String,mesh:Mesh,mat:Material,poses:Array[Transform3D],bounds:AAB
  var node:=MultiMeshInstance3D.new();node.name=id;node.multimesh=mm;node.material_override=mat
  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(node)
  return node
+
+# The sky already renders this cache in its own SubViewport. Puddles reuse it.
+func bind_sky(source:Node)->void:
+ if not guard_yard_surface or not is_instance_valid(wet_mat) or not is_instance_valid(source):return
+ if not is_instance_valid(source.cloud_view):return
+ wet_mat.set_shader_parameter("reflected_sky_atlas",source.cloud_view.get_texture())
+ wet_mat.set_shader_parameter("sky_atlas_bound",true)
 
 func observe(seconds:float)->void:
  var sampled:=snapshot(plan,seconds);rain=sampled.x;rumble=sampled.y;flash=sampled.z;strike=int(sampled.w)
@@ -227,6 +253,11 @@ func observe(seconds:float)->void:
    # actual pavement already receives dampness via set_yard_conditions.
    wet_mat.set_shader_parameter("watch_seconds",seconds)
    var yard=get_parent()
+   var dark:float=yard.darkness(seconds)
+   # Existing ephemeris memoization is shared with the lighting path.
+   if absf(dark-last_reflected_darkness)>.012:
+    wet_mat.set_shader_parameter("sky_darkness",dark)
+    last_reflected_darkness=dark
    var mask:int=int(yard.breaker_mask)&127 if yard.power_available else 0
    if mask!=last_lamp_mask:
     wet_mat.set_shader_parameter("lamp_mask",mask)

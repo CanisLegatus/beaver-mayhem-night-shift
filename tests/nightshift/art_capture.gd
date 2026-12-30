@@ -76,7 +76,7 @@ func _test()->void:
  light(0,350.);await shot("03b-front-blackout")
  light(511,350.,true);await shot("04-front-rain")
  pose(Vector3(1.7,1.62,2.4),Vector3(0.,1.4,-1.0),true,75.);await shot("05-rear-yard")
- pose(Vector3(3.35,1.62,-1.22),Vector3(-.4,.95,-3.3),true,65.);await shot("06-booth-exterior")
+ pose(Vector3(4.9,1.72,-7.7),Vector3(0.,1.65,-2.7),true,64.);await shot("06-booth-exterior")
  light(511,350.)
  pose(Vector3(.1,1.62,-2.4),Vector3(.2,.8,-4.2),false,75.);await shot("07-interior-lit")
  light(128,350.);await shot("07b-interior-desk-only")
