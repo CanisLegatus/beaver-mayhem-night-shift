@@ -14,6 +14,7 @@ var environment:Environment
 var sky:ProceduralSkyMaterial
 var lamp:OmniLight3D
 var desk_lamp:SpotLight3D
+var street_lights:Array[OmniLight3D]=[]
 var mats={}
 var batches={}
 var mesh_cache={}
@@ -33,8 +34,18 @@ func setup(low:bool, phase:String)->void:
  _window()
  _clock()
  _detail()
- _yard()
+ _dressing()
  _finish_batches()
+ var exterior_start=get_child_count()
+ var room_quality=low_quality
+ low_quality=true # Distant set deliberately uses mobile-friendly geometric bevels.
+ _yard()
+ low_quality=room_quality
+ _finish_batches()
+ # Separate exterior light and geometry layers from the interior.
+ for i in range(exterior_start,get_child_count()):
+  var mi=get_child(i) as MeshInstance3D
+  if mi!=null:mi.layers=2
  _contact_shadows()
  _lighting()
  set_phase(phase)
@@ -73,43 +84,48 @@ func _cloth(c:String,repeat:Vector2,rough:float=.93)->StandardMaterial3D:
  return m
 
 func _materials()->void:
- mats.wood=_textured("desk_chestnut","d0c7bb",Vector2(1.25,1.),.76)
- mats.wood_dark=_textured("desk_chestnut","85796c",Vector2(1.25,1.),.82)
- mats.wood_light=_textured("cabin_wall","c8b699",Vector2(1.,1.),.79)
+ mats.wood=_textured("desk_chestnut","e3d6c1",Vector2(1.8,1.2),.67)
+ mats.wood_dark=_textured("desk_chestnut","ae9682",Vector2(1.6,1.2),.78)
+ mats.wood_light=_textured("cabin_wall","ded0ad",Vector2(1.45,1.3),.67)
  mats.floor=[]
- for c in ["c7bdad","b6ab9a","c1b19b","aba08b","bfb2a0"]:
+ for c in ["e5d7bf","d7bda0","e2caaf","c7a983","dac7a9"]:
   mats.floor.append(_textured("cabin_floor",c,Vector2(.95,.65),.86))
- mats.wall=_mat("e5cfac")
+ # Warm old printed paper with muted sage sprigs and subtle pinstripes.
  var shader=Shader.new()
  shader.code="""shader_type spatial;
  render_mode cull_disabled;
  varying vec3 local_pos;
  void vertex(){local_pos=VERTEX;}
+ float ell(vec2 p,vec2 c,vec2 r,float a){
+  p-=c;float ca=cos(a),sa=sin(a);
+  p=mat2(vec2(ca,sa),vec2(-sa,ca))*p;
+  return 1.-smoothstep(.85,1.05,length(p/r));
+ }
  void fragment(){
  vec2 uv=vec2(local_pos.x+local_pos.z,local_pos.y);
- vec2 p=uv*vec2(4.5,3.8);
+ vec2 p=uv*vec2(4.3,3.8);
  p.x+=.5*mod(floor(p.y),2.);
  p=fract(p)-.5;
- float blossom=1.-smoothstep(.035,.075,abs(length(p*vec2(1.,1.4))-.14));
- float leaf=1.-smoothstep(.020,.055,abs(abs(p.x)-(.16+abs(p.y)*.45)));
- leaf*=1.-smoothstep(.08,.27,abs(p.y));
- float stem=1.-smoothstep(.012,.036,abs(p.x));
- stem*=1.-smoothstep(.03,.16,abs(abs(p.y)-.26));
- float stripe=.5+.5*sin(uv.x*3.14159*9.);
- vec3 paper=mix(vec3(.36,.325,.255),vec3(.53,.49,.39),.55+.16*stripe);
- ALBEDO=mix(paper,vec3(.235,.29,.20),clamp(leaf*.26+stem*.13+blossom*.22,0.,.23));
- ROUGHNESS=.92;
+ float leaf=max(ell(p,vec2(-.105,-.015),vec2(.047,.132),-.69),ell(p,vec2(.105,.075),vec2(.049,.13),.72));
+ float stalk=(1.-smoothstep(.011,.026,abs(p.x-.09*sin(p.y*4.))))*(1.-smoothstep(.20,.29,abs(p.y)));
+ float bud=ell(p,vec2(0.,-.19),vec2(.057,.062),0.);
+ float strip=.5+.5*cos(uv.x*3.14159*25.);
+ float fiber=.5+.5*sin(uv.y*450.+.6*sin(uv.x*130.));
+ vec3 base=mix(vec3(.69,.61,.45),vec3(.86,.78,.62),.65+.08*strip+.014*fiber);
+ vec3 green=vec3(.37,.45,.32);
+ ALBEDO=mix(mix(base,green,clamp((leaf+stalk)*.54,0.,.54)),vec3(.64,.36,.25),bud*.34);
+ ROUGHNESS=.93;
  }"""
  mats.wall=ShaderMaterial.new()
  mats.wall.shader=shader
- mats.ceiling=_mat("c7c1af",.94)
- mats.trim=_mat("c9c4b1",.81)
+ mats.ceiling=_mat("e2d9c6",.94)
+ mats.trim=_mat("e4ddcb",.81)
  mats.plaster=_textured("concrete","ddd0ba",Vector2(1.5,1.5),.85)
  mats.brick=_textured("brick","d8afa0",Vector2(3,3),.85)
  mats.fabric=_cloth("c4b59c",Vector2(2.,2.))
- mats.blanket=_cloth("697e68",Vector2(2.,2.))
- mats.quilt=_cloth("a97456",Vector2(1.8,2.4))
- mats.curtain=_cloth("d7c7a6",Vector2(2.,3.))
+ mats.blanket=_cloth("59776c",Vector2(3.,3.))
+ mats.quilt=_cloth("b27962",Vector2(3.8,4.4))
+ mats.curtain=_cloth("e0d0b1",Vector2(7.,6.))
  mats.curtain.cull_mode=BaseMaterial3D.CULL_DISABLED
  mats.linen=_cloth("d5d0bb",Vector2.ONE,.96)
  mats.linen_edge=_cloth("b9b29b",Vector2.ONE,.96)
@@ -147,6 +163,35 @@ func _materials()->void:
  mats.rug_dark=_mat("5e392f",.98)
  mats.rug_cream=_mat("d0b17a",.98)
  mats.rug_green=_mat("5d7768",.98)
+ mats.blue_enamel=_mat("6c8580",.53,.1)
+ mats.cream_enamel=_mat("e1d5bc",.37,.08)
+ mats.mahogany=_mat("754d32",.5,.04)
+ mats.pottery=_mat("b47454",.71)
+ mats.street_asphalt=_textured("asphalt","bfc4be",Vector2(3.,1.),.99)
+ mats.sidewalk=_textured("concrete","c9c1b0",Vector2(2.,2.),.88)
+ mats.base_plaster=_textured("concrete","949b92",Vector2(1.5,1.5),.88)
+ mats.face_ochre=_textured("concrete","e2c4a0",Vector2(2.4,2.),.89)
+ mats.face_cream=_textured("concrete","d8d1b3",Vector2(2.4,2.),.89)
+ mats.face_sage=_textured("concrete","adc2ab",Vector2(2.4,2.),.89)
+ mats.street_rail=_mat("394643",.76,.3)
+ mats.street_glass=_mat("5d8491",.49,.12)
+ mats.street_shadow=_mat("404b4d",.86)
+ mats.house_lit=_mat("d3bf96",.67)
+ mats.house_lit.emission_enabled=true
+ mats.house_lit.emission=Color("f8c27d")
+ mats.street_lit=_mat("e9cf9c",.42)
+ mats.street_lit.emission_enabled=true
+ mats.street_lit.emission=Color("ffc67a")
+ mats.street_bark=_mat("73543b",.95)
+ mats.street_leaf=[]
+ for c in ["637b40","7a9049","4f723a","547e4c","8b9b57"]:
+  mats.street_leaf.append(_textured("foliage",c,Vector2.ONE,.96))
+ mats.car_paint=_mat("5e8587",.38,.22)
+ mats.car_windows=_mat("435e69",.27,.20)
+ mats.car_trim=_mat("c0bdb0",.46,.63)
+ mats.car_tire=_mat("30302e",.92)
+ mats.car_tail=_mat("9e422d",.45)
+ mats.car_glass=_mat("e8d5b9",.33,.12)
 
 # Rounded cuboid constructed from six smoothly bevelled patches. Dimensions
 # remain the authored collision dimensions; no flat BoxMesh placeholders.
@@ -437,7 +482,7 @@ func _desk()->void:
   _cyl(p+Vector3(.115+i*.045,.155,.19),.008,.012,mats.dark,Vector3(PI*.5,0,0))
  _cyl(p+Vector3(.216,.16,.19),.007,.014,mats.green,Vector3(PI*.5,0,0))
  _sign("БМ-ЭВМ",p+Vector3(-.155,.155,.197),.009,mats.dark.albedo_color)
- _sign("СИСТЕМА\nГОТОВА",p+Vector3(-.015,.37,.231),.020,Color("bedcaa"))
+ _sign("СИСТЕМА\nГОТОВА",p+Vector3(-.015,.37,.231),.028,Color("bedcaa"))
  # keyboard base and individual divided key rows, numpad and spacebar
  var k=c+Vector3(-.24,.816,.216)
  _box(k,Vector3(.50,.047,.18),mats.plastic,.020,Vector3(-.10,0,0))
@@ -584,18 +629,29 @@ func _curtain(side:float)->void:
   for j in range(14):
    for o in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
     var u=(i+o.x)/20.;var v=(j+o.y)/14.
-    var outer=1.02
-    var inner=.60+.12*sin(v*PI)
+    var outer=1.04
+    var inner=.65+.16*sin(v*PI)
     var x=side*lerpf(outer,inner,u)
     var y=lerpf(2.35,.96,v)+.014*cos(u*TAU*5.)*v
-    var z=-1.72+.038*cos(u*TAU*5.+v*.45)
+    var z=-1.72+.043*cos(u*TAU*5.+v*.45)
     st.set_uv(Vector2(u,v))
     st.add_vertex(Vector3(x,y,z))
  st.generate_normals();st.generate_tangents()
  _piece(st.commit(),mats.curtain,Vector3.ZERO)
  for i in range(6):
-  var x=side*(1.02-i*.084)
+  var x=side*(1.02-i*.068)
   _torus(Vector3(x,2.35,-1.73),.030,.006,mats.gold,Vector3(0,0,PI*.5))
+ var hem=PackedVector3Array()
+ for i in range(21):
+  var u=float(i)/20.
+  hem.append(Vector3(side*lerpf(1.04,.65,u),.966+.014*cos(u*TAU*5.),-1.72+.043*cos(u*TAU*5.+.45)))
+ for i in range(hem.size()-1):_pipe(hem[i],hem[i+1],.008,mats.linen_edge)
+ for i in range(10):
+  var a=Vector3(side*lerpf(1.04,.82,float(i)/10.),1.33,-1.665+.005*sin(float(i)*PI))
+  var b=Vector3(side*lerpf(1.04,.82,float(i+1)/10.),1.33,-1.665+.005*sin(float(i+1)*PI))
+  _pipe(a,b,.012,mats.gold)
+ _pipe(Vector3(side*.82,1.33,-1.66),Vector3(side*.80,1.20,-1.65),.010,mats.gold)
+ _cyl(Vector3(side*.80,1.19,-1.65),.019,.063,mats.gold,Vector3.ZERO,.011)
 
 func _clock()->void:
  # Bakelite wall clock, true dial and rotating hands, visible from bed and desk.
@@ -668,7 +724,7 @@ func _detail()->void:
  for x in [-.77,-.55,-.33]:
   _pipe(Vector3(x,1.83,1.80),Vector3(x,1.87,1.68),.018,mats.gold)
   _ellipsoid(Vector3(x,1.89,1.68),Vector3(.050,.050,.050),mats.gold)
- _box(Vector3(-.75,1.47,1.74),Vector3(.16,.64,.12),mats.green,.052,Vector3(.05,0,-.08))
+ _hanging_coat(Vector3(-.75,1.43,1.71))
  _box(Vector3(-.04,1.23,1.832),Vector3(.075,.10,.022),mats.plastic,.01)
  _box(Vector3(-.04,1.23,1.816),Vector3(.044,.045,.016),mats.key,.006)
 
@@ -685,34 +741,306 @@ func _plant(p:Vector3,radius:float)->void:
   var a=i*TAU/5.
   _ellipsoid(p+Vector3(sin(a)*radius*.52,radius*3.6,cos(a)*radius*.52),Vector3(radius*.65,radius*.48,radius*.65),mats.red)
 
-func _yard()->void:
- # Actual exterior parallax visible through the window. No backdrop image.
- _box(Vector3(0,-2.05,-6.9),Vector3(16,.15,10.),mats.earth,.035)
- _box(Vector3(0,-1.95,-5.7),Vector3(14,.05,1.6),mats.plaster,.010)
- for i in range(8):
-  _box(Vector3(-6.+i*1.5,-1.90,-5.70),Vector3(1.42,.06,1.55),mats.plaster,.018)
- for side in [-1.,1.]:
-  var x=side*4.2
-  _box(Vector3(x,1.5,-9.6),Vector3(3.35,6.85,1.8),mats.brick,.05)
-  for row in range(3):
-   for col in range(3):
-    var win=Vector3(x+(col-1)*.92,.1+row*2.15,-8.67)
-    _box(win,Vector3(.63,.86,.055),mats.glass,.008)
-    for dx in [-.34,.34]:_box(win+Vector3(dx,0,.05),Vector3(.065,.98,.08),mats.trim,.007)
-    for dy in [-.468,.468]:_box(win+Vector3(0,dy,.05),Vector3(.75,.064,.09),mats.trim,.007)
-    _box(win+Vector3(0,0,.073),Vector3(.057,.9,.07),mats.trim,.006)
-  _box(Vector3(x,4.97,-9.55),Vector3(3.65,.23,2.05),mats.wood_dark,.025)
+# Authored local prop dressing. All additions stay on furniture / wall surfaces,
+# or fully inside the existing furniture collision footprints.
+func _dressing()->void:
+ # Woven household carpet, botanical centre pattern composed on the fabric.
+ var carpet_shader=Shader.new()
+ carpet_shader.code="""shader_type spatial;
+ render_mode cull_disabled;
+ void fragment(){
+ vec2 q=abs(UV-vec2(.5));vec2 p=(UV-vec2(.5))*2.;
+ float border=max(q.x,q.y);
+ float diamond=abs(p.x)+abs(p.y);
+ float weave=.012*sin(UV.x*820.)*cos(UV.y*540.);
+ vec3 rust=vec3(.36,.125,.095);vec3 straw=vec3(.72,.50,.27);
+ vec3 sage=vec3(.28,.39,.29);vec3 ink=vec3(.18,.22,.21);
+ vec3 c=rust; 
+ if(border>.465)c=ink;else if(border>.43)c=straw;else if(border>.38)c=ink;
+ else if(border>.34){vec2 z=fract(UV*vec2(15.,11.))-.5;c=mix(ink,straw,1.-smoothstep(.29,.40,abs(z.x)+abs(z.y)));}
+ else if(border>.315)c=straw;
+ else if(diamond<.54)c=ink;
+ else if(diamond<.61)c=straw;
+ if(diamond<.46)c=sage;
+ if(diamond<.30)c=straw;
+ if(diamond<.20)c=rust;
+ vec2 v=abs(p)-vec2(.40,.35);
+ if(length(v*vec2(1.,1.4))<.095)c=straw;
+ ALBEDO=c+weave;ROUGHNESS=.96;
+ }"""
+ var textile=ShaderMaterial.new();textile.shader=carpet_shader
+ _box(Vector3(-2.272,1.57,.42),Vector3(.027,1.01,1.17),mats.rug_dark,.012)
+ _box(Vector3(-2.252,1.57,.42),Vector3(.018,.976,1.134),textile,.008)
+ _pipe(Vector3(-2.224,2.115,-.20),Vector3(-2.224,2.115,1.04),.015,mats.wood_dark)
+ for i in range(9):
+  var z=-.1+i*.13
+  _torus(Vector3(-2.223,2.105,z),.022,.004,mats.bronze,Vector3(PI*.5,0,0))
+ for i in range(27):
+  _pipe(Vector3(-2.238,1.072,-.12+i*.041),Vector3(-2.232,1.041,-.12+i*.041),.004,mats.rug_cream)
+ # A framed landscape, hand painted in UV on a physical paper insert.
+ var landscape=Shader.new()
+ landscape.code="""shader_type spatial;
+ void fragment(){
+ vec2 p=UV;
+ vec3 c=mix(vec3(.83,.73,.47),vec3(.31,.53,.58),clamp(p.y*1.6,0.,1.));
+ float hill=.42+.05*sin(p.x*12.)+.061*sin(p.x*6.+1.4);
+ if(p.y<hill)c=vec3(.34,.48,.35);
+ if(p.y<.34+.055*cos(p.x*9.))c=vec3(.49,.53,.30);
+ if(p.y<.19+.03*sin(p.x*20.))c=vec3(.67,.58,.34);
+ if(length((p-vec2(.76,.71))*vec2(1.,1.45))<.067)c=vec3(.96,.80,.47);
+ if(abs(p.x-(.18+.017*sin(p.y*9.)))<.009&&p.y>.13&&p.y<.79)c=vec3(.80,.75,.56);
+ if(abs(p.x-(.31-.011*sin(p.y*8.)))<.009&&p.y>.17&&p.y<.93)c=vec3(.84,.80,.63);
+ if(length((p-vec2(.18,.76))*vec2(1.,.72))<.12)c=vec3(.43,.58,.30);
+ if(length((p-vec2(.31,.89))*vec2(1.,.65))<.13)c=vec3(.42,.54,.27);
+ ALBEDO=c;ROUGHNESS=.9;
+ }"""
+ var print_mat=ShaderMaterial.new();print_mat.shader=landscape
+ var frame=Vector3(1.23,1.79,-1.827)
+ _box(frame,Vector3(.45,.34,.042),mats.wood_dark,.012)
+ _box(frame+Vector3(0,0,.026),Vector3(.399,.29,.015),mats.rug_cream,.006)
+ _box(frame+Vector3(0,0,.035),Vector3(.348,.239,.008),print_mat,.003)
+ # CRT station details: mat under mouse, leads, diskette sleeves,
+ # vent grilles, contrast badge and speaker controls.
+ var desk=Vector3(.02,0.,-1.42)
+ _box(desk+Vector3(.15,.816,.224),Vector3(.22,.009,.17),mats.blue_enamel,.012)
+ _pipe(desk+Vector3(.15,.847,.175),desk+Vector3(.16,.836,.10),.004,mats.rubber)
+ _pipe(desk+Vector3(.16,.836,.1),desk+Vector3(.07,.824,-.07),.004,mats.rubber)
+ _pipe(desk+Vector3(.07,.824,-.07),desk+Vector3(-.04,.825,-.28),.004,mats.rubber)
+ for i in range(3):
+  var p=desk+Vector3(-.545,.825+i*.014,-.19+.007*i)
+  _box(p,Vector3(.088,.012,.097),mats.dark,.003,Vector3(0,.08*i,0))
+  _box(p+Vector3(0,.007,.012),Vector3(.082,.002,.039),mats.paper,.002,Vector3(0,.08*i,0))
+  _box(p+Vector3(0,.008,-.029),Vector3(.050,.002,.026),mats.iron,.002)
+ var crt=desk+Vector3(-.25,.80,0)
+ for i in range(6):
+  _box(crt+Vector3(0,.568,-.015-i*.028),Vector3(.31,.006,.009),mats.rubber,.002)
+ _box(crt+Vector3(-.184,.161,.196),Vector3(.077,.024,.004),mats.blue_enamel,.002)
+ _box(crt+Vector3(-.184,.161,.199),Vector3(.055,.007,.002),mats.paper,.001)
+ # Real white electrical outlet and braided lead on the wall under the desk.
+ var socket=Vector3(.92,.31,-1.853)
+ _box(socket,Vector3(.12,.12,.028),mats.cream_enamel,.012)
+ for x in [-.025,.025]:_cyl(socket+Vector3(x,0,.019),.011,.010,mats.dark,Vector3(PI*.5,0,0))
+ _pipe(Vector3(.90,.27,-1.826),Vector3(.91,.13,-1.82),.009,mats.rubber)
+ _pipe(Vector3(.91,.13,-1.82),Vector3(.88,.09,-1.73),.009,mats.rubber)
+ # Rust enamel alarm clock, pins and hour marks, beside the pillow.
+ var clock=Vector3(-1.85,.64,1.19)
+ _cyl(clock,.078,.047,mats.blue_enamel,Vector3(PI*.5,0,0))
+ _cyl(clock+Vector3(0,0,.028),.064,.010,mats.paper,Vector3(PI*.5,0,0))
+ _torus(clock+Vector3(0,0,.036),.069,.004,mats.bronze,Vector3(PI*.5,0,0))
+ for dx in [-.045,.045]:
+  _ellipsoid(clock+Vector3(dx,.079,0),Vector3(.059,.036,.048),mats.blue_enamel,Vector3(0,0,-signf(dx)*.4))
+  _pipe(clock+Vector3(dx*.72,-.06,0),clock+Vector3(dx*1.3,-.086,.026),.008,mats.bronze)
+ for i in range(12):
+  var a=i*TAU/12.
+  _box(clock+Vector3(sin(a)*.053,cos(a)*.053,.035),Vector3(.005,.010,.003),mats.dark,.001,Vector3(0,0,-a))
+ _box(clock+Vector3(-.01,.016,.038),Vector3(.008,.045,.002),mats.dark,.001,Vector3(0,0,.5))
+ _box(clock+Vector3(.016,.006,.040),Vector3(.041,.006,.002),mats.dark,.001,Vector3(0,0,.33))
+ # Stitched blanket; piping, folded edge and broad striping register in close-up.
+ var bed=Vector3(-1.65,0.,-.21)
  for i in range(5):
-  var x=-3.9+i*1.95
-  var z=-6.7+sin(i*2.)*.46
-  _cyl(Vector3(x,-.95,z),.105,2.,mats.wood_dark,Vector3(0,0,.035),.075)
-  for limb in range(4):
-   var a=limb*TAU/4.+i
-   _ellipsoid(Vector3(x+cos(a)*.42,.6+sin(limb)*.17,z+sin(a)*.42),Vector3(1.55,1.7,1.55),mats.foliage if limb%2==0 else mats.leaf2)
- _pipe(Vector3(-1.85,-1.87,-5.2),Vector3(-1.85,.54,-5.2),.055,mats.iron)
- _pipe(Vector3(-1.85,.54,-5.2),Vector3(-1.45,.54,-5.2),.035,mats.iron)
- _box(Vector3(-1.36,.52,-5.2),Vector3(.34,.14,.18),mats.gold,.028)
- _ellipsoid(Vector3(-1.36,.43,-5.2),Vector3(.22,.09,.13),mats.diffuser)
+  _box(bed+Vector3(0,.760,-.44+i*.048),Vector3(.92,.012,.006),mats.linen_edge,.0025)
+ for x in [-.47,.47]:
+  _box(bed+Vector3(x,.723,-.34),Vector3(.015,.042,.25),mats.quilt_edge,.006)
+ # Natural dresser top: small suitcase with handle and reinforced corners.
+ var suitcase=Vector3(1.75,2.07,1.15)
+ _box(suitcase,Vector3(.77,.14,.53),mats.mahogany,.035)
+ _box(suitcase+Vector3(0,.06,0),Vector3(.77,.027,.53),mats.wood_light,.013)
+ for x in [-.28,.28]:
+  _box(suitcase+Vector3(x,.035,-.272),Vector3(.056,.10,.018),mats.gold,.006)
+  _box(suitcase+Vector3(x,.073,0),Vector3(.043,.008,.52),mats.wood_dark,.002)
+ _pipe(suitcase+Vector3(-.09,.025,-.278),suitcase+Vector3(-.09,.013,-.315),.012,mats.bronze)
+ _pipe(suitcase+Vector3(.09,.025,-.278),suitcase+Vector3(.09,.013,-.315),.012,mats.bronze)
+ _pipe(suitcase+Vector3(-.09,.013,-.315),suitcase+Vector3(.09,.013,-.315),.017,mats.dark)
+
+func _hanging_coat(p:Vector3)->void:
+ # Gravity-shaped heavy work jacket: shoulders, sleeves, seam, folded lapels.
+ var main=_cloth("6b7560",Vector2(3.,4.))
+ var seam=_cloth("3f4c38",Vector2.ONE)
+ _box(p,Vector3(.30,.54,.115),main,.052)
+ _ellipsoid(p+Vector3(0,.240,.005),Vector3(.35,.15,.13),main)
+ for side in [-1.,1.]:
+  _ellipsoid(p+Vector3(side*.173,-.018,-.015),Vector3(.10,.51,.11),main,Vector3(0,0,-side*.30))
+  _box(p+Vector3(side*.235,-.26,-.015),Vector3(.081,.075,.102),seam,.012,Vector3(0,0,-side*.30))
+  _box(p+Vector3(side*.09,.205,-.068),Vector3(.105,.19,.021),seam,.009,Vector3(0,0,side*.4))
+  _box(p+Vector3(side*.083,-.085,-.067),Vector3(.108,.105,.021),seam,.010)
+  _box(p+Vector3(side*.083,-.046,-.081),Vector3(.108,.025,.009),main,.005)
+ for i in range(4):_cyl(p+Vector3(0,.10-i*.095,-.070),.012,.013,mats.bronze,Vector3(PI*.5,0,0))
+ _pipe(p+Vector3(.015,.25,-.074),p+Vector3(.015,-.24,-.074),.005,seam)
+
+func _yard()->void:
+ # Real foreground court, paving, asphalt street, opposite apartment houses.
+ _box(Vector3(0,-2.14,-11.8),Vector3(28,.20,21.),mats.earth,.032)
+ _box(Vector3(0,-2.012,-3.9),Vector3(21,.07,2.6),mats.sidewalk,.012)
+ _box(Vector3(0,-2.045,-8.25),Vector3(26,.13,4.10),mats.street_asphalt,.018)
+ _box(Vector3(0,-1.988,-11.25),Vector3(26,.07,1.78),mats.sidewalk,.012)
+ for x in range(-12,13):
+  _box(Vector3(x,-1.959,-6.12),Vector3(.97,.16,.22),mats.plaster,.012)
+  _box(Vector3(x,-1.959,-10.38),Vector3(.97,.16,.22),mats.plaster,.012)
+  _box(Vector3(x,-1.939,-11.25),Vector3(.96,.036,1.40),mats.sidewalk,.008)
+  if x%2==0:
+   _box(Vector3(x,-1.973,-8.24),Vector3(.73,.006,.055),mats.rug_cream,.002)
+ for side in [-1.,1.]:
+  _box(Vector3(side*4.8,-1.99,-5.22),Vector3(8.15,.095,.85),mats.earth,.015)
+  for i in range(10):
+   _box(Vector3(side*(.81+i*.77),-1.93,-4.78),Vector3(.72,.125,.10),mats.base_plaster,.008)
+  for i in range(3):
+   _street_tree(Vector3(side*(2.85+i*2.85),-1.91,-5.18-rng.randf_range(0.,.42)),2.55+rng.randf_range(.15,.80),i+int(side))
+ # Inset windows, sills, projecting cornices, corner pilasters and balcony rails.
+ _street_house(Vector3(0.,-1.98,-14.5),8.65,3,mats.face_ochre,0)
+ _street_house(Vector3(-8.65,-1.98,-16.3),7.75,4,mats.face_sage,1)
+ _street_house(Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
+ _box(Vector3(0,-1.935,-12.26),Vector3(2.1,.055,2.0),mats.sidewalk,.012)
+ _street_bench(Vector3(1.4,-1.926,-4.50))
+ _street_bench(Vector3(-4.3,-1.934,-11.1))
+ _street_lantern(Vector3(-2.0,-1.900,-6.0),3.7)
+ _street_lantern(Vector3(5.1,-1.90,-10.77),3.45)
+ _street_lantern(Vector3(-7.3,-1.90,-10.77),3.7)
+ _street_car(Vector3(1.05,-1.965,-9.27))
+ for side in [-1.,1.]:
+  var pos=Vector3(side*2.8,-1.93,-4.60)
+  _cyl(pos+Vector3(0,.26,0),.19,.47,mats.base_plaster,Vector3.ZERO,.23)
+  _torus(pos+Vector3(0,.49,0),.23,.019,mats.wood_dark)
+  _cyl(pos+Vector3(0,.475,0),.192,.02,mats.earth)
+  for i in range(4):
+   var a=i*TAU/4.
+   _ellipsoid(pos+Vector3(.11*cos(a),.58,.11*sin(a)),Vector3(.22,.18,.18),mats.street_leaf[i])
+ for i in range(16):
+  var x=-4.5+float(i)*.56
+  if absf(x)<1.07:continue
+  var p=Vector3(x,-1.84,-5.49)
+  _ellipsoid(p+Vector3(0,.10,0),Vector3(.31,.32,.34),mats.street_leaf[i%5])
+  for j in range(3):
+   var a=j*TAU/3.+i
+   var flower=p+Vector3(.105*cos(a),.25+.025*j,.105*sin(a))
+   _pipe(p+Vector3(0,.04,0),flower,.007,mats.green)
+   _ellipsoid(flower,Vector3(.094,.06,.094),mats.red if (i+j)%3==0 else mats.rug_cream)
+
+func _street_house(p:Vector3,w:float,floors:int,facade:Material,id:int)->void:
+ var height=2.58*float(floors)
+ _box(p+Vector3(0,height*.5+0.20,-.77),Vector3(w,height+.4,1.35),facade,.035)
+ _box(p+Vector3(0,.31,.06),Vector3(w+.056,.62,.20),mats.base_plaster,.025)
+ _box(p+Vector3(0,.65,.16),Vector3(w+.12,.10,.36),mats.trim,.014)
+ for x in [-w*.5+.11,w*.5-.11]:
+  _box(p+Vector3(x,height*.53,.008),Vector3(.21,height-.60,.22),mats.face_cream,.020)
+ for floor in range(floors):
+  var y=1.60+floor*2.58
+  _box(p+Vector3(0,y-.96,.03),Vector3(w+.06,.095,.255),mats.face_cream,.012)
+  for col in range(5):
+   var x=(float(col)-2.)*(w-.92)/5.
+   if col==2 and floor==0 and id==0:continue
+   var win=p+Vector3(x,y,.10)
+   _facade_window(win,id*37+floor*11+col)
+   if (col==1 or col==3) and floor>0 and (floor+id)%2==0:
+    _balcony(win)
+ _box(p+Vector3(0,height+.39,.05),Vector3(w+.19,.18,.35),mats.face_cream,.018)
+ _box(p+Vector3(0,height+.57,-.76),Vector3(w+.28,.23,1.70),mats.wood_dark,.025)
+ for i in range(3):
+  var x=(-1+i)*w*.29
+  _box(p+Vector3(x,height+.78,-.77),Vector3(.36,.31,.50),mats.brick,.024)
+  _box(p+Vector3(x,height+.95,-.77),Vector3(.47,.08,.61),mats.base_plaster,.018)
+ if id==0:
+  var entry=p+Vector3(0,.96,.20)
+  _box(entry,Vector3(1.37,1.95,.22),mats.street_shadow,.025)
+  _box(entry+Vector3(0,0,.13),Vector3(1.10,1.82,.12),mats.green,.018)
+  for x in [-.31,.31]:
+   _box(entry+Vector3(x,.11,.203),Vector3(.46,1.33,.042),mats.wood_dark,.010)
+   _box(entry+Vector3(x,.15,.228),Vector3(.35,1.10,.025),mats.wood,.012)
+  for x in [-.065,.065]:_box(entry+Vector3(x,.04,.255),Vector3(.040,.20,.035),mats.gold,.007)
+  _box(entry+Vector3(0,1.14,.28),Vector3(1.65,.17,.88),mats.base_plaster,.028)
+  for x in [-.67,.67]:_pipe(entry+Vector3(x,.53,.24),entry+Vector3(x,1.12,.62),.023,mats.street_rail)
+  _box(p+Vector3(0,.10,.43),Vector3(1.55,.18,.66),mats.base_plaster,.019)
+  _box(entry+Vector3(-.87,.59,.19),Vector3(.18,.25,.026),mats.blue_enamel,.009)
+  _sign("12",entry+Vector3(-.87,.59,.209),.10,Color("f1e7cf"))
+
+func _facade_window(p:Vector3,seed:int)->void:
+ var panel=mats.house_lit if posmod(seed,7)==0 or posmod(seed,11)==0 else mats.street_glass
+ _box(p,Vector3(.87,1.35,.105),mats.street_shadow,.013)
+ _box(p+Vector3(0,0,.057),Vector3(.72,1.20,.049),panel,.012)
+ for x in [-.38,.38]:
+  _box(p+Vector3(x,0,.11),Vector3(.095,1.35,.095),mats.trim,.010)
+ for y in [-.635,.635]:
+  _box(p+Vector3(0,y,.11),Vector3(.85,.09,.095),mats.trim,.010)
+ _box(p+Vector3(0,0,.11),Vector3(.051,1.20,.073),mats.trim,.008)
+ _box(p+Vector3(0,.27,.11),Vector3(.74,.055,.073),mats.trim,.007)
+ _box(p+Vector3(0,-.70,.22),Vector3(1.01,.114,.34),mats.face_cream,.015)
+ if posmod(seed,3)==0:_box(p+Vector3(-.20,.16,.088),Vector3(.27,.98,.014),mats.fabric,.003)
+ if posmod(seed,5)==0:
+  _box(p+Vector3(.27,-.54,.18),Vector3(.22,.18,.16),mats.pottery,.009)
+  _ellipsoid(p+Vector3(.27,-.37,.19),Vector3(.26,.26,.23),mats.street_leaf[2])
+
+func _balcony(p:Vector3)->void:
+ _box(p+Vector3(0,-.76,.48),Vector3(1.13,.14,.81),mats.base_plaster,.022)
+ for x in [-.49,.49]:
+  for z in [.21,.78]:_pipe(p+Vector3(x,-.69,z),p+Vector3(x,-.05,z),.022,mats.street_rail)
+  _pipe(p+Vector3(x,-.05,.20),p+Vector3(x,-.05,.78),.025,mats.street_rail)
+ for i in range(6):
+  var x=-.42+i*.168
+  _pipe(p+Vector3(x,-.68,.78),p+Vector3(x,-.06,.78),.017,mats.street_rail)
+ _pipe(p+Vector3(-.53,-.05,.78),p+Vector3(.53,-.05,.78),.026,mats.street_rail)
+ _pipe(p+Vector3(-.53,-.65,.78),p+Vector3(.53,-.65,.78),.021,mats.street_rail)
+
+func _street_tree(p:Vector3,h:float,seed:int)->void:
+ var top=p+Vector3(.11,h*.81,-.08)
+ _pipe(p,top,.09,mats.street_bark)
+ for i in range(5):
+  var a=float(i)*TAU/5.+float(seed)*.82
+  var limb=p+Vector3(cos(a)*h*.24,h*(.60+.045*i),sin(a)*h*.24)
+  _pipe(p+Vector3(.035,h*.43,0),limb,.039,mats.street_bark)
+  _pipe(limb,limb+Vector3(cos(a)*.10,h*.13,sin(a)*.10),.021,mats.street_bark)
+  for j in range(3):
+   var ang=a+j*2.1
+   var offset=Vector3(cos(ang)*h*.115,h*.09+float(j)*h*.045,sin(ang)*h*.115)
+   _ellipsoid(limb+offset,Vector3(h*.36,h*.34,h*.37),mats.street_leaf[posmod(seed+i+j,5)],Vector3(.09*j,a,.12))
+ for j in range(3):
+  var a=float(j)*TAU/3.
+  _ellipsoid(top+Vector3(cos(a)*h*.12,h*.10,sin(a)*h*.1),Vector3(h*.37,h*.33,h*.40),mats.street_leaf[posmod(seed+j,5)],Vector3(.13*j,a,.22*j))
+
+func _street_bench(p:Vector3)->void:
+ for dx in [-.55,.55]:
+  _box(p+Vector3(dx,.24,0),Vector3(.105,.47,.29),mats.base_plaster,.024)
+  _pipe(p+Vector3(dx,.38,.16),p+Vector3(dx,.83,.18),.036,mats.street_rail)
+ for j in range(4):
+  _box(p+Vector3(0,.49,-.19+j*.105),Vector3(1.35,.047,.09),mats.wood,.012)
+ for j in range(3):
+  _box(p+Vector3(0,.64+j*.093,.18),Vector3(1.35,.075,.045),mats.wood,.011)
+
+func _street_lantern(p:Vector3,h:float)->void:
+ _cyl(p+Vector3(0,.18,0),.115,.36,mats.street_rail,Vector3.ZERO,.080)
+ _cyl(p+Vector3(0,h*.50,0),.055,h,mats.street_rail,Vector3.ZERO,.042)
+ _pipe(p+Vector3(0,h-.06,0),p+Vector3(.34,h+.05,0),.032,mats.street_rail)
+ _pipe(p+Vector3(.34,h+.05,0),p+Vector3(.66,h-.035,0),.025,mats.street_rail)
+ _box(p+Vector3(.74,h-.04,0),Vector3(.38,.09,.19),mats.street_rail,.025)
+ _box(p+Vector3(.74,h-.095,0),Vector3(.29,.033,.15),mats.street_lit,.012)
+ var practical=OmniLight3D.new()
+ practical.position=p+Vector3(.74,h-.17,0)
+ practical.omni_range=4.8
+ practical.omni_attenuation=1.4
+ practical.light_color=Color("ffc58c")
+ practical.light_cull_mask=2
+ practical.shadow_enabled=false
+ add_child(practical);street_lights.append(practical)
+
+func _street_car(p:Vector3)->void:
+ # Compact four-door saloon viewed in profile, with modeled pillar and trim.
+ _box(p+Vector3(0,.34,0),Vector3(3.57,.52,1.46),mats.car_paint,.12)
+ _box(p+Vector3(0,.19,0),Vector3(3.28,.19,1.37),mats.car_tire,.052)
+ _box(p+Vector3(-.07,.75,0),Vector3(1.94,.45,1.27),mats.car_windows,.11)
+ _box(p+Vector3(-.10,1.005,0),Vector3(1.96,.14,1.36),mats.car_paint,.065)
+ for z in [-.686,.686]:
+  for x in [-.95,-.06,.85]:
+   _box(p+Vector3(x,.755,z),Vector3(.065,.48,.055),mats.car_paint,.012,Vector3(0,0,-.13 if x<-.5 else (.14 if x>.5 else 0.)))
+  for x in [-.46,.42]:
+   _box(p+Vector3(x,.565,z),Vector3(.17,.032,.035),mats.car_trim,.007)
+  _box(p+Vector3(0,.29,z),Vector3(3.30,.035,.035),mats.car_trim,.010)
+  for x in [-1.10,1.13]:
+   _cyl(p+Vector3(x,.30,z),.315,.17,mats.car_tire,Vector3(PI*.5,0,0))
+   _cyl(p+Vector3(x,.30,z+signf(z)*.091),.208,.024,mats.car_trim,Vector3(PI*.5,0,0))
+   _cyl(p+Vector3(x,.30,z+signf(z)*.108),.057,.018,mats.wood_dark,Vector3(PI*.5,0,0))
+ for side in [-1.,1.]:
+  _box(p+Vector3(side*1.80,.24,0),Vector3(.14,.11,1.43),mats.car_trim,.021)
+  for z in [-.46,.46]:
+   _box(p+Vector3(side*1.797,.46,z),Vector3(.035,.13,.22),mats.car_tail if side<0. else mats.car_glass,.014)
+ _box(p+Vector3(1.80,.42,0),Vector3(.034,.12,.66),mats.street_rail,.009)
 
 func _lighting()->void:
  var world=WorldEnvironment.new()
@@ -731,23 +1059,26 @@ func _lighting()->void:
  sun.rotation_degrees=Vector3(-27,151,-4)
  sun.light_energy=.43
  sun.shadow_enabled=false
+ sun.light_cull_mask=2
  sun.directional_shadow_max_distance=13.
  add_child(sun)
  window_light=OmniLight3D.new()
  window_light.position=Vector3(.05,1.86,-1.59)
  window_light.omni_range=5.0
  window_light.omni_attenuation=1.45
- window_light.light_energy=.60
- window_light.light_color=Color("e9deca")
+ window_light.light_energy=.50
+ window_light.light_color=Color("e5e9e9")
+ window_light.light_cull_mask=1
  window_light.shadow_enabled=false
  add_child(window_light)
  lamp=OmniLight3D.new()
  lamp.position=Vector3(0,2.10,.10)
  lamp.omni_range=4.7
  lamp.omni_attenuation=1.5
- lamp.light_energy=.37
- lamp.light_color=Color("ffe2b4")
- lamp.shadow_enabled=false
+ lamp.light_energy=.60
+ lamp.light_color=Color("ffe4c5")
+ lamp.light_cull_mask=1
+ lamp.shadow_enabled=not low_quality
  add_child(lamp)
  # Light emerges from underneath the physical green desk shade and is
  # aimed onto the notebook/keyboard, not a global warm overlay.
@@ -758,41 +1089,56 @@ func _lighting()->void:
  desk_lamp.spot_attenuation=1.15
  desk_lamp.spot_angle_attenuation=1.7
  desk_lamp.light_color=Color("ffd3a7")
- desk_lamp.light_energy=.36
+ desk_lamp.light_energy=.70
+ desk_lamp.light_cull_mask=1
  desk_lamp.shadow_enabled=false
  add_child(desk_lamp)
  desk_lamp.look_at(Vector3(.23,.79,-1.36),Vector3.UP)
 
 func set_phase(phase:String)->void:
  if not is_instance_valid(environment):return
+ var lantern_power=0.
+ var window_power=0.
  match phase:
   "night":
-   sky.sky_top_color=Color("101c35");sky.sky_horizon_color=Color("263a57")
-   environment.ambient_light_color=Color("c0c5d0");environment.ambient_light_energy=.30
-   sun.light_color=Color("9fb5cf");sun.light_energy=.040
-   window_light.light_color=Color("92b4df");window_light.light_energy=.31
-   lamp.light_color=Color("ffe0b9");lamp.light_energy=.31
-   desk_lamp.light_color=Color("ffd3a2");desk_lamp.light_energy=.42
+   sky.sky_top_color=Color("121f39");sky.sky_horizon_color=Color("314b6d")
+   environment.ambient_light_color=Color("cacdd1");environment.ambient_light_energy=.27
+   sun.light_color=Color("a7bddf");sun.light_energy=.19
+   window_light.light_color=Color("91b5e3");window_light.light_energy=.33
+   lamp.light_color=Color("ffe5c5");lamp.light_energy=.79
+   desk_lamp.light_color=Color("ffd8ad");desk_lamp.light_energy=.72
+   lantern_power=1.18
+   window_power=.94
   "dawn":
    sky.sky_top_color=Color("7996b0");sky.sky_horizon_color=Color("e7c2a8")
-   environment.ambient_light_color=Color("d8d5cc");environment.ambient_light_energy=.46
-   sun.light_color=Color("f7dfc8");sun.light_energy=.32
-   window_light.light_color=Color("d4e0df");window_light.light_energy=.65
+   environment.ambient_light_color=Color("e1e0d9");environment.ambient_light_energy=.41
+   sun.light_color=Color("f7dfc8");sun.light_energy=.65
+   window_light.light_color=Color("cbe4ef");window_light.light_energy=.73
    lamp.light_color=Color("ffe5c7");lamp.light_energy=.11
-   desk_lamp.light_color=Color("ffe0bc");desk_lamp.light_energy=.13
+   desk_lamp.light_color=Color("ffe0bc");desk_lamp.light_energy=.14
+   lantern_power=.28
+   window_power=.32
   "day":
    sky.sky_top_color=Color("6b96b5");sky.sky_horizon_color=Color("dce5e2")
-   environment.ambient_light_color=Color("dfded5");environment.ambient_light_energy=.50
-   sun.light_color=Color("fff3df");sun.light_energy=.50
-   window_light.light_color=Color("e8ede7");window_light.light_energy=.78
+   environment.ambient_light_color=Color("ede7da");environment.ambient_light_energy=.44
+   sun.light_color=Color("fff3df");sun.light_energy=.92
+   window_light.light_color=Color("e2eff5");window_light.light_energy=.78
    lamp.light_color=Color("ffe9ca");lamp.light_energy=.025
    desk_lamp.light_color=Color("ffe5c1");desk_lamp.light_energy=.055
   _:
-   sky.sky_top_color=Color("324766");sky.sky_horizon_color=Color("b17f73")
-   environment.ambient_light_color=Color("d5d3cf");environment.ambient_light_energy=.41
-   sun.light_color=Color("e5c4aa");sun.light_energy=.15
-   window_light.light_color=Color("a7bdd7");window_light.light_energy=.29
-   lamp.light_color=Color("ffe1bd");lamp.light_energy=.30
-   desk_lamp.light_color=Color("ffd3a7");desk_lamp.light_energy=.36
+   sky.sky_top_color=Color("435b80");sky.sky_horizon_color=Color("bf907f")
+   environment.ambient_light_color=Color("dedbd7");environment.ambient_light_energy=.36
+   sun.light_color=Color("f7cba2");sun.light_energy=.52
+   window_light.light_color=Color("b1cbeb");window_light.light_energy=.46
+   lamp.light_color=Color("ffe1bd");lamp.light_energy=.70
+   desk_lamp.light_color=Color("ffd3a7");desk_lamp.light_energy=.68
+   lantern_power=.65
+   window_power=.58
+ lamp.shadow_enabled=not low_quality and lamp.light_energy>.20
+ mats.street_lit.emission_energy_multiplier=lantern_power*.72
+ mats.house_lit.emission_energy_multiplier=window_power
+ for practical in street_lights:
+  practical.light_energy=lantern_power
+  practical.visible=lantern_power>.01
  sky.ground_bottom_color=Color("494641")
  sky.ground_horizon_color=sky.sky_horizon_color
