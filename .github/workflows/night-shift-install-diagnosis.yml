@@ -1,4 +1,4 @@
-name: Night Shift | Android install diagnosis
+name: Night Shift | Install diagnosis (repair candidate)
 on:
   push:
     branches: ['qa/android-install-repair']
@@ -9,11 +9,30 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Checkout the test repair
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Fetch actual published APK
         run: |
           set -euxo pipefail
           curl -fL --retry 2 -o "$RUNNER_TEMP/ns.apk" https://github.com/CanisLegatus/beaver-mayhem-night-shift/releases/download/v0.2.0/beaver-mayhem-night-shift-arm64.apk
           echo '453518069484fa0fbbafbbcbc0744a3b69128c29d0ad9fa452d779c7b65ae73b  '"$RUNNER_TEMP/ns.apk" | sha256sum -c
+      - name: Correct two export defects and sign with one-off TEST key
+        run: |
+          set -euxo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'build-tools;35.0.1'
+          tool="$ANDROID_HOME/build-tools/35.0.1"
+          mv "$RUNNER_TEMP/ns.apk" "$RUNNER_TEMP/ns-original.apk"
+          python3 tools/release/repair-android-export.py "$RUNNER_TEMP/ns-original.apk" "$RUNNER_TEMP/ns-repaired.apk"
+          "$tool/zipalign" -P 16 -f 4 "$RUNNER_TEMP/ns-repaired.apk" "$RUNNER_TEMP/ns-aligned.apk"
+          keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/ns-test.p12" -storepass android -keypass android -alias ns-test -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Night Shift ephemeral installation test'
+          "$tool/apksigner" sign --ks "$RUNNER_TEMP/ns-test.p12" --ks-pass pass:android --key-pass pass:android --ks-key-alias ns-test --out "$RUNNER_TEMP/ns.apk" "$RUNNER_TEMP/ns-aligned.apk"
+          "$tool/apksigner" verify --verbose "$RUNNER_TEMP/ns.apk"
+          "$tool/aapt2" dump xmltree "$RUNNER_TEMP/ns.apk" --file AndroidManifest.xml >"$RUNNER_TEMP/manifest.log"
+          grep 'authorities' "$RUNNER_TEMP/manifest.log"
       - name: Prepare real Android API 35 emulator
         run: |
           set -euxo pipefail
@@ -54,11 +73,12 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nightshift-android-install-diagnosis
+          name: nightshift-android-install-repair-test
           path: |
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/install.log
             ${{ runner.temp }}/install-logcat.log
             ${{ runner.temp }}/start.log
             ${{ runner.temp }}/runtime.log
+            ${{ runner.temp }}/manifest.log
           retention-days: 7
