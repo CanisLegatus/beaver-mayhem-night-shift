@@ -185,10 +185,12 @@ func _test()->void:
  t.open_durak_from_stand()
  if not ck(await wait_for(func():return is_instance_valid(t.durak_panel) and t.durak_panel.visible and not t.view_in_motion),"legacy Durak opens on same chair"):return
  if not buttons(t,"legacy Durak has radial controls"):return
+ var durak_home:Transform3D=t.camera.transform
  await swipe(150.)
- if not ck(not t.durak_panel.visible and head.durak_look_away,"legacy Durak actual look-away"):return
+ print("durak away trace: panel=",t.durak_panel.visible," flag=",head.durak_look_away," looking=",head.looking," yaw=",head.yaw," pitch=",head.pitch," origin delta=",head.wanted.origin.distance_to(t.durak_transform.origin)," camera dot=",t.camera.transform.basis.z.dot(durak_home.basis.z))
+ if not ck(not t.durak_panel.visible and head.durak_look_away and t.camera.transform.basis.z.dot(durak_home.basis.z)<.98,"legacy Durak actual look-away with camera rotation"):return
  await swipe(-150.)
- if not ck(await wait_for(func():return t.durak_panel.visible and not head.durak_look_away),"legacy Durak gaze returns"):return
+ if not ck(await wait_for(func():return t.durak_panel.visible and not head.durak_look_away and t.camera.transform.basis.z.dot(durak_home.basis.z)>.98),"legacy Durak gaze returns to camera’s physical board"):return
  await tap(t.salt.toggle)
  if not ck(await wait_for(func():return t.salt.aimed and not t.durak_panel.visible),"legacy Durak actual rifle tap preserves deal"):return
  print("NIGHTSHIFT_MINIGAME_CONTROLS_OK ",checks)
