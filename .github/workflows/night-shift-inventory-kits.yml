@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          for script in scripts/nightshift/local_inventory.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_free_look.gd scripts/intellectual/shared/guard_venue.gd scripts/intellectual/shared/host.gd scripts/cards/shared/host.gd scripts/cards/shared/session_panel.gd scripts/chess/room.gd scripts/kitchen/room.gd tools/release/night-shift-inventory-kits.gd; do
+          for script in scripts/cards/library/catalog.gd scripts/nightshift/local_inventory.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_free_look.gd scripts/intellectual/shared/guard_venue.gd scripts/intellectual/shared/host.gd scripts/cards/shared/host.gd scripts/cards/shared/session_panel.gd scripts/chess/room.gd scripts/kitchen/room.gd tools/release/night-shift-inventory-kits.gd; do
             godot --headless --check-only -s "$script" 2>&1 | tee -a "$RUNNER_TEMP/parse.log"
           done
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/parse.log"; then exit 1; fi

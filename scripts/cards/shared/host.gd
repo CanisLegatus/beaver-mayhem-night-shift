@@ -214,7 +214,11 @@ func _show_catalog()->void:
   rows.push_front({"id":"guard_freecell","title":"Солитер сторожки","variants":[{"id":"original","title":"Три сложности и премия"}],"players":1,"deck_sizes":[52],"description":"Прежний физический рабочий стол, сертифицированные расклады и заработок.","difficulty":3,"minutes":14,"luck":1,"modes":["random"],"book_id":"freecell"})
  if legacy_durak and table_kind=="multi" and deck_supports(36):
   rows.push_front({"id":"zhuchka_durak","title":"Дурак с Жучкой","variants":[{"id":"original","title":"Подкидной, FoolFish"}],"players":2,"deck_sizes":[36],"description":"Прежний физический стол, ставки и характер Жучки.","difficulty":3,"minutes":12,"luck":3,"modes":["random"],"book_id":"durak"})
- catalog=Catalog.new();add_child(catalog);catalog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ catalog=Catalog.new();catalog.compact_choices=physical_deck_size>0 and table_kind!="library";add_child(catalog)
+ if catalog.compact_choices:
+  catalog.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+  catalog.offset_left=-234.;catalog.offset_right=234.;catalog.offset_top=-184.;catalog.offset_bottom=184.
+ else:catalog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  catalog.setup(rows,store.reading,table_kind=="library")
  catalog.close_requested.connect(_close)
  catalog.book_requested.connect(func(id:String):_show_book({"guard_freecell":"freecell","zhuchka_durak":"durak"}.get(id,id),"catalog"))

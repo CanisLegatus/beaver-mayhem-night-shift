@@ -2145,6 +2145,7 @@ func open_table_kit(kind:String)->void:
   open_card_games(kind);return
  var kit:=_table_kit(kind)
  if not kit.is_empty():
+  _set_notice("")
   if int(kit.get("deck_size",0))>0:
    if kind=="solo" and legacy_kit_ready():
     if is_at_table():
@@ -2158,15 +2159,18 @@ func open_table_kit(kind:String)->void:
  var available:Array=inventory.carried_game_kits(kind)
  if available.is_empty():
   _set_notice("В сумке нет подходящих игр.",GOLD);return
- _make_guard_overlay("kit_picker",Rect2(284,86,392,362),GOLD)
+ _set_notice("")
+ var body_height:=minf(242.,float(available.size())*52.)
+ var panel_height:=body_height+116.
+ _make_guard_overlay("kit_picker",Rect2((S.x-392.)*.5,(S.y-panel_height)*.5,392.,panel_height),GOLD)
  _guard_overlay_label("РАЗЛОЖИТЬ · "+("СТОЛ" if kind=="solo" else "СТОЛ ЖУЧКИ"),Rect2(14,8,364,42),22,GOLD)
- var scroll:=ScrollContainer.new();scroll.position=Vector2(12,56);scroll.size=Vector2(368,242);guard_overlay.add_child(scroll)
+ var scroll:=ScrollContainer.new();scroll.position=Vector2(12,56);scroll.size=Vector2(368,body_height);guard_overlay.add_child(scroll)
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  var choices:=VBoxContainer.new();scroll.add_child(choices);choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  for record:Dictionary in available:
   var button:=Button.new();button.text=inventory.game_kit_title(record)+(" · выдано" if bool(record.get("loan",false)) else "")
   button.custom_minimum_size=Vector2(0,47);choices.add_child(button);button.pressed.connect(_place_table_kit.bind(String(record.id),kind))
- _guard_overlay_button("Закрыть",Rect2(16,310,360,40),close_guard_overlay)
+ _guard_overlay_button("Закрыть",Rect2(16,body_height+66,360,44),close_guard_overlay)
  _refresh_watch()
 func _place_table_kit(id:String,kind:String)->bool:
  var inventory=_inventory()

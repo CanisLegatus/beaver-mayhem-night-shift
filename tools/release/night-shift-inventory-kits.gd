@@ -90,6 +90,7 @@ func _test()->void:
  if not ck(head.tool=="table_solo","actual desk context"):return
  await tap(head.primary)
  if not ck(t.guard_overlay_kind=="kit_picker","actual desk picker"):return
+ if not ck(t.guard_overlay.size.y<300. and t.notice.text.is_empty(),"compact kit picker and stale toast cleared"):return
  await capture("01_kit_picker")
  var pick:Button
  for n in t.guard_overlay.find_children("*","Button",true,false):
@@ -107,6 +108,11 @@ func _test()->void:
  if not ck(t._place_table_kit(deck,"solo"),"place owned 52-card pack"):return
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and not t.view_in_motion),"card catalog mounted"):return
  if not ck(t.card_game_host.deck_supports(52) and not t.card_game_host.deck_supports(104) and t.card_game_host.deck_supports(36),"52 pack cannot start two pack solitaire"):return
+ var compact_catalog=t.card_game_host.catalog
+ if not ck(compact_catalog.compact_choices and compact_catalog.size.x<root.size.x*.65 and compact_catalog.size.y<root.size.y*.8,"20:9 compact card choice over scene"):return
+ root.size=Vector2i(960,540);await process_frame;await process_frame
+ if not ck(compact_catalog.get_global_rect().position.x>=0. and compact_catalog.get_global_rect().end.x<=root.size.x and compact_catalog.size.x<root.size.x*.65,"16:9 choice within safe screen bounds"):return
+ root.size=Vector2i(1200,540);await process_frame;await process_frame
  await capture("03_card_catalog")
  t.close_guard_overlay()
  if not ck(not g.inventory.place_game_kit(deck,"multi") and t.take_table_kit("solo"),"same deck not both tables"):return
@@ -129,8 +135,12 @@ func _test()->void:
  var catalog=t.card_game_host.catalog
  var rows:Array=catalog.games
  if not ck(rows.any(func(r):return r.id=="whist") and not rows.any(func(r):return r.id=="freecell"),"actual multi excludes solitaire"):return
- catalog._detail(rows.filter(func(r):return r.id=="whist")[0])
- await process_frame
+ var whist_button:Button
+ for n in catalog.grid.get_children():
+  if n is Button and n.tooltip_text=="Вист":whist_button=n
+ if not ck(is_instance_valid(whist_button),"real Whist button visible in compact catalog"):return
+ await tap(whist_button);await process_frame
+ if not ck(is_instance_valid(catalog.launch) and catalog.launch.visible,"compact game details launch visible"):return
  await tap(catalog.launch)
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and t.card_game_host.session!=null and not t.view_in_motion,15000),"actual Whist session"):return
  var deal:Dictionary=t.card_game_host.session.data.duplicate(true)
