@@ -68,11 +68,11 @@ float lamp_reflect(vec3 p,vec3 r,vec3 eye,vec3 source,float strength) {
  return lobe*strength/(1.+d2*.10);
 }
 
-float beam_at(vec3 p){
+float beam_at(vec3 p,vec3 camera_pos,mat4 camera_basis){
  if (!portable_beam) return 0.;
  // Same camera-local offset/axis as the physical SpotLight3D on the hand.
- vec3 forward=-normalize(INV_VIEW_MATRIX[2].xyz);
- vec3 origin=CAMERA_POSITION_WORLD+INV_VIEW_MATRIX[0].xyz*.195-INV_VIEW_MATRIX[1].xyz*.160+forward*.450;
+ vec3 forward=-normalize(camera_basis[2].xyz);
+ vec3 origin=camera_pos+camera_basis[0].xyz*.195-camera_basis[1].xyz*.160+forward*.450;
  vec3 d=p-origin;
  float range=length(d);
  float angle=dot(d/max(range,.001),forward);
@@ -137,7 +137,7 @@ void fragment(){
  vec3 pool_blue=mix(vec3(.32,.43,.55),vec3(.009,.015,.029),night);
  vec3 cool=mix(pool_blue,sky,.68)*(.59+.48*fresnel);
  float light_strength=clamp(g*lamp_power*1.6+(1.-night)*.72+flash,0.,1.);
- float beam=beam_at(world_pos);
+ float beam=beam_at(world_pos,CAMERA_POSITION_WORLD,INV_VIEW_MATRIX);
  // Underlying actual lit PBR surface remains visible under the flashlight.
  // A tiny reflected beam term never illuminates beyond that physical cone.
  cool+=vec3(.86,.74,.50)*beam*.055;
