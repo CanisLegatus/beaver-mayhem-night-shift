@@ -42,6 +42,8 @@ func pose(eye:Vector3,target:Vector3,outside:bool,fov:=65.)->void:
  t.camera.projection=Camera3D.PROJECTION_PERSPECTIVE;t.camera.fov=fov
  t._refresh_environment()
 func shot(label:String)->void:
+ var filter:=OS.get_environment("NIGHTSHIFT_ART_CAPTURE_FILTER")
+ if not filter.is_empty() and not label in filter.split(","):return
  await frames(3)
  var v:SubViewport=t.viewport
  if DisplayServer.get_name()!="headless" and not out.is_empty():
