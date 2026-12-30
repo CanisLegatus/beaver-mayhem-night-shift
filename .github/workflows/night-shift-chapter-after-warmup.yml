@@ -1,0 +1,79 @@
+name: Night Shift | Chapter after real guard warmup
+on:
+  push:
+    branches: ['qa/ns-chapter-after-warmup']
+    paths: ['.github/workflows/night-shift-chapter-after-warmup.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import and check focused runtime scripts
+        id: compile
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for script in scripts/nightshift/root.gd scripts/nightshift/day_title.gd scripts/nightshift/pause_hud.gd scripts/jobs/guard_shift_warm.gd tests/nightshift/chapter_after_warmup.gd tests/nightshift/chapter_campaign_route.gd; do
+            godot --headless --check-only -s "res://$script" 2>&1 | tee "$RUNNER_TEMP/check-$(basename "$script").log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/check-$(basename "$script").log"; then exit 1; fi
+          done
+      - name: Interrupted chapter and ordinary continue (actual menu and door)
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/resume/data" XDG_CONFIG_HOME="$RUNNER_TEMP/resume/config" XDG_CACHE_HOME="$RUNNER_TEMP/resume/cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 90 godot --headless --audio-driver Dummy --resolution 1200x540 --max-fps 60 -s res://tests/nightshift/chapter_after_warmup.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/chapter-resume.log"
+          grep -Fq 'CHAPTER_ORDER_RESUME OK' "$RUNNER_TEMP/chapter-resume.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/chapter-resume.log"; then exit 1; fi
+      - name: Campaign day one, two, successful repeat and failed-day repeat
+        if: success() || (failure() && steps.compile.outcome == 'success')
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/campaign/data" XDG_CONFIG_HOME="$RUNNER_TEMP/campaign/config" XDG_CACHE_HOME="$RUNNER_TEMP/campaign/cache"
+          mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          timeout 240 godot --headless --audio-driver Dummy --resolution 1200x540 --max-fps 60 -s res://tests/nightshift/chapter_campaign_route.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/chapter-campaign.log"
+          grep -Fq 'CHAPTER_CAMPAIGN_ROUTE_OK' "$RUNNER_TEMP/chapter-campaign.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/chapter-campaign.log"; then exit 1; fi
+      - name: Real native warm passes, chapter fade and first physical frame
+        if: success() || (failure() && steps.compile.outcome == 'success')
+        run: |
+          set -euo pipefail
+          export NIGHTSHIFT_CAPTURE_DIR="$RUNNER_TEMP/chapter-captures"
+          export XDG_DATA_HOME="$RUNNER_TEMP/native/data" XDG_CONFIG_HOME="$RUNNER_TEMP/native/config" XDG_CACHE_HOME="$RUNNER_TEMP/native/cache"
+          mkdir -p "$NIGHTSHIFT_CAPTURE_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          command -v xvfb-run || sudo apt-get install -y xvfb xauth
+          timeout 520 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/chapter_after_warmup.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/chapter-native.log"
+          grep -Fq 'CHAPTER_ORDER_NATIVE OK' "$RUNNER_TEMP/chapter-native.log"
+          if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/chapter-native.log"; then exit 1; fi
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/01_real_warmup.png"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/02_day_after_warmup.png"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/03_first_physical_frame.png"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-chapter-after-warmup-proof
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/check-*.log
+            ${{ runner.temp }}/chapter-resume.log
+            ${{ runner.temp }}/chapter-campaign.log
+            ${{ runner.temp }}/chapter-native.log
+            ${{ runner.temp }}/chapter-captures
+          if-no-files-found: warn
+          retention-days: 7
