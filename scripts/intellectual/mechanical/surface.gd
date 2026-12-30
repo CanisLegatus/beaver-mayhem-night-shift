@@ -786,3 +786,11 @@ func pointer_release(px:Vector2,duration_ms:int)->bool:
 						_apply("place",[_selected,_selected_rot,x,_selected_layer,z])
 	return true
 
+
+func _exit_tree()->void:
+	if game=="fifteen":
+		_reset_fifteen_motion()
+		for voice in [_fifteen_slide,_fifteen_contact]:
+			if is_instance_valid(voice):voice.stop();voice.stream=null
+	if is_instance_valid(_foley):_foley.stop();_foley.stream=null
+	_clicks.clear()
