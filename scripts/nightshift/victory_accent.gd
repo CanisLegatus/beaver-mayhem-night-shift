@@ -46,8 +46,8 @@ func _draw()->void:
   var inset:=float(i)*2.5*scale_factor
   draw_rect(Rect2(rect.position+Vector2(inset,0),rect.size-Vector2(2.*inset,0)),Color(INK,.06*alpha))
  var span:=width*.43*u
- for sign_y in [-1.,1.]:
-  var y:=center.y+sign_y*36.*scale_factor
+ for sign_y:float in [-1.,1.]:
+  var y:float=center.y+sign_y*36.*scale_factor
   draw_line(Vector2(center.x-span,y),Vector2(center.x+span,y),Color(GOLD,.87*alpha),maxf(1.,1.3*scale_factor),true)
  var main_size:=roundi(34.*scale_factor)
  var detail_size:=roundi(14.*scale_factor)
@@ -57,7 +57,7 @@ func _draw()->void:
  draw_string(FONT,Vector2(center.x-main_w*.5,center.y+3.),title,HORIZONTAL_ALIGNMENT_LEFT,-1,main_size,Color(PAPER,alpha))
  draw_string(FONT,Vector2(center.x-detail_w*.5,center.y+22.*scale_factor),detail,HORIZONTAL_ALIGNMENT_LEFT,-1,detail_size,Color(GOLD,alpha))
  # Four glints outside the typography, no particle allocation.
- for sign_x in [-1.,1.]:
+ for sign_x:float in [-1.,1.]:
   var p:=center+Vector2(sign_x*(width*.45+9.*(1.-u)),0)
   var r:=5.*scale_factor
   draw_line(p-Vector2(r,0),p+Vector2(r,0),Color(GOLD,alpha),1.2,true)
