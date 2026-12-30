@@ -32,13 +32,15 @@ static func _wrap(text:String,font:Font,px:int,width:int)->Array:
 static func paginate(book:Dictionary,index:Array,px:int)->Array:
 	var font=ThemeDB.fallback_font
 	var out=[]
-	var toc={"title":"Оглавление","chapter":"__toc","local":0,"sub":0,"rows":[]}
-	for ch in book.chapters:
-		for line in _wrap(str(ch.title),font,px,W-M*2):
-			if (toc.rows.size()+1)*(px+10)+96+px+11>END:
-				out.append(toc);toc={"title":"Оглавление","chapter":"__toc","local":0,"sub":out.size(),"rows":[]}
-			toc.rows.append({"kind":"link","text":line,"target":ch.id,"px":px,"height":px+10})
-	out.append(toc)
+	var issue:=not index.is_empty() and index.all(func(r):return bool(r.content.get("newspaper",false)))
+	if not issue:
+		var toc={"title":"Оглавление","chapter":"__toc","local":0,"sub":0,"rows":[]}
+		for ch in book.chapters:
+			for line in _wrap(str(ch.title),font,px,W-M*2):
+				if (toc.rows.size()+1)*(px+10)+96+px+11>END:
+					out.append(toc);toc={"title":"Оглавление","chapter":"__toc","local":0,"sub":out.size(),"rows":[]}
+				toc.rows.append({"kind":"link","text":line,"target":ch.id,"px":px,"height":px+10})
+		out.append(toc)
 	var step=px+10
 	for record in index:
 		if bool(record.content.get("newspaper",false)):
@@ -134,7 +136,7 @@ func _draw():
 			draw_line(Vector2(x,0),Vector2(x,H),Color(.29,.21,.11,shade))
 	draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
 	var f=ThemeDB.fallback_font
-	if not cover_only:draw_string(f,Vector2(M,62),"‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
+	if not cover_only:draw_string(f,Vector2(M,62),"‹ На первую полосу" if bool(data.get("newspaper",false)) else "‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 	if not cover_only:draw_string(f,Vector2(W-270,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 	if data.is_empty():return
 	if bool(data.get("newspaper",false)):
