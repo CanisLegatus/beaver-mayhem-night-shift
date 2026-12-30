@@ -251,7 +251,7 @@ func continue_shift()->void:
  _mount_shift(chapter_pending)
 func _mount_shift(chapter_intro:=false)->void:
  if is_instance_valid(table) or is_instance_valid(activity) or shift.is_empty():return
- var show_chapter:=chapter_intro and not bool(shift.night.finished) and shift.night.get("checkin",{}).get("phase")=="waiting"
+ var show_chapter:bool=chapter_intro and not bool(shift.night.finished) and shift.night.get("checkin",{}).get("phase")=="waiting"
  _clear_pause_hud();_clear_campaign_hud()
  _clear_menu();_dispose(day_intro);day_intro=null;_dispose(home_room);home_room=null
  mode="warming" if show_chapter else "shift"
@@ -443,15 +443,17 @@ func _open_book(id:String)->void:
 func _intellectual_exercise(exercise:Dictionary)->void:
  var registry=load("res://scripts/intellectual/shared/registry.gd");var game_id:=String(exercise.get("game",""));var row:Dictionary=registry.row(game_id)
  if row.is_empty() or not exercise.get("options",{}) is Dictionary:return
- var data:Dictionary=inventory.intellectual_games;var record:Dictionary={}
- var key:="exercise:"+game_id+":"+String(exercise.get("variant",""))+":"+str(int(exercise.get("seed",0)))+":"+str(hash(exercise.get("options",{})))
- for r:Dictionary in data.instances.values():
-  if r.get("exercise_key","")==key:record=r;break
- if record.is_empty():
-  record=PuzzleStore.create(data,"practice",key,game_id,int(exercise.get("seed",0)))
-  if record.is_empty():return
-  record.exercise_key=key;record.initial_variant=String(exercise.get("variant",""));record.initial_options=exercise.options.duplicate(true) if exercise.has("options") else {};PuzzleStore.move(data,record.id,"inventory","")
- if record.location=="inventory":inventory.intellectual_selected=String(record.id)
+ # A reading link must not create a physical, transferable gameplay kit.
+ # Opening the player's own kit preserves its existing saved position.
+ if not is_instance_valid(activity):return
+ var notice:=Label.new();notice.name="ExerciseNotice";notice.text="Для упражнения откройте свой комплект в сторожке. Позиция партии сохранена."
+ notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ notice.add_theme_font_size_override("font_size",18);notice.add_theme_color_override("font_color",Color("#f5e6c6"));notice.add_theme_color_override("font_shadow_color",Color("#182823"));notice.add_theme_constant_override("shadow_offset_x",1);notice.add_theme_constant_override("shadow_offset_y",2)
+ notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ var prior:=activity.get_node_or_null("ExerciseNotice")
+ if is_instance_valid(prior):prior.queue_free()
+ activity.add_child(notice);notice.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);notice.offset_left=24;notice.offset_right=-24;notice.offset_top=-68;notice.offset_bottom=-12
+ get_tree().create_timer(4.0).timeout.connect(func():if is_instance_valid(notice):notice.queue_free())
 func begin_loading(detail:String)->Control:
  if is_instance_valid(active_loader):return active_loader
  active_loader=load("res://scripts/nightshift/loading_screen.gd").new();add_child(active_loader);active_loader.begin(1,detail);return active_loader
