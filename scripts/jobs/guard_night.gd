@@ -390,7 +390,22 @@ static func valid(n:Variant,allow_end:=false)->bool:
  var radio:Variant=n.get("radio",{})
  var radio_losses:Variant=radio.get("lost",0) if radio is Dictionary else -1
  if not radio_losses is int or radio_losses<0 or radio_losses>n.lost:return false
- if n.lost-radio_losses>n.index+int(n.stage=="escaped"):return false
+ # Infestation can destroy sacks independently of thief appointments. Only
+ # unique recorded sacks already marked lost count toward this allowance.
+ var raccoon_losses:=0
+ var infestation:Variant=n.get("raccoons",{})
+ if infestation is Dictionary and infestation.has("destroyed_sacks"):
+  var destroyed:Variant=infestation.destroyed_sacks
+  if not destroyed is Array or destroyed.size()>LOT:return false
+  var counted:=0
+  for id in destroyed:
+   if not id is int or id<0 or id>=LOT:return false
+   var bit:=1<<int(id)
+   if (counted&bit)!=0 or (sack_mask(n)&bit)==0:return false
+   counted|=bit
+   raccoon_losses+=1
+ if radio_losses+raccoon_losses>n.lost:return false
+ if n.lost-radio_losses-raccoon_losses>n.index+int(n.stage=="escaped"):return false
  if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(end_time,n.seconds)+RELOAD_S):return false
  if n.has("sprint_at") or n.has("sprint_end"):
   if n.index>=visit_count(n) or n.stage not in ["carry","flee","escaped"]:return false

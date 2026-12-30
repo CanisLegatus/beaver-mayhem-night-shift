@@ -69,6 +69,7 @@ jobs:
           check public tests/nightshift/capture_public.gd
           check checkin tests/guard_checkin_runtime.gd
           check checkout tests/guard_checkout_runtime_r9.gd
+          check raccoon_loss tests/guard_raccoon_defeat.gd
           check schedule tests/guard_shift_duration_r34.gd
           check cardcore tests/cards/shared/core.gd
           check intellectualcore tests/intellectual/shared/core.gd

@@ -1,6 +1,8 @@
 extends SceneTree
 const R=preload("res://scripts/jobs/guard_raccoon_state.gd")
 const S=preload("res://scripts/jobs/guard_supply.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 var checks:=0
 var bad:=0
 func ck(ok:bool,msg:String)->void:
@@ -59,6 +61,22 @@ func _initialize()->void:
  for cue in R.tick(s,n,stock,{},sacks):
   if cue.kind=="sack_destroy":destroy+=1
  ck(destroy==1 and s.destroyed_sacks==[0],"single timed loss")
+
+ # A real recorded raccoon loss cannot be rejected as a nonexistent
+ # thief visit. Verify active state, saved state and morning payroll.
+ var shift:=Watch.create_shift(1,31)
+ var watch:Dictionary=shift.night
+ watch.checkin.phase="active";watch.raids=[];watch.index=0;watch.radio={};watch.radio_quota=0
+ watch.raccoons=s
+ ck(Watch.register_loss(watch,0) and Watch.valid(watch,true),"raccoon sack loss is legitimate with no thieves")
+ ck(Watch.valid(bytes_to_var(var_to_bytes(watch)),true),"raccoon loss survives serialization")
+ var malformed:Dictionary=watch.duplicate(true);malformed.raccoons.destroyed_sacks=[0,0]
+ ck(not Watch.valid(malformed,true),"duplicate raccoon loss cannot validate")
+ malformed=watch.duplicate(true);malformed.raccoons.destroyed_sacks=[1]
+ ck(not Watch.valid(malformed,true),"intact sack cannot credit a raccoon loss")
+ Watch.tick(watch,Watch.duration(watch));watch[Payroll.KEY].checkout="awaiting"
+ ck(Watch.valid(watch,true) and Payroll.breakdown(watch).paid==42,"morning allows checkout with exact one-sixth penalty")
+
  var stopped:=fixture(31,8);a=stopped.actors[0]
  a.phase="sack";a.sack_index=0;a.sack_anchor=sack_pos+Vector3(0.,-.021,-.4);a.sack_start=40.;a.sack_next=0.;a.pos=Vector3(sack_pos.x,.66,sack_pos.z)
  ck(R.scare(stopped,a.pos,.25)==1,"startled climber")

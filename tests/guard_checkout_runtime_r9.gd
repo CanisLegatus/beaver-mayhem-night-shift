@@ -61,7 +61,11 @@ func _test()->void:
  # controls, physically walk through the gate, and see the public test menu.
  at_fixture(Vector3(-1.55,.032,-3.18),table.CHECKIN_TARGET)
  g.guard_stock.pest_debt=8 # Unpaid P.E.S.T. remainder from the successful service.
- night.raids=[];night.index=0;night.radio={}
+ # This is the isolated, exact two-deal payout fixture. Real infestation
+ # loss attribution is covered separately in guard_raccoon_defeat.gd.
+ night.raids=[];night.index=0;night.radio={};night.radio_quota=0
+ if is_instance_valid(table.raccoons) and not night.get("raccoons",{}).is_empty():
+  night.raccoons.phase="none"
  Watch.tick(night,Watch.duration(night)-night.seconds-.35)
  await wait(.5)
  check(night.finished and night.seconds==Watch.SHIFT_DURATION and table.checkout_waiting() and g.money==starting_wallet,"24 minutes alone pay nothing and preserve room")
