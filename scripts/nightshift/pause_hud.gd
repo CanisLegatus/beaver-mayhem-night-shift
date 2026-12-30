@@ -64,6 +64,7 @@ func _draw_pause_icon()->void:
   pause_button.draw_rect(bar,color)
 
 func _available()->bool:
+ if get_tree().root.get_meta("nightshift_book_fullscreen",false)==true:return false
  if not is_instance_valid(watch) or not watch.is_visible_in_tree() or watch.has_meta("guard_warming"):return false
  # Once the physical departure animation begins, don't capture a pause tap
  # while its one-shot completion is already queued for the next scene.
@@ -78,6 +79,9 @@ func _process(_dt:float)->void:
 # capture its own finger; unrelated movement/look touches still route normally.
 func _input(event:InputEvent)->void:
  if Input.emulate_mouse_from_touch or not is_instance_valid(pause_button) or not pause_button.visible:return
+ if not _available():
+  pause_touch_id=-1
+  return
  if event is InputEventScreenTouch:
   var touch:=event as InputEventScreenTouch
   var inside:=pause_button.get_global_rect().has_point(touch.position)
