@@ -910,7 +910,7 @@ func _sign(value:String,pos:Vector3,px:float,color:Color,rot:Vector3=Vector3.ZER
 
 func _detail()->void:
  # Bedside table with drawer, enamel mug, little potted geranium and
- # folded paper stack; wall art printed on physical backing.
+ # space for the actual daily newspaper; wall art printed on physical backing.
  var p=Vector3(-1.75,0,1.25)
  _box(p+Vector3(0,.51,0),Vector3(.67,.065,.62),mats.wood,.023)
  for x in [-.275,.275]:
@@ -923,9 +923,8 @@ func _detail()->void:
  _cyl(mug,.047,.12,mats.ceramic,Vector3.ZERO,.059)
  _cyl(mug+Vector3(0,.062,0),.048,.004,mats.wood_dark)
  _torus(mug+Vector3(.055,.007,0),.041,.008,mats.ceramic,Vector3(PI*.5,0,0))
- for i in range(3):
-  _box(p+Vector3(-.17,.557+.025*i,-.04),Vector3(.22,.025,.32),mats.book[(i+3)%mats.book.size()],.009,Vector3(0,.12*i,0))
-  _box(p+Vector3(-.16,.557+.025*i,.120),Vector3(.20,.015,.008),mats.paper,.003)
+ # Left half reserved for the physical daily newspaper; ordinary books remain
+ # on the bookshelf. Avoid decorative geometry intersecting the newspaper.
  _plant(Vector3(-.63,.945,-1.83),.09)
  _plant(Vector3(.63,.945,-1.83),.10)
  # Familiar paper wall calendar, printed numerals on backing.
