@@ -1,0 +1,33 @@
+Beaver Mayhem / Guard yard / Raincoat III
+Game mesh, clips, and materials: original project artwork authored in Sculta and on a BoneDry bind rig.
+Anatomical measurement references only:
+- “Infinite, 3D Head Scan” by Lee Perry-Smith / Infinite-Realities, CC BY 3.0 Unported.
+  https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/LeePerrySmith
+  https://creativecommons.org/licenses/by/3.0/
+- “2 Human Head Basemeshes,” adult male by Pistachio, CC0 1.0.
+  https://opengameart.org/content/2-human-head-basemeshes
+No external reference mesh, vertex array, texture, or rig is included in the game.
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+Selected CMU Graphics Lab takes: 38_01 (walk) and 123_01 (weighted carry).
+https://mocap.cs.cmu.edu/ ; https://mocap.cs.cmu.edu/faqs.php
+BVH conversion v1.1 (2010): Bruce Hahne / cgspeed, listed at https://mocap.cs.cmu.edu/resources.php .
+Only in-game character retarget is shipped, not original or converted source recordings.
+
+Rear yard extensions: original authored Blender meshes and deterministic
+brick/concrete maps for Beaver Mayhem. Door and cabinet finish: Poly Haven,
+Jenelle van Heerden, Oak Veneer 01 (CC0), 1.83 × 1.83 m scan, 1k diffuse,
+OpenGL normal and roughness maps, warm palette and restrained satin roughness.
+https://polyhaven.com/a/oak_veneer_01
+https://polyhaven.com/license
+Source JPEGs with verified MD5 in tools/guard_sculta/rear_yard_source/cc0/.
+Conversion: tools/guard_sculta/rear_painted_wood_scan.py.
+Model source: tools/guard_sculta/rear_yard_extensions.py.
+Texture source: tools/guard_sculta/rear_yard_textures.py and rear_yard_source/.
+
+Guard walk-site: new modeled yard footpaths, perimeter gate screens and utility details extend the existing guard courtyard using its previously licensed CC0 concrete/brick material maps. Tools/guard_sculta/guard_walk_site.py. Pedestrian workers reuse the original authored Sculta/Hullyeah/BoneDry/Blender rebound courier rig with varied cloth materials and distance-driven walking; no new third-party art.
+
+Guard neighborhood: original modeled urban street blocks, building facades, window reveals, roof construction, shop canopies, ground, street markings, trees and poles. Existing Beaver Mayhem rear brick/concrete maps (tools/guard_sculta/rear_yard_textures.py); no additional external assets. Model source tools/guard_sculta/guard_neighborhood.py. Analytic sky shader is original.
+
+R10 guard art: original edited industrial yard models and roof/wooden hut overlay, original Blender enameled ceiling lamp, six original ImageGen HUD sprites. Spatial references (no copied images/models): Brown County Transfer Station, Weedon Architects, EPA NSW manual, Ann Arbor municipal plans, Eastern Sanitation Yard and Bardon facility. Existing licensed concrete/brick/oak source maps reused for authored geometry. See tools/guard_r10/REFERENCES.md and source asset files outside export.
