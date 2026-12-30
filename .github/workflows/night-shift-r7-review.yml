@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 20
+          fetch-depth: 40
       - name: Materialize reviewed 20-file overlay
         run: |
           set -euo pipefail
@@ -33,6 +33,39 @@ jobs:
                   p=pathlib.PurePosixPath(f.name)
                   assert f.isfile() and not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests')
               t.extractall('.',filter='data')
+          PY
+      - name: Apply exact frozen geometry and original collision shapes
+        run: |
+          set -euo pipefail
+          cat qa-r7/geometry-*.b64 | base64 -d > "$RUNNER_TEMP/geom.tar"
+          printf '%s  %s\n' 65f874e5d6b599a351854f60dd392f106dbb47cbe2fe60e3a70aece87ec727b6 "$RUNNER_TEMP/geom.tar" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/geom"
+          python3 - "$RUNNER_TEMP/geom.tar" "$RUNNER_TEMP/geom" <<'PY'
+          import tarfile,pathlib,sys,json,subprocess,hashlib,os,tempfile
+          out=pathlib.Path(sys.argv[2])
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          with tarfile.open(sys.argv[1]) as t:
+              entries=t.getmembers()
+              for e in entries:
+                  assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                  assert e.isfile() or e.isdir()
+              t.extractall(out,filter='data')
+          m=json.loads((out/'manifest.json').read_text())
+          assert m['expected_sha']=='9dd2f13a2b56b50a15ae6cf1cddedadc173a3758' and len(m['files'])==25
+          for r in m['files']:
+              p=pathlib.Path(r['path']); assert not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests','tools','docs')
+              source=out/r['blob']; assert sha(source)==r['blob_sha256']
+              if r['original_sha256']: assert p.is_file() and sha(p)==r['original_sha256'],str(p)
+              else: assert not p.exists(),str(p)
+              p.parent.mkdir(parents=True,exist_ok=True)
+              fd,name=tempfile.mkstemp(dir=p.parent);os.close(fd);tmp=pathlib.Path(name)
+              cmd=['zstd','-q','-d','-f']
+              if r['codec']=='zstd-delta':cmd+=['--patch-from='+str(p)]
+              else:assert r['codec']=='zstd'
+              subprocess.run(cmd+[str(source),'-o',str(tmp)],check=True)
+              assert tmp.stat().st_size==r['size'] and sha(tmp)==r['sha256']
+              tmp.chmod(0o755 if r['mode']=='100755' else 0o644);os.replace(tmp,p)
+          print('Verified and applied all 25 geometry changes')
           PY
       - name: Checked Godot 4.7.2 and compatibility renderer
         run: |
@@ -79,7 +112,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: r7-${{ matrix.group }}
+          name: r7-combined-${{ matrix.group }}
           path: |
             ${{ runner.temp }}/r7-proof/*.log
             ${{ runner.temp }}/r7-proof/captures
