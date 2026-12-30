@@ -832,7 +832,13 @@ func _setup_printed_atlas()->void:
  printed_atlas.add_child(canvas)
  canvas.draw.connect(func():_draw_printed_atlas(canvas))
  canvas.queue_redraw()
- printed_atlas.render_target_update_mode=SubViewport.UPDATE_ONCE
+ if DisplayServer.get_name()=="headless":
+  printed_atlas.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ else:
+  printed_atlas.render_target_update_mode=SubViewport.UPDATE_ONCE
+  # The rendering backend auto-consumes UPDATE_ONCE but its public getter
+  # can retain that request. Explicitly disable after the rendered frame.
+  RenderingServer.frame_post_draw.connect(_freeze_print_atlas,CONNECT_ONE_SHOT)
  print_material=StandardMaterial3D.new()
  print_material.albedo_texture=printed_atlas.get_texture()
  print_material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
@@ -840,6 +846,10 @@ func _setup_printed_atlas()->void:
  print_material.cull_mode=BaseMaterial3D.CULL_DISABLED
  print_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
  print_material.alpha_scissor_threshold=.32
+
+func _freeze_print_atlas()->void:
+ if is_instance_valid(printed_atlas):
+  printed_atlas.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func _book_region(i:int)->Rect2:
  return Rect2(512+(i%4)*120, floori(float(i)/4.)*330, 112, 300)
