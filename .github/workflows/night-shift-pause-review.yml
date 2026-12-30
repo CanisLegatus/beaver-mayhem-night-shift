@@ -1,4 +1,4 @@
-name: Night Shift | packed new game profile regression
+name: Night Shift | packed XS pause and new game profile regression
 on:
   push:
     branches: ['qa/ns-profile-reset-024']
