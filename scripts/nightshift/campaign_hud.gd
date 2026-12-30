@@ -89,11 +89,17 @@ func _stop_ring()->void:
 
 func _end_call()->void:
  voice_delay=-1.;speech_time=0.
- if not receiver_raised:return
+ if not receiver_raised:
+  if is_instance_valid(watch):
+   watch.remove_meta("campaign_phone_busy")
+   watch.remove_meta("campaign_phone_pending")
+  return
  receiver_raised=false
  var sound:Variant=_sound()
  if is_instance_valid(sound) and is_instance_valid(sound.get("checkout_voice")):sound.get("checkout_voice").stop()
- if is_instance_valid(watch):watch.remove_meta("campaign_phone_busy")
+ if is_instance_valid(watch):
+  watch.remove_meta("campaign_phone_busy")
+  watch.remove_meta("campaign_phone_pending")
  var props:Variant=_props()
  if is_instance_valid(props):props.animate_action("phone_hangup")
 
@@ -165,7 +171,10 @@ func _process(dt:float)->void:
    subtitle_time=maxf(5.2,float(words.length())*.046)
    # Restored watches can show a recap without making the handset rise
    # wherever the player happened to save. A live answer/report animates.
-   if observed and (last_phase=="ringing" or phase=="reported"):
+   var pending:=str(watch.get_meta("campaign_phone_pending",""))
+   if not pending.is_empty():
+    _start_call(pending=="report")
+   elif observed and (last_phase=="ringing" or phase=="reported"):
     _start_call(phase=="reported")
  last_phase=phase
  observed=true
