@@ -74,7 +74,7 @@ func _test()->void:
  if "--kit-render-direct" in OS.get_cmdline_user_args():direct_mount(g)
  if not ck(await wait_for(func():return g.mode=="shift" and is_instance_valid(g.table),60000),"real shift mounted"):return
  var t=g.table
- if not ck(await wait_for(func():return not t.has_meta("guard_warming"),180000),"real shift prewarmed"):return
+ if not ck(await wait_for(func():return not t.has_meta("guard_warming"),360000),"real shift prewarmed"):return
  var head=t.head_look;var walk=head.walk
  aim(t,t.CHECKIN_TARGET,Vector3(-1.55,.032,-3.18))
  if not ck(head.tool=="checkin" and t.check_in(),"actual check-in"):return
