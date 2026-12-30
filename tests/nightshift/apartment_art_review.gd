@@ -27,6 +27,13 @@ func click_button(b:Button)->void:
   event.position=point;event.global_position=point;event.button_index=MOUSE_BUTTON_LEFT;event.pressed=pressed
   root.push_input(event,true)
   await process_frame
+func touch_button(b:Button,index:=7)->void:
+ var point:=b.get_global_rect().get_center()
+ for pressed in [true,false]:
+  var event:=InputEventScreenTouch.new()
+  event.position=point;event.index=index;event.pressed=pressed
+  root.push_input(event,true)
+  await process_frame
 func place(pos:Vector3,target:Vector3)->void:
  room.body.position=pos
  var eye=pos+Vector3.UP*room.EYE
@@ -60,11 +67,19 @@ func _test()->void:
  await shot("01_evening_arrival")
  room.configure(1,false,"day")
  await shot("02_day_arrival")
+ if DisplayServer.get_name()!="headless":
+  var atlas=room.art.printed_atlas.get_texture().get_image()
+  check(atlas!=null and atlas.get_width()==1024 and atlas.get_pixel(240,48).a>.90,"physical ink atlas actually rendered")
+  check(room.art.printed_atlas.render_target_update_mode==SubViewport.UPDATE_DISABLED,"printed atlas not redrawn in gameplay")
  # Reachable positions and normal first-person camera (no FOV override).
  await place(Vector3(.99,0.,-.88),Vector3(-.26,1.08,-1.30))
  await shot("03_desk_details")
  await place(Vector3(.02,0.,.70),Vector3(-1.68,1.0,-.52))
  await shot("04_bed_and_wall")
+ await place(Vector3(-.69,0.,.20),Vector3(-2.218,1.81,-.65))
+ await shot("11_calendar_close")
+ await place(Vector3(1.09,0.,-.16),Vector3(1.71,1.35,-.84))
+ await shot("12_books_close")
  await place(Vector3(.82,0.,-.30),Vector3(.56,1.50,1.82))
  await shot("05_door_wardrobe")
  await place(Vector3(.96,0.,-1.36),Vector3(.56,1.24,-2.05))
@@ -79,9 +94,22 @@ func _test()->void:
  await shot("10_dawn_arrival")
  # Corresponding actual door route returns through actual application transition.
  await place(Vector3(.56,0.,.85),Vector3(.56,1.55,1.82))
- check(room.interact(),"physical exit still works")
- await create_timer(.9).timeout
- check(game.mode!="apartment","exit transitions from room")
+
+ # Final art + shared HUD must be visible together, from the exact gameplay
+ # camera, not an isolated room or an image overlay.
+ var hud:Control=game.pause_hud
+ if not check(is_instance_valid(hud) and hud.watch==room and hud.pause_button.is_visible_in_tree() and room.action.is_visible_in_tree() and room.action.size==Vector2(86,86),"actual shared pause and guard radial visible"):quit(1);return
+ await shot("13_shared_door_context")
+ await touch_button(hud.pause_button)
+ if not check(paused and hud.shade.visible and game.mode=="apartment","actual top-right touch pauses in final art room"):paused=false;quit(1);return
+ await shot("14_shared_room_pause")
+ await touch_button(hud.resume_button)
+ if not check(not paused and room.action.visible,"same resume button returns to final 3D room"):paused=false;quit(1);return
+ await touch_button(room.action)
+ check(game.mode!="apartment" or (is_instance_valid(room) and room.exiting),"actual common context button opens physical door")
+ var deadline:=Time.get_ticks_msec()+15000
+ while game.mode=="apartment" and Time.get_ticks_msec()<deadline:await process_frame
+ check(game.mode!="apartment" and not is_instance_valid(game.pause_hud),"exit transitions from room, no stale pause HUD")
  game.queue_free()
  await frames(3)
  print("NIGHTSHIFT_APARTMENT_ART ", "OK" if failed==0 else "FAIL "+str(failed))
