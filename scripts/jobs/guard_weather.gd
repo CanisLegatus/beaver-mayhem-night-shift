@@ -24,6 +24,10 @@ var splash:MultiMeshInstance3D
 var splash_mat:ShaderMaterial
 var rain_mat:ShaderMaterial
 var wet_mat:ShaderMaterial
+var film_mat:ShaderMaterial
+var film_mesh:MeshInstance3D
+var film_vertices:=PackedVector3Array()
+var film_sources:=0
 var lightning:OmniLight3D
 var wind_profile:Dictionary={}
 # In the booth only: last values actually submitted on each visible pass.
@@ -180,7 +184,12 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  damp_patch.material_override=wet_mat;damp_patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  var damp_skin:=wet_mat.duplicate() as ShaderMaterial;damp_skin.set_shader_parameter("broad_wetness",true)
  damp_patch.material_override=damp_skin;wet.add_child(damp_patch)
- if guard_yard_surface:damp_patch.hide() # actual PBR hardstanding owns broad wetness
+ if guard_yard_surface:
+  damp_patch.hide()
+  film_mesh=damp_patch;film_mat=damp_skin
+  film_mesh.transform=Transform3D.IDENTITY
+  film_mesh.set_meta("guard_walk_collider",true)
+  register_wet_hardstand(get_parent())
  splash_mat=ShaderMaterial.new();splash_mat.shader=SPLASH_SHADER
  var impacts:Array[Transform3D]=[]
  # One cheap batch on the two hardstanding areas; not a physics particle per drop.
@@ -215,12 +224,45 @@ func _batch(id:String,mesh:Mesh,mat:Material,poses:Array[Transform3D],bounds:AAB
  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(node)
  return node
 
+# Copy only actual horizontal hardstanding triangles, offset by 1.5mm.
+# One depth-tested film draw, no collision, no extra viewport or ray trace.
+# Called at setup only; never rebuild when weather changes.
+func register_wet_hardstand(root:Node)->void:
+ if not guard_yard_surface or not is_instance_valid(film_mesh) or not is_instance_valid(root):return
+ for m:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+  var label:=String(m.name).to_lower()
+  if not (label.begins_with("front station") or label.begins_with("rear continuous hardstand") or label.begins_with("west tool and bicycle hardstanding")):continue
+  if not ("concrete" in label or "darkcon" in label or "asphalt" in label):continue
+  if not m.mesh or m.has_meta("ns_wet_film_source"):continue
+  m.set_meta("ns_wet_film_source",true);film_sources+=1
+  for i in m.mesh.get_surface_count():
+   var arrays:Array=m.mesh.surface_get_arrays(i)
+   var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+   var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+   if indices.is_empty():
+    indices.resize(points.size())
+    for k in points.size():indices[k]=k
+   for k in range(0,indices.size(),3):
+    var a:Vector3=film_mesh.to_local(m.to_global(points[indices[k]]))
+    var b:Vector3=film_mesh.to_local(m.to_global(points[indices[k+1]]))
+    var c:Vector3=film_mesh.to_local(m.to_global(points[indices[k+2]]))
+    if minf(a.y,minf(b.y,c.y))<-.015 or maxf(a.y,maxf(b.y,c.y))>.115:continue
+    if maxf(absf(a.y-b.y),maxf(absf(a.y-c.y),absf(b.y-c.y)))>.006:continue
+    if (b-a).cross(c-a).length_squared()<.0000001:continue
+    film_vertices.append_array([a+Vector3.UP*.0015,b+Vector3.UP*.0015,c+Vector3.UP*.0015])
+ if film_vertices.is_empty():return
+ var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+ arrays[Mesh.ARRAY_VERTEX]=film_vertices
+ var film:=ArrayMesh.new();film.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+ film_mesh.mesh=film;film_mesh.show()
+
 # The sky already renders this cache in its own SubViewport. Puddles reuse it.
 func bind_sky(source:Node)->void:
  if not guard_yard_surface or not is_instance_valid(wet_mat) or not is_instance_valid(source):return
  if not is_instance_valid(source.cloud_view):return
- wet_mat.set_shader_parameter("reflected_sky_atlas",source.cloud_view.get_texture())
- wet_mat.set_shader_parameter("sky_atlas_bound",true)
+ for m:ShaderMaterial in [wet_mat,film_mat]:
+  m.set_shader_parameter("reflected_sky_atlas",source.cloud_view.get_texture())
+  m.set_shader_parameter("sky_atlas_bound",true)
 
 func observe(seconds:float)->void:
  var sampled:=snapshot(plan,seconds);rain=sampled.x;rumble=sampled.y;flash=sampled.z;strike=int(sampled.w)
@@ -249,26 +291,25 @@ func observe(seconds:float)->void:
  wet.visible=damp>.01
  if wet.visible:
   if guard_yard_surface:
-   # The second broad material is permanently hidden in the guard yard;
-   # actual pavement already receives dampness via set_yard_conditions.
-   wet_mat.set_shader_parameter("watch_seconds",seconds)
+   for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("watch_seconds",seconds)
    var yard=get_parent()
    var dark:float=yard.darkness(seconds)
    # Existing ephemeris memoization is shared with the lighting path.
    if absf(dark-last_reflected_darkness)>.012:
-    wet_mat.set_shader_parameter("sky_darkness",dark)
+    for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("sky_darkness",dark)
     last_reflected_darkness=dark
    var mask:int=int(yard.breaker_mask)&127 if yard.power_available else 0
    if mask!=last_lamp_mask:
-    wet_mat.set_shader_parameter("lamp_mask",mask)
+    for m:ShaderMaterial in [wet_mat,film_mat]:m.set_shader_parameter("lamp_mask",mask)
     last_lamp_mask=mask
    var power:float=1. if mask!=0 else 0.
    var frame:=Vector4(damp,rain,flash,power)
    if frame!=last_wet_state:
-    wet_mat.set_shader_parameter("wetness",damp)
-    wet_mat.set_shader_parameter("rain_amount",rain)
-    wet_mat.set_shader_parameter("flash",flash)
-    wet_mat.set_shader_parameter("lamp_power",power)
+    for m:ShaderMaterial in [wet_mat,film_mat]:
+     m.set_shader_parameter("wetness",damp)
+     m.set_shader_parameter("rain_amount",rain)
+     m.set_shader_parameter("flash",flash)
+     m.set_shader_parameter("lamp_power",power)
     last_wet_state=frame
   else:
    for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:

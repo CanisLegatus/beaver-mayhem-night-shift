@@ -57,17 +57,17 @@ static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,f
  if across.length_squared()<.000001:across=Vector3.RIGHT*width
  var points:Array=[]
  var normals:Array=[]
- var times:=[0.,.24,.55,.80,1.]
+ var times:=[0.,.18,.38,.63,.84,1.] if width>.055 else [0.,.24,.55,.80,1.]
  for frac in times:
   var t:=float(frac)
   var center:=root+direction*t+Vector3.UP*sin(t*PI)*width*.9
-  var radius:=pow(maxf(0.,sin(t*PI)),.72)
+  var radius:=pow(maxf(0.,sin(t*PI)),.78)*(1.12-.24*t)
   var crown:=Vector3.UP*width*.29*radius
   points.append([center-across*radius,center+crown,center+across*radius])
   var slope:=clampf((direction.y+cos(t*PI)*PI*width*.9)/maxf(planar.length(),.04),-.60,1.65)
   var center_n:=(Vector3.UP-along*slope).normalized()
   normals.append([(center_n-across.normalized()*.30).normalized(),center_n,(center_n+across.normalized()*.30).normalized()])
- for row in 4:
+ for row in times.size()-1:
   for strip in 2:
    for keys:Array in [[Vector2i(row,strip),Vector2i(row,strip+1),Vector2i(row+1,strip+1)],[Vector2i(row,strip),Vector2i(row+1,strip+1),Vector2i(row+1,strip)]]:
     var p0:Vector3=points[keys[0].x][keys[0].y];var p1:Vector3=points[keys[1].x][keys[1].y];var p2:Vector3=points[keys[2].x][keys[2].y]
@@ -93,16 +93,16 @@ static func _crown_vertex(st:SurfaceTool,origin:Vector3,radii:Vector3,n:Vector3,
  st.set_uv(Vector2(0.,.78+.22*n.y))
  st.add_vertex(origin+shape*radii)
 
-static func _crown(st:SurfaceTool,at:Vector3,radii:Vector3,tone:Color,angle:float)->void:
+static func _crown(st:SurfaceTool,at:Vector3,radii:Vector3,tone:Color,angle:float,segs:=8)->void:
  var rows:Array=[]
  for elevation:float in [-PI/4.,0.,PI/4.]:
   var row:Array[Vector3]=[]
-  for k in 8:
-   var theta:=angle+float(k)*TAU/8.
+  for k in segs:
+   var theta:=angle+float(k)*TAU/float(segs)
    row.append(Vector3(cos(theta)*cos(elevation),sin(elevation),sin(theta)*cos(elevation)))
   rows.append(row)
- for k in 8:
-  var j:=(k+1)%8
+ for k in segs:
+  var j:=(k+1)%segs
   for n:Vector3 in [Vector3.DOWN,rows[0][j],rows[0][k],Vector3.UP,rows[2][k],rows[2][j]]:
    _crown_vertex(st,at,radii,n,tone,angle)
   for ring in 2:
@@ -115,7 +115,7 @@ static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,de
  # Central crown carries the visual mass. Neighbour lobes overlap rather
  # than leaving sky gaps; shoulder and top vary naturally by tree seed.
  _crown(st,at+Vector3(0,h*.69,0),Vector3(h*.257,h*.265,h*.231),tone,yaw)
- var lobes:=10 if detail>=40 else (7 if detail>=24 else 4)
+ var lobes:=9 if detail>=40 else (7 if detail>=24 else 4)
  for i in lobes:
   var a:=yaw+TAU*float(i)/float(lobes)
   var top:=i%3==0
@@ -124,21 +124,51 @@ static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,de
   var reach:=h*(.12 if top else .19)
   var pivot:=at+Vector3(cos(a)*reach,layer,sin(a)*reach)
   var v:=tone.lerp(Color("#73974f"),rng.randf_range(.0,.27))
-  _crown(st,pivot,Vector3(r,r*.85,r*.9),v,a)
+  _crown(st,pivot,Vector3(r,r*.85,r*.9),v,a,10 if detail>=40 else 8)
+
+# Thin tapered stalk gives blossoms a continuous visible attachment.
+# Four sides, only eight triangles per flowering stem.
+static func _stalk(st:SurfaceTool,base:Vector3,tip:Vector3,width:float,tone:Color)->void:
+ var axis:=(tip-base).normalized()
+ var x:=axis.cross(Vector3.FORWARD).normalized()
+ if x.length_squared()<.3:x=Vector3.RIGHT
+ var z:=axis.cross(x).normalized()
+ for k in 4:
+  var a:=float(k)*TAU/4.;var b:=a+TAU/4.
+  var n:=cos(a)*x+sin(a)*z;var q:=cos(b)*x+sin(b)*z
+  for v:int in [0,2,1,1,2,3]:
+   var top:=v>=2;var normal:=n if v%2==0 else q
+   st.set_normal(normal);st.set_color(tone)
+   st.set_uv(Vector2(.07,.6 if top else 0.))
+   st.add_vertex((tip if top else base)+normal*width*(.58 if top else 1.))
+
+# Very low soil islands inside existing plots, under plant rosettes.
+# Vertex color only, no collision, additional 11 simple top triangles.
+static func _soil(st:SurfaceTool,at:Vector3,r:float)->void:
+ var center:=at+Vector3.UP*.009
+ for i in 11:
+  var a:=float(i)*TAU/11.;var b:=float(i+1)*TAU/11.
+  var p:=center+Vector3(cos(a)*r*(.94+.08*sin(4.*a)),0.,sin(a)*r*.83)
+  var q:=center+Vector3(cos(b)*r*(.94+.08*sin(4.*b)),0.,sin(b)*r*.83)
+  for v:int in [0,1,2]:
+   st.set_normal(Vector3.UP);st.set_color(Color("#675744") if v==0 else Color("#4c4136"))
+   st.set_uv(Vector2(-1.,0.))
+   st.add_vertex([center+Vector3.UP*.006,p,q][v])
 
 static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator)->void:
  var yaw:=rng.randf_range(0.,TAU)
  var base:=at+Vector3.UP*.012
+ if tile!=1 and w<.56:_soil(st,at,minf(.21,w*.48))
  var tone:=Color("#376847").lerp(Color("#88a653"),rng.randf_range(.15,.80))
  var grasses:=tile==2 and rng.randf()<.44
  var aspect:=rng.randf_range(.78,1.17)
  var count:=7 if not grasses else 6
  for j in count:
   var a:=yaw+float(j)*2.399+rng.randf_range(-.29,.29)
-  var upper:=j>=4
+  var upper:=j>=5
   var radius:=w*(.47 if not upper else .29)*rng.randf_range(.72,1.22)
-  var blade_h:=h*(.53 if not upper else .86)*rng.randf_range(.66,1.15)
-  var blade_w:=w*(.043 if grasses else rng.randf_range(.082,.145))
+  var blade_h:=h*(.43 if not upper else .75)*rng.randf_range(.66,1.15)
+  var blade_w:=w*(.043 if grasses else rng.randf_range(.094,.144))
   if grasses:
    radius*=.63;blade_h*=1.13
   var foot:=base+Vector3(cos(a)*w*.04,0.,sin(a)*w*.04)
@@ -148,12 +178,12 @@ static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:Random
  # Cluster of warm, cup-shaped flowers, just above the outer rosette.
  for j in 3:
   var a:=yaw+float(j)*2.094
-  var center:=base+Vector3(cos(a)*w*.15,h*.91,sin(a)*w*.15)
-  _leaf(st,base,center,.008,Color("#597449"),.75)
+  var center:=base+Vector3(cos(a)*w*.16,h*rng.randf_range(.77,1.05),sin(a)*w*.16)
+  _stalk(st,base,center,.009,Color("#617c45"))
   var c:=Color("#d66d43") if j%2==0 else Color("#efbb5a")
   for k in 5:
    var t:=a+float(k)*TAU/5.
-   _leaf(st,center,center+Vector3(cos(t)*w*.102,h*.075,sin(t)*w*.102),w*.045,c,.9)
+   _leaf(st,center,center+Vector3(cos(t)*w*.118,h*.075,sin(t)*w*.118),w*.055,c,.9)
   _facet(st,center+Vector3(-.011,.008,0),center+Vector3(.011,.008,0),center+Vector3(0,.019,.011),Color("#eccb70"),.9)
 
 static func _commit(root:Node3D,st:SurfaceTool,label:String,limit:=60.)->void:

@@ -44,6 +44,17 @@ func _test()->void:
    blocks+=1
   assert(blocks==2)
   print("R4 tenement attached to original residential blocks: ",blocks)
+  var boards:=t.yard.get_node("NightShift_workshop_bay").find_child("workshop_bay teal",true,false) as MeshInstance3D
+  assert(boards!=null)
+  var board_m:=boards.get_active_material(0) as StandardMaterial3D
+  assert(board_m.vertex_color_use_as_albedo)
+  assert(board_m.resource_name=="NS/architecture/clapboard_vertex")
+  var arrays:=boards.mesh.surface_get_arrays(0)
+  var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+  var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+  for j in range(0,indices.size(),3):
+   assert((vertices[indices[j+1]]-vertices[indices[j]]).cross(vertices[indices[j+2]]-vertices[indices[j]]).length_squared()>1e-14)
+  print("R5 clapboard: ",indices.size()/3," triangles, unique sheltered vertex palette, no degenerate triangles")
   assert(painted>20)
   print("ARCH_SECTORS_OK collision_shapes=",count," painted_surfaces=",painted," authored_accent_surfaces=",original)
  if DisplayServer.get_name()=="headless":host.queue_free();await wait_frames(2);quit();return

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix,cull_disabled,depth_draw_never,shadows_disabled;
+render_mode unshaded,blend_mix,cull_disabled,depth_draw_never,shadows_disabled;
 uniform float watch_seconds;
 uniform float wetness;
 uniform float rain_amount;
@@ -20,14 +20,19 @@ float lamp_reflect(vec3 p,vec3 r,vec3 source,float strength) {
  vec3 delta=source-p;
  float d2=max(dot(delta,delta),.25);
  float angle=max(dot(r,normalize(delta)),0.);
- float lobe=pow(angle,14.)*.53+pow(angle,58.)*.47;
+ float lobe=pow(angle,6.)*.56+pow(angle,36.)*.44;
  return lobe*strength/(1.+d2*.09);
 }
 void fragment(){
- vec2 p=2.*(UV-vec2(.5));float theta=atan(p.y,p.x);
+ // Respect the actual roof interior and existing rain-field extent, even
+ // when a large imported paving triangle continues underneath the cabin.
+ if (broad_wetness && ((abs(world_pos.x)<2.78 && world_pos.z>-4.48 && world_pos.z<-.88) || abs(world_pos.x)>9. || world_pos.z< -20. || world_pos.z>5.8)) discard;
+ vec2 p=broad_wetness?2.*(fract(world_pos.xz*vec2(.52,.43))-.5):2.*(UV-vec2(.5));float theta=atan(p.y,p.x);
  float shore=length(p*vec2(.94,1.05))+.11*sin(3.*theta+patch_id)+.045*cos(7.*theta-patch_id)+.026*sin(13.*theta+patch_id*.8);
  float flood=mix(.32,1.,sqrt(clamp(wetness,0.,1.)));
  float edge=1.-smoothstep(.72,.96,shore/flood);
+ float film_mask=smoothstep(-.30,.60,sin(world_pos.x*3.1+sin(world_pos.z*1.1))*cos(world_pos.z*1.85+cos(world_pos.x*1.4)));
+ if (broad_wetness) edge=mix(.28,.92,film_mask);
  // Two migrating circular wave fields, per pond phase, flattened by drying.
  vec2 q=world_pos.xz;
  vec2 center_a=vec2(.12,-.14)+.13*vec2(sin(patch_id),cos(patch_id));
@@ -54,22 +59,24 @@ void fragment(){
  }
 
  // Underlying actual pavement stays readable; no opaque ink patches.
- ALBEDO=mix(vec3(.16,.23,.31),vec3(.24,.34,.43),rain_amount*.30);
- ROUGHNESS=clamp(.15+.12*rain_amount+.025*ripple*rain_amount,.10,.38);
- METALLIC=.02;SPECULAR=.72;
- float g=((lamp_mask & 1) != 0 ? lamp_reflect(world_pos,reflection,vec3(2.36,3.35,-9.55),.94) : 0.);
- g+=((lamp_mask & 4) != 0 ? lamp_reflect(world_pos,reflection,vec3(5.18,2.31,-18.43),.60) : 0.);
- g+=((lamp_mask & 2) != 0 ? lamp_reflect(world_pos,reflection,vec3(-7.21,3.70,-19.58),.68) : 0.);
- g+=((lamp_mask & 8) != 0 ? lamp_reflect(world_pos,reflection,vec3(7.21,3.70,-19.58),.68) : 0.);
- g+=((lamp_mask & 16) != 0 ? lamp_reflect(world_pos,reflection,vec3(-6.37,2.41,.135),.65) : 0.);
- g+=((lamp_mask & 32) != 0 ? lamp_reflect(world_pos,reflection,vec3(6.37,2.41,-1.005),.65) : 0.);
+
+ float g=((lamp_mask & 1) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(2.36,3.35,-9.55),.94) : 0.);
+ g+=((lamp_mask & 4) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(5.18,2.31,-18.43),.60) : 0.);
+ g+=((lamp_mask & 2) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(-7.21,3.70,-19.58),.68) : 0.);
+ g+=((lamp_mask & 8) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(7.21,3.70,-19.58),.68) : 0.);
+ g+=((lamp_mask & 16) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(-6.37,2.41,.135),.65) : 0.);
+ g+=((lamp_mask & 32) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(6.37,2.41,-1.005),.65) : 0.);
  // The independently switched service door practical is also visible from the rear court.
- g+=((lamp_mask & 64) != 0 ? lamp_reflect(world_pos,reflection,vec3(0.,2.025,-.71),.35) : 0.);
+ g+=((lamp_mask & 64) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(0.,2.025,-.71),.35) : 0.);
  // Natural sky cannot be turned off; only actual switched lamps contribute amber.
  vec3 warm=vec3(1.,.58,.22)*g*lamp_power*1.72;
- vec3 cool=sky*(.25+.75*fresnel)*(.73+.20*ripple*rain_amount);
- EMISSION=(warm+cool+flash*vec3(.14,.20,.30))*wetness;
- ALPHA=edge*wetness*(.24+.42*fresnel+.30*clamp(g*lamp_power,0.,1.));
- NORMAL_MAP=vec3(.5+.045*ripple*rain_amount,.5+.025*cos(ripple*3.)*rain_amount,1.);
- NORMAL_MAP_DEPTH=.25;
+ // Reflected surface is a distinct optical layer, not a fully illuminated
+ // diffuse material. Broken broad lobes show the warm paint over real cool sky.
+ warm*=1.6;
+ vec3 pool_blue=mix(vec3(.39,.51,.64),vec3(.08,.18,.33),sky_darkness);
+ vec3 cool=mix(pool_blue,sky,.68)*(.70+.30*fresnel)*(.95+.08*ripple*rain_amount);
+ float depth=broad_wetness?edge*.81:edge;
+ float reflection_alpha=depth*wetness*(.44+.40*fresnel+.35*clamp(g*lamp_power,0.,1.));
+ ALBEDO=clamp(warm+cool+flash*vec3(.14,.20,.30),vec3(0.),vec3(1.));
+ ALPHA=clamp(reflection_alpha,0.,.94);
 }

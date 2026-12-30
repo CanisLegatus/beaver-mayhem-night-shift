@@ -329,6 +329,11 @@ func _lathe(parent:Node3D,levels:Array[Vector2],mat:Material,label:String)->void
 func register_rear_lights(props:Node)->void:
  if not workshop_spots.is_empty() or not is_instance_valid(props.rear_extensions):return
  if is_instance_valid(props.court_detail_model):ContactAO.attach_workshop(props.court_detail_model)
+ for child:Node in get_children():
+  if child.has_method("register_wet_hardstand"):
+   child.register_wet_hardstand(props.court)
+   child.register_wet_hardstand(props.court_detail_model)
+   child.register_wet_hardstand(props.rear_extensions)
  var ext:=props.rear_extensions as Node3D
  workshop_glass=_mat("#ffdfae",.45);workshop_glass.emission_enabled=true;workshop_glass.emission=Color("#ffb877")
  var enamel:=_mat("#3a4843",.60);enamel.metallic=.24;enamel.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -343,9 +348,9 @@ func register_rear_lights(props:Node)->void:
   workshop_lens_materials.append(lens_material)
   _lathe(fixture,[Vector2(-.045,.177),Vector2(-.078,.12),Vector2(-.087,0.)],lens_material,"OpalWorkshopLens")
   var light:=SpotLight3D.new();fixture.add_child(light);light.position.y=-.088
-  light.name="WorkshopWarmPool";light.light_color=Color("#ffc47b");light.spot_range=6.0;light.spot_angle=63.;light.spot_attenuation=.73;light.light_specular=.25
+  light.name="WorkshopWarmPool";light.light_color=Color("#ffb86b");light.spot_range=7.1;light.spot_angle=73.;light.spot_attenuation=.48;light.light_specular=.25
   light.shadow_enabled=false
-  var direction:=Vector3(-side*.65,-1.,.20);light.basis=Basis.looking_at(direction)
+  var direction:=Vector3(-side*.52,-1.,.31);light.basis=Basis.looking_at(direction)
   workshop_spots.append(light)
  if is_instance_valid(props.court_light):
   props.court_light.omni_range=4.4;props.court_light.omni_attenuation=1.05
@@ -404,7 +409,7 @@ func _refresh_yard_lights()->void:
  _set_practical(sack_spot,_circuit(0),2.85)
  _set_practical(street_lamp,_circuit(3),2.15)
  for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),4.1 if i==0 else 3.1)
- for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),3.7)
+ for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),4.15)
  for i in front_lens_materials.size():
   var energy:=2.15 if _circuit(i) else 0.
   if front_lens_materials[i].emission_energy_multiplier!=energy:front_lens_materials[i].emission_energy_multiplier=energy

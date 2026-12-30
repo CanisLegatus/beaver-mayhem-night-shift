@@ -1,30 +1,30 @@
 {
   "painted_wood": {
     "family": "board",
-    "roughness": 0.85,
+    "roughness": 0.83,
     "metallic": 0.0,
-    "normal_strength": 0.13,
+    "normal_strength": 0.32,
     "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "old_wood": {
     "family": "grain",
-    "roughness": 0.86,
+    "roughness": 0.83,
     "metallic": 0.0,
-    "normal_strength": 0.13,
+    "normal_strength": 0.32,
     "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "lacquered_wood": {
     "family": "grain",
-    "roughness": 0.67,
+    "roughness": 0.62,
     "metallic": 0.0,
-    "normal_strength": 0.11,
+    "normal_strength": 0.24,
     "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "painted_metal": {
     "family": "enamel",
-    "roughness": 0.66,
+    "roughness": 0.63,
     "metallic": 0.08,
-    "normal_strength": 0.08,
+    "normal_strength": 0.18,
     "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "steel": {
@@ -53,9 +53,9 @@
   },
   "concrete": {
     "family": "stone",
-    "roughness": 0.95,
+    "roughness": 0.93,
     "metallic": 0.0,
-    "normal_strength": 0.11,
+    "normal_strength": 0.35,
     "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "asphalt": {
@@ -72,15 +72,17 @@
   },
   "rubber": {
     "family": "rubber",
-    "roughness": 0.96,
-    "metallic": 0,
-    "normal_strength": 0.1
+    "roughness": 0.88,
+    "metallic": 0.0,
+    "normal_strength": 0.18,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "leather": {
     "family": "hide",
-    "roughness": 0.66,
-    "metallic": 0,
-    "normal_strength": 0.19
+    "roughness": 0.72,
+    "metallic": 0.0,
+    "normal_strength": 0.34,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "fabric": {
     "family": "weave",
@@ -96,9 +98,10 @@
   },
   "ceramic": {
     "family": "glaze",
-    "roughness": 0.34,
-    "metallic": 0,
-    "normal_strength": 0.055
+    "roughness": 0.36,
+    "metallic": 0.0,
+    "normal_strength": 0.1,
+    "source": "OpenAI ImageGen original painterly atlas; UV-cropped, periodic edge blend, art-directed color; normal/ORM derived conservatively"
   },
   "plastic": {
     "family": "resin",

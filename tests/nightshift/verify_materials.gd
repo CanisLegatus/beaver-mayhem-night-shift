@@ -16,7 +16,8 @@ func _initialize()->void:
     check(m.roughness_texture==m.metallic_texture,str(k)+" not packed")
     check(m.roughness_texture_channel==BaseMaterial3D.TEXTURE_CHANNEL_GREEN and m.metallic_texture_channel==BaseMaterial3D.TEXTURE_CHANNEL_BLUE,str(k)+" invalid channels")
     check(m.normal_enabled and m.texture_repeat,str(k)+" mapping")
-    check(m.albedo_texture.get_width()==192 and m.albedo_texture.get_height()==192,str(k)+" dimensions")
+    var dim:=384 if k in [&"old_wood",&"lacquered_wood",&"painted_wood",&"painted_metal",&"concrete",&"ceramic",&"leather",&"rubber"] else 192
+    check(m.albedo_texture.get_width()==dim and m.albedo_texture.get_height()==dim,str(k)+" dimensions")
     var c=m.albedo_color
     var rough=m.roughness
     P.set_wetness(1.0)

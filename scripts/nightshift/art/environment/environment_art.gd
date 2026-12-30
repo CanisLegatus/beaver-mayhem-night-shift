@@ -83,7 +83,16 @@ static func _sector(parent:Node3D,id:String)->void:
  for mesh:MeshInstance3D in s.find_children("*","MeshInstance3D",true,false):
   var key:=String(mesh.name).get_slice(" ",1)
   if NEW_PAINT.has(key):
-   mesh.material_override=Paint.get_material(StringName(NEW_PAINT[key]),2 if key in ["paver","blue","teal","roof"] else 1,true)
+   var base:=Paint.get_material(StringName(NEW_PAINT[key]),2 if key in ["paver","blue","teal","roof"] else 1,true)
+   if id=="workshop_bay" and key=="teal":
+    # One shared sheltered board material; preserves per-plank bevel luminance.
+    if not _palette.has("clapboard_vertex"):
+     var boards:=Paint.get_material(&"painted_wood",2,false).duplicate() as StandardMaterial3D
+     boards.vertex_color_use_as_albedo=true
+     boards.resource_name="NS/architecture/clapboard_vertex"
+     _palette["clapboard_vertex"]=boards
+    base=_palette["clapboard_vertex"] as StandardMaterial3D
+   mesh.material_override=base
   if id in ["front_door_leaf","rear_door_leaf"] and key in ["iron","brass"]:
    mesh.layers=1<<17 # Cabin-isolated inside material: remote yard lights cannot light these faces.
   if id in ["district_roofline","tenement_cornice"]:mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

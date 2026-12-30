@@ -48,14 +48,21 @@ func actor_pose(label:String,unit:Node3D,front:Vector3,distance:float,height:flo
  if i<0:ck(false,"missing rig head "+label);return
  var center:Vector3=rig.to_global(rig.get_bone_global_pose(i).origin)+Vector3.UP*height
  var head_pose:Transform3D=rig.global_transform*rig.get_bone_global_pose(i)*rig.get_bone_global_rest(i).affine_inverse()
- var nose_bind:=Vector3(.299,1.49,0.) if label=="14-courier" else Vector3(.202,1.54,0.) if label=="13-thief" else Vector3(0.,.273,-.478) if label=="12-raccoon" else Vector3(.382,.515,-.026)
+ var nose_bind:=Vector3(.299,1.49,0.) if label.begins_with("14") else Vector3(.202,1.54,0.) if label=="13-thief" else Vector3(0.,.273,-.478) if label.begins_with("12") else Vector3(.382,.515,-.026)
  var nose:Vector3=head_pose*nose_bind
  var facing:Vector3=head_pose.basis*front;facing.y=0.;facing=facing.normalized()
+ if label.begins_with("12"):
+  # R4 was verified to show the tail from the prior sign; capture both face
+  # and side from the opposing azimuth on this live actor.
+  facing=-facing
+  nose=center+facing*.12
  center=center.lerp(nose,.38)
  var eye:Vector3=center+facing.rotated(Vector3.UP,.20)*distance+Vector3.UP*distance*.13
- if label=="11-zhuchka":eye=Vector3(1.34,.98,-1.94)
+ if label=="11-zhuchka":eye=Vector3(1.40,.83,-1.79)
+ if label=="12b-raccoon-side":eye=center+facing.rotated(Vector3.UP,1.10)*distance+Vector3.UP*.13
+ if label=="14b-courier-side":eye=center+facing.rotated(Vector3.UP,.96)*distance+Vector3.UP*.13
  ck((eye-nose).dot(facing)>.05 and unit.is_visible_in_tree(),"visible front face "+label)
- pose(eye,center,outside,52.)
+ pose(eye,center,outside,44. if label=="11-zhuchka" or label.begins_with("12") else 48.)
 func shot(label:String)->void:
  var filter:=OS.get_environment("NIGHTSHIFT_ART_CAPTURE_FILTER")
  if not filter.is_empty() and not label in filter.split(","):return
@@ -112,12 +119,16 @@ func _test()->void:
   a.phase="yard";a.pos=Vector3(float(a.side)*(1.8+float(a.id%6)*.6),.04,-6.8-float(a.id%5)*1.1);a.next=0.
  c.advance(.02)
  if not c.actors.is_empty():
-  actor_pose("12-raccoon",c.actors[0].node,Vector3.FORWARD,.73,.02,true);await shot("12-raccoon")
+  actor_pose("12-raccoon",c.actors[0].node,Vector3.FORWARD,.57,.02,true);await shot("12-raccoon")
+  actor_pose("12b-raccoon-side",c.actors[0].node,Vector3.FORWARD,.73,.02,true);await shot("12b-raccoon-side")
  n.stage="approach";n.progress=.5;t.yard.observe(n,.02)
  if t.yard.thief.visible:
   actor_pose("13-thief",t.yard.thief,Vector3.RIGHT,1.3,.06,true);await shot("13-thief")
- t.supply.props.show_delivery("knock",{},1.)
- actor_pose("14-courier",t.supply.props.courier,Vector3.RIGHT,1.16,.11,true);await shot("14-courier")
+ # Actual real approach sample on the walking segment before the door.
+ t.supply.props.show_delivery("approach",{},.68)
+ t.supply.props._process(.02)
+ actor_pose("14-courier",t.supply.props.courier,Vector3.RIGHT,.87,.11,true);await shot("14-courier")
+ actor_pose("14b-courier-side",t.supply.props.courier,Vector3.RIGHT,1.10,.11,true);await shot("14b-courier-side")
  light(511,350.)
  pose(Vector3(2.42,1.62,-8.2),Vector3(0.,1.4,-12.),true,75.)
  c.state.service_due=float(n.seconds)-14.;c.state.service_at=c.state.service_due;c.state.service_end=float(n.seconds)+52.;c.state.phase="service";c.state.service_started=true;c.state.service_failure_selected=false

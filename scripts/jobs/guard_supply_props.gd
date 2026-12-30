@@ -333,6 +333,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  _mark_room(tea_counter);_warm_cabinet(tea_counter)
  tea_utensils=load("res://assets/jobs/guard/keeper-tea-utensils-r11.glb").instantiate() as Node3D
  add_child(tea_utensils);tea_utensils.position=tea_counter.position;_mark_room(tea_utensils);_warm_cabinet(tea_utensils)
+ preload("res://scripts/nightshift/art/materials/hero_props_finish.gd").apply(tea_utensils,&"utensils")
  cabinet=_mount("cabinet-r11",self,CAB_AT)
  _warm_cabinet(cabinet)
  if ResourceLoader.exists("res://assets/jobs/guard/battery-tray-r29.glb"):

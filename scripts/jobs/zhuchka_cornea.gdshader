@@ -30,9 +30,9 @@ const float RI_CORNEA=1.376;
 const float RI_AQUEOUS=1.336;
 const float PUPIL=4.95;
 const float LIMBUS=8.60;
-uniform vec3 iris_brown:source_color=vec3(.39,.219,.119);
-uniform vec3 iris_limbus:source_color=vec3(.15,.077,.045);
-uniform vec3 pupil_dark:source_color=vec3(.064,.037,.026);
+uniform vec3 iris_brown:source_color=vec3(.68,.35,.135);
+uniform vec3 iris_limbus:source_color=vec3(.23,.115,.048);
+uniform vec3 pupil_dark:source_color=vec3(.078,.049,.034);
 uniform vec3 sclera_dark:source_color=vec3(.20,.112,.080);
 void vertex(){
  world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;

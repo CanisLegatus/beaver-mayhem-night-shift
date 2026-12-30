@@ -4,10 +4,10 @@ extends RefCounted
 const TEXTURE_ROOT := "res://assets/nightshift/art/materials/"
 const LEVELS := 32
 const NORMAL_STRENGTH := {
- &"painted_wood":.15,&"old_wood":.18,&"lacquered_wood":.12,&"painted_metal":.10,
- &"steel":.08,&"brass":.08,&"copper":.08,&"rusted_metal":.20,&"concrete":.12,
- &"asphalt":.12,&"brick":.21,&"rubber":.10,&"leather":.19,&"fabric":.17,
- &"glass":.025,&"ceramic":.055,&"plastic":.06,&"paper":.08,&"cardboard":.14,
+ &"painted_wood":.32,&"old_wood":.32,&"lacquered_wood":.24,&"painted_metal":.18,
+ &"steel":.08,&"brass":.08,&"copper":.08,&"rusted_metal":.20,&"concrete":.35,
+ &"asphalt":.12,&"brick":.21,&"rubber":.18,&"leather":.34,&"fabric":.17,
+ &"glass":.025,&"ceramic":.10,&"plastic":.06,&"paper":.08,&"cardboard":.14,
  &"soil":.22,&"foliage":.13,&"fur":.18,&"water":.05,
 }
 # At full saturation, porous surfaces darken more than bare metal/glass.

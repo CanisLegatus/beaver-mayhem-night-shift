@@ -525,7 +525,7 @@ func _warm_weather()->void:
   # Most of a storm has no flash. The additional powered pass must not
   # first expose the ordinary rain+shadowed light combination in gameplay.
   weather.lightning.hide();weather.lightning.light_energy=0.
-  for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",0.)
+  for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("flash",0.)
   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
   await _render_frame()
  # The ordinary weather transition does not necessarily coincide with a
@@ -540,8 +540,8 @@ func _warm_weather()->void:
  weather.lightning.light_energy=0.
  weather.rain_mat.set_shader_parameter("flash",0.)
  weather.splash_mat.set_shader_parameter("flash",0.)
- weather.wet_mat.set_shader_parameter("flash",0.)
- weather.wet_mat.set_shader_parameter("lamp_power",0.)
+ for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("flash",0.)
+ for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("lamp_power",0.)
  if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
  table.camera.transform=table.window_transform;table.camera.fov=65.
  await _render_frame()
@@ -552,7 +552,7 @@ func _warm_weather()->void:
   weather.lightning.show();weather.lightning.light_energy=.65*1.10
   weather.rain_mat.set_shader_parameter("flash",.65)
   weather.splash_mat.set_shader_parameter("flash",.65)
-  weather.wet_mat.set_shader_parameter("flash",.65)
+  for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("flash",.65)
   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",.65)
   await _render_frame()
  # Render the actual beam in ordinary rain for each representative
@@ -560,30 +560,30 @@ func _warm_weather()->void:
  # add directional light independently of the mains.
  if is_instance_valid(table.get("flashlight")):
   weather.lightning.hide();weather.lightning.light_energy=0.
-  for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",0.)
+  for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("flash",0.)
   if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
   for sample:int in [0,old_mask]:
    if grid!=null:
     grid.state.mask=sample;table._sync_breaker_bank(true)
-   weather.wet_mat.set_shader_parameter("lamp_power",1. if sample!=0 else 0.)
+   for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("lamp_power",1. if sample!=0 else 0.)
    await _warm_flashlight_views(_flashlight_poses())
   if weather.plan.kind=="storm":
    weather.lightning.show();weather.lightning.light_energy=.65*1.10
-   for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat]:mat.set_shader_parameter("flash",.65)
+   for mat:ShaderMaterial in [weather.rain_mat,weather.splash_mat,weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("flash",.65)
    if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",.65)
    for sample:int in [0,old_mask]:
     if grid!=null:
      grid.state.mask=sample;table._sync_breaker_bank(true)
-    weather.wet_mat.set_shader_parameter("lamp_power",1. if sample!=0 else 0.)
+    for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("lamp_power",1. if sample!=0 else 0.)
     var views:Array[Transform3D]=[_flashlight_poses()[2]]
     await _warm_flashlight_views(views)
   if grid!=null:
    grid.state.mask=0;table._sync_breaker_bank(true)
-  weather.wet_mat.set_shader_parameter("lamp_power",0.)
+  for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("lamp_power",0.)
  # Wet-only tail naturally occurs after the falling rain has stopped.
  weather.drops.hide();weather.splash.hide();weather.lightning.hide();weather.lightning.light_energy=0.
- weather.wet_mat.set_shader_parameter("rain_amount",0.)
- weather.wet_mat.set_shader_parameter("flash",0.)
+ for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("rain_amount",0.)
+ for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("flash",0.)
  if is_instance_valid(sky):sky.gradient.set_shader_parameter("strike_flash",0.)
  table.camera.transform=Transform3D(Basis.looking_at(Vector3(.65,-.25,.75)),Vector3(-2.2,1.56,1.4))
  await _render_frame()
@@ -593,7 +593,7 @@ func _warm_weather()->void:
  if grid!=null:
   grid.state.mask=old_mask
   table._sync_breaker_bank(true)
-  weather.wet_mat.set_shader_parameter("lamp_power",1.)
+  for mat:ShaderMaterial in [weather.wet_mat,weather.film_mat]:mat.set_shader_parameter("lamp_power",1.)
   await _render_frame()
  if is_instance_valid(table.get("flashlight")):
   var tail_views:Array[Transform3D]=[_flashlight_poses()[3]]

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled, diffuse_burley;
-uniform vec3 warm_dark_brown:source_color=vec3(.39,.219,.119);
-uniform vec3 soft_brown_limbus:source_color=vec3(.15,.077,.045);
+uniform vec3 warm_dark_brown:source_color=vec3(.68,.35,.135);
+uniform vec3 soft_brown_limbus:source_color=vec3(.23,.115,.048);
 void fragment(){
  // UV.y in Godot glTF is flipped by the glTF import only if required by the mesh pipeline.
  float r=UV.y;

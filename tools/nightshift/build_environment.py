@@ -105,22 +105,52 @@ for side in [-1,1]:
  # Existing beveled flagstone route retained; overlay caused crossing edge artifacts.
  s.export('perimeter_'+('west' if side<0 else 'east'))
 s=Sector()
-# The bike is world x≈-5.8 and looks toward west. A continuous clapboard bay frames the bench.
-s.panel((-6.51,.13,-.018),3.144,2.40,'x')
-s.panel((-6.51,.13,2.262),1.416,1.26,'x') # stop below the original garage windows
+# Workshop clapboard revision. The source inner wall/doors remain physical;
+# the new relief consists exclusively of continuous thick canted timber.
+def clapboard(s,x,y,z,span,height):
+ rows=math.ceil(height/.195)
+ for row in range(rows):
+  hh=min(.195,height-row*.195)
+  if hh<.055:continue
+  yr=y+row*.195+hh*.5
+  lo=z-span*.5; end=z+span*.5
+  cuts=[lo,lo+span*(.33 if row%3==0 else .60 if row%3==1 else .76),end]
+  for a,b in zip(cuts,cuts[1:]):
+   # Thin shadow line at upper overlap and a rounded lower outer shoulder.
+   # The back remains flush to the source face; no protrusion beyond .055 m.
+   top=hh*.5-.004; bot=-hh*.5+.002
+   profile=np.array([[-.034,bot+.006],[-.034,top-.006],[-.024,top],[.020,top],[.027,top-.011],[.049,bot+.019],[.043,bot+.005],[.029,bot],[-.024,bot]])
+   ring0=np.array([[x+dx,yr+dy,a+.006] for dx,dy in profile])
+   ring1=np.array([[x+dx,yr+dy,b-.006] for dx,dy in profile])
+   tone=rng.uniform(.91,1.08)
+   for i in range(len(profile)):
+    j=(i+1)%len(profile)
+    v0,v1,v2,v3=ring0[i],ring0[j],ring1[j],ring1[i]
+    n=np.cross(v1-v0,v2-v0);n/=np.linalg.norm(n)
+    # Outward test against the ring centroid.
+    if np.dot(n,(v0+v1)*.5-ring0.mean(0))<0:n=-n;inds=[[v0,v2,v1],[v0,v3,v2]]
+    else:inds=[[v0,v1,v2],[v0,v2,v3]]
+    bright=1.11 if n[0]>.05 and abs(n[1])>.1 else 1.
+    for tri in inds:s.poly(tri,n,'teal',tone*bright)
+   for verts,normal in [(ring0,(0,0,-1)),(ring1,(0,0,1))]:
+    for k in range(1,len(profile)-1):
+     tri=verts[[0,k,k+1]]
+     if np.dot(np.cross(tri[1]-tri[0],tri[2]-tri[0]),normal)<0:tri=tri[::-1]
+     s.poly(tri,normal,'teal',tone*.93)
+clapboard(s,-6.51,.13,-.018,3.144,2.40)
+clapboard(s,-6.51,.13,2.262,1.416,1.26)
 for z in [-1.62,.45,1.555]:
- s.box((-6.455,1.36,z),(.105,2.52,.115),.012,'teal')
+ s.box((-6.455,1.30,z),(.105,2.30,.115),.018,'teal')
  for y in [.31,1.22,2.27]:bolts(s,-6.394,y,z)
-s.box((-6.48,.154,.69),(.18,.28,4.68),.018,'stone')
-s.box((-6.46,2.56,.69),(.245,.144,4.74),.017,'wood')
-s.box((-6.44,2.658,.69),(.43,.078,4.86),.018,'enamel')
-# Retain the single authored concrete planter and pavement. No stacked slabs,
-# curb duplicates or new shadows across its soil/planting bed.
-# A continuous cap across the real bay, with hard rain drip lip and solid backing.
-s.box((-6.499,.23,.69),(.18,.37,4.68),.027,'stone')
-for z in [-1.04,.45,1.555]:
- s.box((-6.446,2.36,z),(.124,.18,.16),.018,'wood')
-s.box((-6.451,2.515,.69),(.20,.17,4.64),.022,'teal')
+# One surveyed continuous foundation plinth, not two overlapping strips.
+s.box((-6.48,.174,.69),(.18,.32,4.68),.027,'stone')
+# Continuous structural beam fully above the real pendant light's low lens.
+# Source small cover y2.46..2.56 and x-6.52..-6.24; tie the upper added awning
+# into that profile with solid coloured fascia rather than open duplicate slats.
+s.box((-6.388,2.637,.69),(.29,.145,4.64),.027,'wood')
+s.box((-6.318,2.696,.69),(.34,.078,4.68),.017,'enamel')
+# A narrow continuous drip edge on the front, with no massive hanging blocks.
+s.box((-6.137,2.705,.69),(.063,.082,4.71),.018,'blue')
 # R4 surveyed four original curb blocks: same x envelope [-4.935,-4.765],
 # common crest .120 and z extent -2.05..5.12. Their 30 mm open joints read
 # as broken floating strips. This single cast coping hugs the same curb;

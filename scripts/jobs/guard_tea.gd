@@ -53,8 +53,10 @@ var refill_committed:=false
 
 func setup()->void:
  kettle=preload("res://assets/jobs/guard/keeper-enamel-kettle.glb").instantiate();add_child(kettle);kettle.position=KETTLE
+ preload("res://scripts/nightshift/art/materials/hero_props_finish.gd").apply(kettle,&"kettle")
  _bind_kettle_indicator()
  cup=preload("res://assets/jobs/guard/keeper-glazed-mug.glb").instantiate();add_child(cup);cup.position=CUP
+ preload("res://scripts/nightshift/art/materials/hero_props_finish.gd").apply(cup,&"mug")
  liquid=StandardMaterial3D.new();liquid.albedo_color=Color("#935021");liquid.roughness=.17;liquid.metallic_specular=.53
  fill=_cylinder(cup,.037,.008,liquid)
  (fill.mesh as CylinderMesh).radial_segments=48
