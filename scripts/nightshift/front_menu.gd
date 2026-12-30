@@ -67,7 +67,7 @@ func set_continue_available(available: bool, summary: String = "") -> void:
 func set_busy(value: bool) -> void:
  _busy = value
  if _new:
-  _new.disabled = value or save_available
+  _new.disabled = value
   _continue.disabled = value or not save_available
   _settings_button.disabled = value
   _hub_button.disabled = value or _games.is_empty()
@@ -124,7 +124,7 @@ func _ready() -> void:
  var spacer := Control.new()
  spacer.custom_minimum_size.y = 5
  _column.add_child(spacer)
- _new = _button("NewShift", "Начать смену", true, func(): _request_start(false))
+ _new = _button("NewShift", "Новая смена", true, func(): _request_start(false))
  _column.add_child(_new)
  _continue = _button("Continue", "Продолжить смену", false, func(): _request_start(true))
  _column.add_child(_continue)
@@ -213,7 +213,7 @@ func _button(id: String, caption: String, primary: bool, action: Callable) -> Bu
  return b
 
 func _update_save() -> void:
- _new.disabled = save_available or _busy
+ _new.disabled = _busy
  _continue.disabled = not save_available or _busy
  _save_label.text = save_summary if save_available and not save_summary.is_empty() else ("Ночная вахта сохранена" if save_available else "Пока нет сохранённой смены")
 
@@ -270,10 +270,18 @@ func _show_games() -> void:
  v.add_child(_button("Back","Назад",true,_return_to_menu))
 
 func _request_start(resume: bool) -> void:
- if _busy or (resume and not save_available) or (not resume and save_available): return
+ if _busy or (resume and not save_available): return
+ if not resume and save_available:
+  var v:=_modal("Начать новую смену?")
+  v.add_child(_body_label("Текущая смена и её незавершённые события будут потеряны. Кошелёк, припасы, книги и остальные накопленные данные сохранятся."))
+  v.add_child(_button("ConfirmNewShift","Начать заново",true,func(): _emit_start(false)))
+  v.add_child(_button("Back","Отмена",false,_return_to_menu))
+  return
  _emit_start(resume)
 
 func _emit_start(resume: bool) -> void:
+ if _busy:return
+ _close_detail()
  set_busy(true)
  if resume: continue_requested.emit()
  else: start_requested.emit()
