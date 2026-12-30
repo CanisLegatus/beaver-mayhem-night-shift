@@ -293,9 +293,7 @@ func _show_session(deal:bool)->void:
   if session.apply_human(a):_commit()
   else:panel.notice(session.failure))
  panel.undo_requested.connect(func():if session.undo():_commit())
- panel.hint_requested.connect(_hint)
- panel.auto_requested.connect(_auto)
- panel.deadlock_requested.connect(_deadlock)
+ # Private calculation APIs remain available to QA/engines; no player shortcut.
  panel.finish_requested.connect(_finish)
  _paint(deal)
 func _paint(deal:=false)->void:
