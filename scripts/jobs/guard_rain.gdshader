@@ -18,7 +18,7 @@ float lamp_visibility(vec3 p,vec3 source,float reach) {
  float f=1.-smoothstep(.15,reach,length(source-p));
  return f*f;
 }
-float local_visibility(vec3 p){
+float local_visibility(vec3 p,vec3 camera_pos,mat4 camera_basis){
  float light=0.;
  if ((lamp_mask&1)!=0)light=max(light,lamp_visibility(p,vec3(2.36,3.35,-9.55),8.1));
  if ((lamp_mask&2)!=0)light=max(light,lamp_visibility(p,vec3(-7.21,3.70,-19.58),6.2));
@@ -28,8 +28,8 @@ float local_visibility(vec3 p){
  if ((lamp_mask&32)!=0)light=max(light,lamp_visibility(p,vec3(6.37,2.41,-1.005),6.8));
  if ((lamp_mask&64)!=0)light=max(light,lamp_visibility(p,vec3(0.,2.025,-.71),4.4));
  if (portable_beam){
-  vec3 forward=-normalize(INV_VIEW_MATRIX[2].xyz);
-  vec3 origin=CAMERA_POSITION_WORLD+INV_VIEW_MATRIX[0].xyz*.195-INV_VIEW_MATRIX[1].xyz*.160+forward*.45;
+  vec3 forward=-normalize(camera_basis[2].xyz);
+  vec3 origin=camera_pos+camera_basis[0].xyz*.195-camera_basis[1].xyz*.160+forward*.45;
   vec3 d=p-origin;
   float range=length(d);
   float beam=smoothstep(.9135,.973,dot(d/max(range,.001),forward))*(1.-smoothstep(13.,18.,range))/(1.+range*range*.08);
@@ -52,7 +52,7 @@ void vertex() {
  vec2 xz=lower+mod(MODEL_MATRIX[3].xz-lower+wind_displacement,upper-lower);
  vec3 center=vec3(xz.x,y,xz.y);
  // Light varies over metres, so evaluate once per drop at its center.
- drop_local_light=(!quarry && sky_darkness>.005)?local_visibility(center):0.;
+ drop_local_light=(!quarry && sky_darkness>.005)?local_visibility(center,CAMERA_POSITION_WORLD,INV_VIEW_MATRIX):0.;
  vec3 to_camera=CAMERA_POSITION_WORLD-center;
  vec3 sideways=normalize(vec3(to_camera.z,0.,-to_camera.x)+vec3(.0001,0.,0.));
  // Approximately 1/40 sec of world-space trail; not stationary elongated
