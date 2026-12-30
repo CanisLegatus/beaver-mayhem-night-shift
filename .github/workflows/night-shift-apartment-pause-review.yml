@@ -47,3 +47,5 @@ jobs:
           retention-days: 7
 
 # Second run: explicit Dictionary type in QA fixture.
+
+# Third run: exact shared controller compile fixes + pause cancellation guard.
