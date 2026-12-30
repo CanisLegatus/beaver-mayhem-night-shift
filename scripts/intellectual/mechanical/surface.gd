@@ -29,6 +29,19 @@ var _numbers:Dictionary={}
 var _foley:AudioStreamPlayer3D
 var _clicks:Array=[]
 var _drag_positions:Dictionary={}
+# Fifteen uses a single, rail-constrained visual transaction per gesture.
+var _fifteen_plan:Dictionary={}
+var _fifteen_locked:=false
+var _fifteen_wait_gesture:=false
+var _fifteen_slide_started:=false
+var _fifteen_pending:=false
+var _fifteen_pending_sound:=false
+var _fifteen_pending_age:=0.
+var _fifteen_group:Tween
+var _fifteen_animating:=false
+var _fifteen_queued:Dictionary={}
+var _fifteen_slide:AudioStreamPlayer
+var _fifteen_contact:AudioStreamPlayer
 var _selected_disk=""
 var _number_view:SubViewport
 var _number_texture:Texture2D
@@ -60,6 +73,14 @@ func setup(g:String,v:String,dim:Vector2,cam:Camera3D):
 	# Reuse licensed contact recording already shipped for physical wooden props.
 	for path in ["res://assets/audio/jobs/guard/foley/drawer_contact.ogg","res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/repair_close.ogg"]:
 		if ResourceLoader.exists(path):_clicks.append(load(path))
+	if g=="fifteen":
+		# CC0 BigSoundBank Wooden drawer #1, source and exact excerpts listed
+		# in assets/audio/jobs/guard/RECORDINGS.md. The near-field board can
+		# live in a visual-only SubViewport: use SFX voices instead of relying
+		# on an absent 3D listener. No synthesized foley.
+		_fifteen_slide=_fifteen_voice("res://assets/audio/jobs/guard/foley/drawer_close_move.ogg",-3.)
+		_fifteen_contact=_fifteen_voice("res://assets/audio/jobs/guard/foley/drawer_contact.ogg",-2.)
+	set_process(g=="fifteen")
 func _material(kind:String,color:Color)->Material:
 	var key=kind+str(color)
 	if _materials.has(key):return _materials[key]
@@ -241,6 +262,7 @@ func show_view(v:Dictionary,animate:bool=false):
 	observation=v.duplicate(true)
 	var key=_geometry_key(v)
 	if key!=_layout_key:
+		if game=="fifteen":_reset_fifteen_motion()
 		for id in _tweens.keys():_cancel(id)
 		for c in _world.get_children():_world.remove_child(c);c.queue_free()
 		_moving_parts.clear();_destinations.clear();_removed_pegs.clear();_soma_meshes.clear();_soma_picks.clear();_goal_floor.clear();_soma_cache="";_soma_piece_cache.clear()
@@ -254,10 +276,7 @@ func show_view(v:Dictionary,animate:bool=false):
 		for id in _moving_parts:_destinations[id]=_moving_parts[id].position
 		return
 	match game:
-		"fifteen":
-			var n=int(v.n)
-			for i in v.tiles.size():
-				if int(v.tiles[i])!=0:_move("tile:%d"%int(v.tiles[i]),_center(i%n,i/n,n,n),animate)
+		"fifteen":_show_fifteen(previous,v,animate)
 		"klotski":
 			for i in v.blocks.size():
 				var b=v.blocks[i];_move("block:%d"%i,_center(b.x+(b.w-1)*.5,b.y+(b.h-1)*.5,int(v.w),int(v.h)),animate)
@@ -270,10 +289,171 @@ func show_view(v:Dictionary,animate:bool=false):
 					_moving_parts[id].set_meta("rod",r);_move(id,Vector3((r-1)*stride,y,0),animate,.19);y+=.016
 		"peg_solitaire":_update_pegs(previous,animate)
 		"soma":_update_soma()
-	if animate and not _clicks.is_empty() and previous.get("moves",0)!=v.get("moves",0):
+	if game!="fifteen" and animate and not _clicks.is_empty() and previous.get("moves",0)!=v.get("moves",0):
 		var cue:=2 if game=="peg_solitaire" and v.get("ball_material","wood")!="wood" else 0
 		_foley.stream=_clicks[mini(cue,_clicks.size()-1)]
 		_foley.volume_db=-18.;_foley.play()
+func _fifteen_voice(path:String,db:float)->AudioStreamPlayer:
+	var player:=AudioStreamPlayer.new();add_child(player);player.bus="SFX" if AudioServer.get_bus_index("SFX")>=0 else "Master"
+	if ResourceLoader.exists(path):player.stream=load(path)
+	player.volume_db=db
+	return player
+
+func _fifteen_audio_allowed()->bool:
+	var scene=get_tree().current_scene
+	return not is_instance_valid(scene) or not "sound" in scene or not is_instance_valid(scene.sound) or not bool(scene.sound.muted)
+
+func _fifteen_play(player:AudioStreamPlayer,base_pitch:float)->void:
+	if not is_instance_valid(player) or player.stream==null or not _fifteen_audio_allowed():return
+	player.pitch_scale=base_pitch+float(posmod(int(observation.get("moves",0)),3)-1)*.035
+	player.play()
+
+func _reset_fifteen_motion()->void:
+	if is_instance_valid(_fifteen_group):_fifteen_group.kill()
+	_fifteen_group=null;_fifteen_animating=false;_fifteen_pending=false;_fifteen_pending_age=0.
+	_fifteen_queued.clear();_fifteen_plan.clear();_pressed="";_dragging=false;_fifteen_slide_started=false;_fifteen_pending_sound=false
+
+func _fifteen_plan_for(tile:int)->Dictionary:
+	var action:Dictionary={}
+	for a:Dictionary in observation.get("actions",[]):
+		if a.args==[tile] and a.type in ["slide","slide_line"]:action=a;break
+	if action.is_empty():return {}
+	var blank:int=observation.tiles.find(0);var at:int=observation.tiles.find(tile);var n:int=observation.n
+	if blank<0 or at<0 or at==blank:return {}
+	var horizontal:=int(blank/n)==int(at/n)
+	var step:=signi(at-blank)*(1 if horizontal else n)
+	var axis:=Vector3(-signi(at-blank),0,0) if horizontal else Vector3(0,0,-signi(at-blank))
+	var ids:Array[String]=[]
+	for i in range(blank+step,at+step,step):
+		var id:="tile:%d"%int(observation.tiles[i])
+		if not _destinations.has(id) or not _moving_parts.has(id):return {}
+		ids.append(id)
+	return {"action":action,"axis":axis,"ids":ids}
+
+func _fifteen_swipe_valid(plan:Dictionary,delta:Vector3)->bool:
+	if plan.is_empty() or not delta.is_finite():return false
+	var along:float=delta.dot(plan.axis)
+	var across:float=(delta-plan.axis*along).length()
+	return along>=_board_cell*.22 and across<=maxf(_board_cell*.06,along*.65)
+
+func _fifteen_press(px:Vector2)->bool:
+	if not _pressed.is_empty():return true
+	var hit:=_hit(px)
+	_pressed=str(hit.get("id",""))
+	if not _pressed.begins_with("tile:"):_pressed="";return false
+	_press_pos=px;_last_world=_floor(px);_dragging=false
+	_fifteen_locked=false;_fifteen_slide_started=false
+	_fifteen_plan=_fifteen_plan_for(int(_pressed.get_slice(":",1)))
+	# Never kill/snap a prior accepted movement at the next touch. A rapid
+	# gesture is buffered, then revalidated on the currently committed board.
+	_fifteen_wait_gesture=_fifteen_pending or _fifteen_animating or not _fifteen_queued.is_empty()
+	return true
+
+func _fifteen_drag(px:Vector2)->bool:
+	if _pressed.is_empty():return false
+	_dragging=_dragging or px.distance_to(_press_pos)>10.
+	if not _dragging or _fifteen_wait_gesture or _fifteen_pending or _fifteen_animating or _fifteen_plan.is_empty():return true
+	var at:=_floor(px)
+	if not at.is_finite() or not _last_world.is_finite():return true
+	var d:=at-_last_world;var axis:Vector3=_fifteen_plan.axis
+	var along:=d.dot(axis)
+	var across:float=(d-axis*along).length()
+	if not _fifteen_locked and along>_board_cell*.035 and across<=maxf(_board_cell*.06,along*.65):_fifteen_locked=true
+	if not _fifteen_locked:return true
+	var amount:=clampf(along,0.,_board_cell)
+	for id:String in _fifteen_plan.ids:
+		_moving_parts[id].position=_destinations[id]+axis*amount
+	if amount>_board_cell*.045 and not _fifteen_slide_started:
+		_fifteen_slide_started=true;_fifteen_play(_fifteen_slide,1.22)
+	return true
+
+func _fifteen_release(px:Vector2)->bool:
+	if _pressed.is_empty():return false
+	var tile:=int(_pressed.get_slice(":",1));_pressed=""
+	var at:=_floor(px)
+	var d:=at-_last_world if at.is_finite() and _last_world.is_finite() else Vector3.INF
+	var tap:=not _dragging and px.distance_to(_press_pos)<=10.
+	var intent:={"tile":tile,"tap":tap,"delta":d}
+	if _fifteen_wait_gesture or _fifteen_pending or _fifteen_animating or not _fifteen_queued.is_empty():
+		if _fifteen_queued.is_empty():_fifteen_queued=intent
+		_fifteen_plan.clear();return true
+	var plan:=_fifteen_plan_for(tile)
+	if plan.is_empty() or (not tap and not _fifteen_swipe_valid(plan,d)):
+		cancel_move_preview()
+		return true
+	_emit_fifteen(plan,_fifteen_slide_started)
+	return true
+
+func _emit_fifteen(plan:Dictionary,played:bool)->void:
+	_fifteen_pending=true;_fifteen_pending_sound=played;_fifteen_pending_age=0.
+	_fifteen_plan.clear()
+	# The preview remains precisely where the finger released while the
+	# authoritative asynchronous host checks the action.
+	action_requested.emit(plan.action)
+
+# Optional host failure/focus adapter. The ordinary timeout below also
+# clears a preview if an older host does not implement that notification.
+func cancel_move_preview()->void:
+	if game!="fifteen":return
+	_fifteen_pending=false;_fifteen_pending_age=0.;_fifteen_pending_sound=false
+	_fifteen_queued.clear();_fifteen_plan.clear();_pressed="";_dragging=false
+	if not _fifteen_animating:_fifteen_group_to(_destinations,false)
+
+func supports_pending_pointer()->bool:return game=="fifteen"
+func set_focus(value:bool)->void:
+	if game!="fifteen" or value:return
+	_pressed="";_fifteen_queued.clear();_fifteen_plan.clear();_dragging=false
+	if not _fifteen_pending and not _fifteen_animating:_fifteen_group_to(_destinations,false)
+
+func _process(dt:float)->void:
+	if game!="fifteen":return
+	if _fifteen_pending:
+		_fifteen_pending_age+=dt
+		if _fifteen_pending_age>2.5:cancel_move_preview()
+		return
+	if _fifteen_animating or not _pressed.is_empty() or _fifteen_queued.is_empty():return
+	var intent:=_fifteen_queued;_fifteen_queued={}
+	var plan:=_fifteen_plan_for(int(intent.tile))
+	if not plan.is_empty() and (bool(intent.tap) or _fifteen_swipe_valid(plan,intent.delta)):_emit_fifteen(plan,false)
+
+func _fifteen_group_to(targets:Dictionary,contact:bool)->void:
+	# All tiles in a moved line travel together by exactly one cell, staying
+	# flat in their rails. Continue from their actual current visual positions.
+	if is_instance_valid(_fifteen_group):_fifteen_group.kill()
+	_fifteen_group=null;_fifteen_animating=false
+	var moving:Array[String]=[];var longest:=0.
+	for id:String in targets:
+		var node:Node3D=_moving_parts.get(id)
+		if not is_instance_valid(node):continue
+		var distance:=node.position.distance_to(targets[id])
+		if distance>.00001:moving.append(id);longest=maxf(longest,distance)
+	if moving.is_empty():
+		if contact:_fifteen_play(_fifteen_contact,1.04)
+		return
+	var duration:=clampf(.20*longest/maxf(.001,_board_cell),.055,.23)
+	_fifteen_group=create_tween().set_parallel(true)
+	_fifteen_animating=true
+	for id:String in moving:
+		_fifteen_group.tween_property(_moving_parts[id],"position",targets[id],duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fifteen_group.finished.connect(func():
+		_fifteen_animating=false;_fifteen_group=null
+		if contact:_fifteen_play(_fifteen_contact,1.04))
+
+func _show_fifteen(previous:Dictionary,v:Dictionary,animate:bool)->void:
+	var n:int=v.n;var targets:Dictionary={}
+	for i in v.tiles.size():
+		if int(v.tiles[i])!=0:targets["tile:%d"%int(v.tiles[i])]=_center(i%n,i/n,n,n)
+	var accepted:=animate and int(v.get("moves",0))>int(previous.get("moves",0))
+	if accepted:
+		var played:=_fifteen_pending_sound;_fifteen_pending=false;_fifteen_pending_age=0.;_fifteen_pending_sound=false
+		_destinations=targets
+		if not played and targets.keys().any(func(id):return _moving_parts[id].position.distance_to(targets[id])>.00001):_fifteen_play(_fifteen_slide,1.22)
+		_fifteen_group_to(targets,true)
+	elif previous.get("tiles",[])!=v.tiles:
+		# A fresh board/resume is not a physical slide and must discard inputs.
+		_reset_fifteen_motion();_destinations=targets
+		for id:String in targets:_moving_parts[id].position=targets[id]
+
 func _fifteen():
 	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n)
 	for i in observation.tiles.size():
@@ -507,6 +687,7 @@ func _floor(px:Vector2,y:float=.02)->Vector3:
 	if absf(d.y)<.00001:return Vector3.INF
 	return r[0]+d*((y-r[0].y)/d.y)
 func pointer_press(px:Vector2)->bool:
+	if game=="fifteen":return _fifteen_press(px)
 	for id in _tweens.keys():
 		_cancel(id)
 		if _moving_parts.has(id) and _destinations.has(id):_moving_parts[id].position=_destinations[id]
@@ -525,31 +706,22 @@ func pointer_press(px:Vector2)->bool:
 		if _selected!=i:_selected=i;_selected_rot=int(observation.pieces[i].rot)
 	return not _pressed.is_empty()
 func pointer_drag(px:Vector2,delta:Vector2)->bool:
+	if game=="fifteen":return _fifteen_drag(px)
 	if _pressed.is_empty():return false
 	_dragging=_dragging or px.distance_to(_press_pos)>10.
 	if _dragging and game=="hanoi" and not _selected_disk.is_empty():
 		var at=_floor(px,.19)
 		if at.is_finite():_moving_parts[_selected_disk].position=at
-	elif _dragging and game in ["fifteen","klotski"]:
+	elif _dragging and game=="klotski":
 		var at=_floor(px);var start=_floor(_press_pos)
 		if at.is_finite() and start.is_finite():
 			var d=at-start
 			for a in observation.actions:
-				if game=="fifteen" and a.args!=[int(_pressed.get_slice(":",1))]:continue
-				if game=="klotski" and int(a.args[0])!=int(_pressed.get_slice(":",1)):continue
-				var direction=Vector3.ZERO
-				if game=="fifteen":
-					var blank=observation.tiles.find(0);var tile=observation.tiles.find(a.args[0]);var n=int(observation.n)
-					direction=Vector3(signi(blank-tile),0,0) if blank/n==tile/n else Vector3(0,0,signi(blank-tile))
-				else:direction=Vector3(a.args[1],0,a.args[2])
+				if int(a.args[0])!=int(_pressed.get_slice(":",1)):continue
+				var direction=Vector3(a.args[1],0,a.args[2])
 				if d.dot(direction)<=0.:continue
 				var amount=clampf(d.dot(direction),0.,_board_cell)
-				if game=="fifteen":
-					var blank=observation.tiles.find(0);var tile=observation.tiles.find(a.args[0]);var step=signi(tile-blank) if blank/int(observation.n)==tile/int(observation.n) else signi(tile-blank)*int(observation.n)
-					for i in range(blank+step,tile+step,step):
-						var key="tile:%d"%observation.tiles[i]
-						_moving_parts[key].position=_drag_positions[key]+direction*amount
-				else:_moving_parts[_pressed].position=_drag_positions[_pressed]+direction*amount
+				_moving_parts[_pressed].position=_drag_positions[_pressed]+direction*amount
 				break
 	if game=="soma" and _selected>=0 and _pressed.begins_with("piece:"):
 		if is_instance_valid(_preview):_preview.queue_free()
@@ -564,6 +736,7 @@ func pointer_drag(px:Vector2,delta:Vector2)->bool:
 func _apply(type:String,args:Array):
 	action_requested.emit(Rules._action(type,args,""))
 func pointer_release(px:Vector2,duration_ms:int)->bool:
+	if game=="fifteen":return _fifteen_release(px)
 	if _pressed.is_empty():return false
 	var tag=_pressed;_pressed="";var shift=px-_press_pos
 	for id in _drag_positions:
@@ -572,10 +745,6 @@ func pointer_release(px:Vector2,duration_ms:int)->bool:
 	var target=_hit(px);var dst=str(target.get("id",""))
 	if is_instance_valid(_preview):_preview.queue_free();_preview=null
 	match game:
-		"fifteen":
-			var tile=int(tag.get_slice(":",1))
-			for a in observation.actions:
-				if a.args==[tile]:action_requested.emit(a);break
 		"klotski":
 			var i=int(tag.get_slice(":",1));var start=_floor(_press_pos);var finish=_floor(px)
 			if start.is_finite() and finish.is_finite():
