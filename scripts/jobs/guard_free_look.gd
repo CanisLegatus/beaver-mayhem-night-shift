@@ -674,6 +674,9 @@ func refresh()->void:
  # resolve its live state rather than formatting every door and allocating
  # two complete per-refresh dictionaries on every camera drag.
  if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and (not looking or tool in ["desk","deal"]) and t.intellectual_venue.has_carry():tool="int_workbench" if is_instance_valid(t.intellectual_venue.parked_host) else "int_place"
+ # Putting a handheld puzzle aside does not require the player to walk to
+ # the desk to retrieve it from inventory. Face any clear space to resume.
+ if can_look and moving and active and not battle and tool=="" and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.held_ready():tool="int_workbench"
  var caption:Variant=CONTEXT_TEXT.get(tool)
  if tool=="int_workbench":caption="Продолжить игру"
  if tool=="int_place":caption="Разложить игру"
@@ -708,7 +711,7 @@ func refresh()->void:
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
     if moving and not walk.outdoor:alternate="Принять заказ" if knocking else "Выглянуть"
     elif not moving and is_instance_valid(t.supply) and knocking:alternate="Принять заказ"
- if tool in ["int_workbench","int_place"]:alternate="Встать"
+ if tool in ["int_workbench","int_place"] and not moving:alternate="Встать"
  # Preserve seated stand fallback even when a wider door target swallowed
  # the empty part of the view. This is decided before check-in overrides.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":

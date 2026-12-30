@@ -111,6 +111,8 @@ func title_for(key:String)->String:
  var r:=_record(cabinet.instance_for(key))
  return String(Registry.row(String(r.get("game",""))).get("title",""))
 func has_carry()->bool:return not held_id.is_empty() and not _record(held_id).is_empty()
+func held_ready()->bool:
+ return has_carry() and String(Registry.row(_record(held_id).game).get("placement",""))=="held"
 func select_slot(key:String)->bool:
  if not is_instance_valid(cabinet):return false
  var id:String=cabinet.instance_for(key)
@@ -467,6 +469,7 @@ func close()->void:
   # Held objects never moved the body; resume at exactly the same standing
   # position and current eye rotation instead of tweening to the old gaze.
   var walker=t.head_look.walk
+  walker.reset_input();walker.body.velocity=Vector3.ZERO
   walker.suspended=false;walker.active=true
   t.head_look.looking=true;t.head_look.peeking=false
   t.head_look.wanted=t.camera.transform

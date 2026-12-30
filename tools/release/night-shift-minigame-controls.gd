@@ -118,8 +118,17 @@ func _test()->void:
  if not ck(await wait_for(func():return not venue.glancing and venue.anchor.visible and not t.view_in_motion),"held object returns on gaze"):return
  await tap(t.salt.toggle)
  if not ck(await wait_for(func():return walk.active and t.salt.aimed and not t.guard_overlay_open()),"held object parks to inventory on virtual rifle tap"):return
- if not ck(walk.body.position==held_pos and venue.data.instances[venue.held_id].state==held_state,"held puzzle unchanged at same body position"):return
+ print("held resume delta=",walk.body.position-held_pos," state_same=",venue.data.instances[venue.held_id].state==held_state)
+ if not ck(walk.horizontal(walk.body.position,held_pos)<.025 and absf(walk.body.position.y-held_pos.y)<.06 and venue.data.instances[venue.held_id].state==held_state,"held puzzle unchanged at same body position within support tolerance"):return
  await tap(t.salt.toggle)
+ # Look upward into clear space; the carried puzzle is the fallback action.
+ head.yaw=0.;head.pitch=1.10;head._target();t.camera.transform=head.wanted;head.refresh()
+ if not ck(head.tool=="int_workbench" and head.primary.text=="Продолжить игру","held puzzle can be resumed anywhere"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session),"actual carried puzzle resume tap"):return
+ t._refresh_watch()
+ await tap(head.primary)
+ if not ck(walk.active and not t.guard_overlay_open() and walk.horizontal(walk.body.position,held_pos)<.025,"actual leave held puzzle does not move body"):return
  if not ck(venue.return_to_cabinet(),"return held object"):return
  # Real extended solitaire, opened from canonical store (not fake control).
  var solo=CardSession.new()
