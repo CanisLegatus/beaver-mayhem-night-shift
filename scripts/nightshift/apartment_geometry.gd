@@ -83,6 +83,36 @@ func _cloth(c:String,repeat:Vector2,rough:float=.93)->StandardMaterial3D:
  m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
  return m
 
+func _facade_paint(c:String)->ShaderMaterial:
+ var sh=Shader.new()
+ sh.code="""shader_type spatial;
+ uniform vec4 paint : source_color;
+ varying vec3 local_pos;
+ void vertex(){local_pos=VERTEX;}
+ void fragment(){
+ vec2 p=vec2(local_pos.x+local_pos.z,local_pos.y);
+ float field=sin(p.x*.8+sin(p.y*.35))*cos(p.y*.7+sin(p.x*.4));
+ float brush=sin(p.x*11.+sin(p.y*8.))*cos(p.y*10.+sin(p.x*4.));
+ float grain=sin(p.x*90.+sin(p.y*71.))*sin(p.y*85.);
+ ALBEDO=paint.rgb*(.96+.061*field+.017*brush+.006*grain);
+ ROUGHNESS=.89;
+ }"""
+ var m=ShaderMaterial.new();m.shader=sh
+ m.set_shader_parameter("paint",Color(c))
+ return m
+
+func _woven_blanket()->ShaderMaterial:
+ var sh=Shader.new()
+ sh.code="""shader_type spatial;
+ void fragment(){
+ float stripe=smoothstep(.03,.07,abs(fract(UV.x*5.)-.5));
+ float strip=(1.-stripe)*.78;
+ float fibers=.009*sin(UV.y*540.)+.006*sin(UV.x*640.);
+ ALBEDO=mix(vec3(.30,.46,.39),vec3(.59,.60,.43),strip)+fibers;
+ ROUGHNESS=.94;
+ }"""
+ var m=ShaderMaterial.new();m.shader=sh;return m
+
 func _materials()->void:
  mats.wood=_textured("desk_chestnut","e3d6c1",Vector2(1.8,1.2),.67)
  mats.wood_dark=_textured("desk_chestnut","ae9682",Vector2(1.6,1.2),.78)
@@ -113,17 +143,17 @@ func _materials()->void:
  float fiber=.5+.5*sin(uv.y*450.+.6*sin(uv.x*130.));
  vec3 base=mix(vec3(.69,.61,.45),vec3(.86,.78,.62),.65+.08*strip+.014*fiber);
  vec3 green=vec3(.37,.45,.32);
- ALBEDO=mix(mix(base,green,clamp((leaf+stalk)*.54,0.,.54)),vec3(.64,.36,.25),bud*.34);
+ ALBEDO=mix(mix(base,green,clamp((leaf+stalk)*.54,0.,.54)),vec3(.64,.36,.25),bud*.34)*mix(.87,1.,smoothstep(.0,.72,local_pos.y));
  ROUGHNESS=.93;
  }"""
  mats.wall=ShaderMaterial.new()
  mats.wall.shader=shader
  mats.ceiling=_mat("e2d9c6",.94)
  mats.trim=_mat("e4ddcb",.81)
- mats.plaster=_textured("concrete","ddd0ba",Vector2(1.5,1.5),.85)
+ mats.plaster=_facade_paint("c8c0af")
  mats.brick=_textured("brick","d8afa0",Vector2(3,3),.85)
  mats.fabric=_cloth("c4b59c",Vector2(2.,2.))
- mats.blanket=_cloth("59776c",Vector2(3.,3.))
+ mats.blanket=_woven_blanket()
  mats.quilt=_cloth("b27962",Vector2(3.8,4.4))
  mats.curtain=_cloth("e0d0b1",Vector2(7.,6.))
  mats.curtain.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -144,6 +174,7 @@ func _materials()->void:
  for c in ["925343","9b8054","66806a","426c73","695449","b3a68a","754b5c","786d58"]:
   mats.book.append(_cloth(c,Vector2.ONE,.84))
  mats.foliage=_textured("foliage","92aa68",Vector2.ONE,.96)
+ mats.foliage.cull_mode=BaseMaterial3D.CULL_DISABLED
  mats.leaf2=_mat("47794c",.94)
  mats.earth=_mat("6c5034",1.)
  mats.terracotta=_mat("b87550",.85)
@@ -169,10 +200,10 @@ func _materials()->void:
  mats.pottery=_mat("b47454",.71)
  mats.street_asphalt=_textured("asphalt","bfc4be",Vector2(3.,1.),.99)
  mats.sidewalk=_textured("concrete","c9c1b0",Vector2(2.,2.),.88)
- mats.base_plaster=_textured("concrete","949b92",Vector2(1.5,1.5),.88)
- mats.face_ochre=_textured("concrete","e2c4a0",Vector2(2.4,2.),.89)
- mats.face_cream=_textured("concrete","d8d1b3",Vector2(2.4,2.),.89)
- mats.face_sage=_textured("concrete","adc2ab",Vector2(2.4,2.),.89)
+ mats.base_plaster=_facade_paint("9fa59e")
+ mats.face_ochre=_facade_paint("d6b38d")
+ mats.face_cream=_facade_paint("d5d0b6")
+ mats.face_sage=_facade_paint("a6b8aa")
  mats.street_rail=_mat("394643",.76,.3)
  mats.street_glass=_mat("5d8491",.49,.12)
  mats.street_shadow=_mat("404b4d",.86)
@@ -185,7 +216,9 @@ func _materials()->void:
  mats.street_bark=_mat("73543b",.95)
  mats.street_leaf=[]
  for c in ["637b40","7a9049","4f723a","547e4c","8b9b57"]:
-  mats.street_leaf.append(_textured("foliage",c,Vector2.ONE,.96))
+  var leaf=_textured("foliage",c,Vector2.ONE,.96)
+  leaf.cull_mode=BaseMaterial3D.CULL_DISABLED
+  mats.street_leaf.append(leaf)
  mats.car_paint=_mat("5e8587",.38,.22)
  mats.car_windows=_mat("435e69",.27,.20)
  mats.car_trim=_mat("c0bdb0",.46,.63)
@@ -492,16 +525,22 @@ func _desk()->void:
  _box(k+Vector3(-.069,.037,.075),Vector3(.19,.012,.026),mats.key,.003)
  _ellipsoid(c+Vector3(.151,.831,.225),Vector3(.073,.075,.124),mats.plastic)
  _box(c+Vector3(.151,.866,.225),Vector3(.006,.004,.060),mats.rubber,.001)
- _box(c+Vector3(.44,.94,-.08),Vector3(.26,.26,.38),mats.plastic,.028)
- for y in [.89,.95,1.01]:_box(c+Vector3(.44,y,.116),Vector3(.21,.024,.016),mats.rubber,.004)
- _cyl(c+Vector3(.515,.868,.121),.013,.018,mats.green,Vector3(PI*.5,0,0))
- # Desk lamp: cast round base, bent neck and enamel shade.
- var l=c+Vector3(.48,.79,-.205)
- _cyl(l+Vector3(0,.019,0),.115,.037,mats.green)
- _pipe(l+Vector3(0,.02,0),l+Vector3(0,.29,0),.014,mats.bronze)
- _pipe(l+Vector3(0,.29,0),l+Vector3(-.13,.37,0),.014,mats.bronze)
- _cyl(l+Vector3(-.15,.34,0),.145,.132,mats.green,Vector3(0,0,-.15),.066)
- _ellipsoid(l+Vector3(-.15,.271,0),Vector3(.09,.045,.09),mats.diffuser)
+ # System box has separate front plates, disk slots and a real case seam.
+ _box(c+Vector3(.50,.925,-.012),Vector3(.28,.225,.225),mats.plastic,.023)
+ for y in [.89,.947,.995]:
+  _box(c+Vector3(.50,y,.103),Vector3(.237,.049,.015),mats.cream_enamel,.006)
+  _box(c+Vector3(.50,y+.004,.112),Vector3(.182,.011,.005),mats.rubber,.002)
+  _box(c+Vector3(.589,y-.012,.116),Vector3(.024,.012,.008),mats.iron,.002)
+ _cyl(c+Vector3(.57,.84,.105),.011,.010,mats.green,Vector3(PI*.5,0,0))
+ for i in range(5):_box(c+Vector3(.645,.94+i*.013,-.012),Vector3(.006,.005,.13),mats.rubber,.002)
+ # Lamp moved behind the computer, no shaft through the plastic casing.
+ var l=c+Vector3(.60,.804,-.235)
+ _cyl(l+Vector3(0,.015,0),.086,.027,mats.blue_enamel)
+ _pipe(l+Vector3(0,.02,0),l+Vector3(0,.34,0),.014,mats.bronze)
+ _torus(l+Vector3(0,.33,0),.022,.006,mats.dark)
+ _pipe(l+Vector3(0,.34,0),l+Vector3(-.145,.44,0),.014,mats.bronze)
+ _lamp_shade(l+Vector3(-.15,.39,0))
+ _ellipsoid(l+Vector3(-.15,.344,0),Vector3(.06,.069,.061),mats.diffuser)
  # A small open notebook and pencil are tangible geometry on the desk.
  var note=c+Vector3(.435,.828,.250)
  _box(note,Vector3(.230,.030,.214),mats.book[5],.009,Vector3(0,-.09,0))
@@ -521,6 +560,26 @@ func _desk()->void:
  _box(chair+Vector3(0,.815,.245),Vector3(.45,.24,.055),mats.wood,.026)
  _box(chair+Vector3(0,.815,.210),Vector3(.37,.16,.034),mats.red,.018)
  _floor_proxy(chair+Vector3(0,.42,0),Vector3(.46,.84,.48))
+
+# A spun hollow shade with real thickness and contrasting pale inside.
+func _lamp_shade(p:Vector3)->void:
+ var outside=SurfaceTool.new();outside.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var inside=SurfaceTool.new();inside.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for i in range(28):
+  var a=float(i)*TAU/28.
+  var b=float(i+1)*TAU/28.
+  var vertices=[Vector3(cos(a)*.133,-.060,sin(a)*.133),Vector3(cos(b)*.133,-.060,sin(b)*.133),Vector3(cos(b)*.052,.065,sin(b)*.052),Vector3(cos(a)*.052,.065,sin(a)*.052)]
+  for idx in [0,2,1,0,3,2]:
+   outside.set_uv(Vector2(float(i)/28.,0. if idx<2 else 1.))
+   outside.add_vertex(vertices[idx])
+  for idx in [0,1,2,0,2,3]:
+   inside.set_uv(Vector2(float(i)/28.,0. if idx<2 else 1.))
+   inside.add_vertex(vertices[idx]*Vector3(.94,1.,.94))
+ outside.generate_normals();inside.generate_normals()
+ _piece(outside.commit(),mats.blue_enamel,p)
+ _piece(inside.commit(),mats.cream_enamel,p)
+ _torus(p+Vector3(0,-.06,0),.131,.005,mats.gold)
+ _cyl(p+Vector3(0,.067,0),.054,.027,mats.blue_enamel,Vector3.ZERO,.042)
 
 func _handle(pos:Vector3,width:float)->void:
  _box(pos+Vector3(-width*.45,0,0),Vector3(.032,.024,.037),mats.bronze,.006)
@@ -630,7 +689,7 @@ func _curtain(side:float)->void:
    for o in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
     var u=(i+o.x)/20.;var v=(j+o.y)/14.
     var outer=1.04
-    var inner=.65+.16*sin(v*PI)
+    var inner=.71+.15*sin(v*PI)
     var x=side*lerpf(outer,inner,u)
     var y=lerpf(2.35,.96,v)+.014*cos(u*TAU*5.)*v
     var z=-1.72+.043*cos(u*TAU*5.+v*.45)
@@ -644,7 +703,7 @@ func _curtain(side:float)->void:
  var hem=PackedVector3Array()
  for i in range(21):
   var u=float(i)/20.
-  hem.append(Vector3(side*lerpf(1.04,.65,u),.966+.014*cos(u*TAU*5.),-1.72+.043*cos(u*TAU*5.+.45)))
+  hem.append(Vector3(side*lerpf(1.04,.71,u),.966+.014*cos(u*TAU*5.),-1.72+.043*cos(u*TAU*5.+.45)))
  for i in range(hem.size()-1):_pipe(hem[i],hem[i+1],.008,mats.linen_edge)
  for i in range(10):
   var a=Vector3(side*lerpf(1.04,.82,float(i)/10.),1.33,-1.665+.005*sin(float(i)*PI))
@@ -728,18 +787,40 @@ func _detail()->void:
  _box(Vector3(-.04,1.23,1.832),Vector3(.075,.10,.022),mats.plastic,.01)
  _box(Vector3(-.04,1.23,1.816),Vector3(.044,.045,.016),mats.key,.006)
 
+# Folded broad leaf silhouette with pointed tip and raised midrib.
+func _leaf_mesh()->ArrayMesh:
+ if mesh_cache.has("leaf"):return mesh_cache["leaf"]
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for i in range(8):
+  for j in range(2):
+   for off in [Vector2(0,0),Vector2(1,1),Vector2(0,1),Vector2(0,0),Vector2(1,0),Vector2(1,1)]:
+    var u=(float(i)+off.x)/8.
+    var side=float(j)+off.y-1.
+    var width=pow(maxf(.001,sin(u*PI)),.78)*.50
+    var y=.17*sin(u*PI)-.12*absf(side)*width-.16*u*u
+    st.set_uv(Vector2((side+1.)*.5,u))
+    st.add_vertex(Vector3(side*width,y,u))
+ st.generate_normals();st.generate_tangents()
+ var mesh=st.commit();mesh_cache["leaf"]=mesh
+ return mesh
+
 func _plant(p:Vector3,radius:float)->void:
  _cyl(p+Vector3(0,radius*.7,0),radius*.72,radius*1.4,mats.terracotta,Vector3.ZERO,radius)
  _torus(p+Vector3(0,radius*1.39,0),radius,.009,mats.terracotta)
  _cyl(p+Vector3(0,radius*1.36,0),radius*.90,.014,mats.earth)
  for i in range(8):
   var a=i*TAU/8.
-  var stem=p+Vector3(sin(a)*radius*.8,radius*(2.5+rng.randf()),cos(a)*radius*.8)
-  _pipe(p+Vector3(0,radius*1.35,0),stem,.008,mats.green)
-  _ellipsoid(stem,Vector3(radius*.84,radius*.34,radius*1.55),mats.foliage,Vector3(.45,a,.35))
- for i in range(5):
-  var a=i*TAU/5.
-  _ellipsoid(p+Vector3(sin(a)*radius*.52,radius*3.6,cos(a)*radius*.52),Vector3(radius*.65,radius*.48,radius*.65),mats.red)
+  var stem=p+Vector3(sin(a)*radius*.48,radius*(2.4+rng.randf()),cos(a)*radius*.48)
+  _pipe(p+Vector3(0,radius*1.35,0),stem,.006,mats.green)
+  _piece(_leaf_mesh(),mats.foliage,stem,Vector3(-.25,a,.18),Vector3(radius*.94,radius*.85,radius*1.35))
+ for i in range(4):
+  var a=i*TAU/4.
+  var crown=p+Vector3(sin(a)*radius*.50,radius*(3.52+.2*sin(float(i))),cos(a)*radius*.50)
+  _pipe(p+Vector3(0,radius*1.35,0),crown,.005,mats.green)
+  for j in range(5):
+   var b=float(j)*TAU/5.+a
+   _ellipsoid(crown+Vector3(sin(b)*radius*.26,.002,cos(b)*radius*.26),Vector3(radius*.31,radius*.18,radius*.39),mats.red,Vector3(.32,b,0))
+  _ellipsoid(crown+Vector3(0,radius*.08,0),Vector3(radius*.18,radius*.12,radius*.18),mats.gold)
 
 # Authored local prop dressing. All additions stay on furniture / wall surfaces,
 # or fully inside the existing furniture collision footprints.
@@ -752,20 +833,24 @@ func _dressing()->void:
  vec2 q=abs(UV-vec2(.5));vec2 p=(UV-vec2(.5))*2.;
  float border=max(q.x,q.y);
  float diamond=abs(p.x)+abs(p.y);
- float weave=.012*sin(UV.x*820.)*cos(UV.y*540.);
- vec3 rust=vec3(.36,.125,.095);vec3 straw=vec3(.72,.50,.27);
- vec3 sage=vec3(.28,.39,.29);vec3 ink=vec3(.18,.22,.21);
- vec3 c=rust; 
- if(border>.465)c=ink;else if(border>.43)c=straw;else if(border>.38)c=ink;
- else if(border>.34){vec2 z=fract(UV*vec2(15.,11.))-.5;c=mix(ink,straw,1.-smoothstep(.29,.40,abs(z.x)+abs(z.y)));}
- else if(border>.315)c=straw;
- else if(diamond<.54)c=ink;
- else if(diamond<.61)c=straw;
- if(diamond<.46)c=sage;
- if(diamond<.30)c=straw;
- if(diamond<.20)c=rust;
+ float weave=.012*sin(UV.x*240.)*cos(UV.y*190.);
+ vec3 rust=vec3(.39,.17,.13);vec3 straw=vec3(.70,.53,.32);
+ vec3 sage=vec3(.33,.42,.33);vec3 ink=vec3(.20,.25,.23);
+ vec3 c=rust;
+ c=mix(c,ink,1.-smoothstep(.535,.55,diamond));
+ c=mix(c,straw,1.-smoothstep(.46,.473,diamond));
+ c=mix(c,sage,1.-smoothstep(.39,.403,diamond));
+ c=mix(c,straw,1.-smoothstep(.29,.303,diamond));
+ c=mix(c,rust,1.-smoothstep(.19,.203,diamond));
  vec2 v=abs(p)-vec2(.40,.35);
- if(length(v*vec2(1.,1.4))<.095)c=straw;
+ c=mix(c,straw,1.-smoothstep(.085,.102,length(v*vec2(1.,1.4))));
+ c=mix(c,straw,smoothstep(.310,.318,border));
+ vec2 z=fract(UV*vec2(15.,11.))-.5;
+ vec3 motif=mix(ink,straw,1.-smoothstep(.29,.40,abs(z.x)+abs(z.y)));
+ c=mix(c,motif,smoothstep(.333,.342,border));
+ c=mix(c,ink,smoothstep(.375,.383,border));
+ c=mix(c,straw,smoothstep(.426,.435,border));
+ c=mix(c,ink,smoothstep(.46,.468,border));
  ALBEDO=c+weave;ROUGHNESS=.96;
  }"""
  var textile=ShaderMaterial.new();textile.shader=carpet_shader
@@ -837,8 +922,6 @@ func _dressing()->void:
  _box(clock+Vector3(.016,.006,.040),Vector3(.041,.006,.002),mats.dark,.001,Vector3(0,0,.33))
  # Stitched blanket; piping, folded edge and broad striping register in close-up.
  var bed=Vector3(-1.65,0.,-.21)
- for i in range(5):
-  _box(bed+Vector3(0,.760,-.44+i*.048),Vector3(.92,.012,.006),mats.linen_edge,.0025)
  for x in [-.47,.47]:
   _box(bed+Vector3(x,.723,-.34),Vector3(.015,.042,.25),mats.quilt_edge,.006)
  # Natural dresser top: small suitcase with handle and reinforced corners.
@@ -856,6 +939,10 @@ func _hanging_coat(p:Vector3)->void:
  # Gravity-shaped heavy work jacket: shoulders, sleeves, seam, folded lapels.
  var main=_cloth("6b7560",Vector2(3.,4.))
  var seam=_cloth("3f4c38",Vector2.ONE)
+ _pipe(p+Vector3(0,.435,-.005),p+Vector3(0,.32,-.005),.009,mats.bronze)
+ _pipe(p+Vector3(0,.32,-.005),p+Vector3(-.15,.23,-.005),.013,mats.wood)
+ _pipe(p+Vector3(0,.32,-.005),p+Vector3(.15,.23,-.005),.013,mats.wood)
+ _pipe(p+Vector3(-.15,.23,-.005),p+Vector3(.15,.23,-.005),.009,mats.wood)
  _box(p,Vector3(.30,.54,.115),main,.052)
  _ellipsoid(p+Vector3(0,.240,.005),Vector3(.35,.15,.13),main)
  for side in [-1.,1.]:
@@ -884,18 +971,27 @@ func _yard()->void:
   for i in range(10):
    _box(Vector3(side*(.81+i*.77),-1.93,-4.78),Vector3(.72,.125,.10),mats.base_plaster,.008)
   for i in range(3):
-   _street_tree(Vector3(side*(2.85+i*2.85),-1.91,-5.18-rng.randf_range(0.,.42)),2.55+rng.randf_range(.15,.80),i+int(side))
+   _street_tree(Vector3(side*(3.75+i*2.85),-1.91,-5.18-rng.randf_range(0.,.42)),2.42+rng.randf_range(.15,.55),i+int(side))
  # Inset windows, sills, projecting cornices, corner pilasters and balcony rails.
- _street_house(Vector3(0.,-1.98,-14.5),8.65,3,mats.face_ochre,0)
- _street_house(Vector3(-8.65,-1.98,-16.3),7.75,4,mats.face_sage,1)
+ _street_house(Vector3(0.,-1.98,-14.5),8.65,2,mats.face_ochre,0)
+ _street_house(Vector3(-8.65,-1.98,-16.3),7.75,3,mats.face_sage,1)
  _street_house(Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
+ _box(Vector3(-5.3,1.1,-21.9),Vector3(10.0,6.1,2.1),mats.face_sage,.035)
+ _box(Vector3(-5.3,4.24,-21.9),Vector3(10.30,.16,2.3),mats.wood_dark,.020)
+ _box(Vector3(6.6,1.4,-23.1),Vector3(9.0,6.7,2.0),mats.face_cream,.032)
+ _box(Vector3(6.6,4.8,-23.1),Vector3(9.2,.16,2.25),mats.wood_dark,.02)
+ for i in range(5):
+  _facade_window(Vector3(-8.9+i*1.78,3.10,-20.71),i+58)
+  _facade_window(Vector3(3.2+i*1.68,3.65,-22.0),i+91)
  _box(Vector3(0,-1.935,-12.26),Vector3(2.1,.055,2.0),mats.sidewalk,.012)
  _street_bench(Vector3(1.4,-1.926,-4.50))
  _street_bench(Vector3(-4.3,-1.934,-11.1))
  _street_lantern(Vector3(-2.0,-1.900,-6.0),3.7)
  _street_lantern(Vector3(5.1,-1.90,-10.77),3.45)
  _street_lantern(Vector3(-7.3,-1.90,-10.77),3.7)
- _street_car(Vector3(1.05,-1.965,-9.27))
+ _street_car(Vector3(-2.7,-1.965,-9.27))
+ for i in range(7):
+  _box(Vector3(2.40,-1.974,-9.75+i*.48),Vector3(.66,.004,.26),mats.trim,.002)
  for side in [-1.,1.]:
   var pos=Vector3(side*2.8,-1.93,-4.60)
   _cyl(pos+Vector3(0,.26,0),.19,.47,mats.base_plaster,Vector3.ZERO,.23)
@@ -990,7 +1086,12 @@ func _street_tree(p:Vector3,h:float,seed:int)->void:
   for j in range(3):
    var ang=a+j*2.1
    var offset=Vector3(cos(ang)*h*.115,h*.09+float(j)*h*.045,sin(ang)*h*.115)
-   _ellipsoid(limb+offset,Vector3(h*.36,h*.34,h*.37),mats.street_leaf[posmod(seed+i+j,5)],Vector3(.09*j,a,.12))
+   var clump=limb+offset
+   _ellipsoid(clump,Vector3(h*.29,h*.29,h*.31),mats.street_leaf[posmod(seed+i+j,5)],Vector3(.09*j,a,.12))
+   for k in range(5):
+    var leaf_angle=ang+float(k)*TAU/5.
+    var leaf_pos=clump+Vector3(sin(leaf_angle)*h*.105,h*.043*(k%3),cos(leaf_angle)*h*.105)
+    _piece(_leaf_mesh(),mats.street_leaf[posmod(seed+i+j+k,5)],leaf_pos,Vector3(-.42+.18*k,leaf_angle,.3*sin(leaf_angle)),Vector3(h*.125,h*.1,h*.14))
  for j in range(3):
   var a=float(j)*TAU/3.
   _ellipsoid(top+Vector3(cos(a)*h*.12,h*.10,sin(a)*h*.1),Vector3(h*.37,h*.33,h*.40),mats.street_leaf[posmod(seed+j,5)],Vector3(.13*j,a,.22*j))
@@ -1056,14 +1157,14 @@ func _lighting()->void:
  world.environment=environment
  add_child(world)
  sun=DirectionalLight3D.new()
- sun.rotation_degrees=Vector3(-27,151,-4)
+ sun.rotation_degrees=Vector3(-39,24,-4)
  sun.light_energy=.43
  sun.shadow_enabled=false
  sun.light_cull_mask=2
  sun.directional_shadow_max_distance=13.
  add_child(sun)
  window_light=OmniLight3D.new()
- window_light.position=Vector3(.05,1.86,-1.59)
+ window_light.position=Vector3(.05,1.76,-1.24)
  window_light.omni_range=5.0
  window_light.omni_attenuation=1.45
  window_light.light_energy=.50
@@ -1075,21 +1176,21 @@ func _lighting()->void:
  lamp.position=Vector3(0,2.10,.10)
  lamp.omni_range=4.7
  lamp.omni_attenuation=1.5
- lamp.light_energy=.60
+ lamp.light_energy=.47
  lamp.light_color=Color("ffe4c5")
  lamp.light_cull_mask=1
- lamp.shadow_enabled=not low_quality
+ lamp.shadow_enabled=false
  add_child(lamp)
  # Light emerges from underneath the physical green desk shade and is
  # aimed onto the notebook/keyboard, not a global warm overlay.
  desk_lamp=SpotLight3D.new()
- desk_lamp.position=Vector3(.35,.995,-1.62)
+ desk_lamp.position=Vector3(.47,1.10,-1.655)
  desk_lamp.spot_range=1.65
  desk_lamp.spot_angle=55.
  desk_lamp.spot_attenuation=1.15
  desk_lamp.spot_angle_attenuation=1.7
  desk_lamp.light_color=Color("ffd3a7")
- desk_lamp.light_energy=.70
+ desk_lamp.light_energy=.54
  desk_lamp.light_cull_mask=1
  desk_lamp.shadow_enabled=false
  add_child(desk_lamp)
@@ -1105,15 +1206,15 @@ func set_phase(phase:String)->void:
    environment.ambient_light_color=Color("cacdd1");environment.ambient_light_energy=.27
    sun.light_color=Color("a7bddf");sun.light_energy=.19
    window_light.light_color=Color("91b5e3");window_light.light_energy=.33
-   lamp.light_color=Color("ffe5c5");lamp.light_energy=.79
-   desk_lamp.light_color=Color("ffd8ad");desk_lamp.light_energy=.72
+   lamp.light_color=Color("ffe5c5");lamp.light_energy=.48
+   desk_lamp.light_color=Color("ffd8ad");desk_lamp.light_energy=.60
    lantern_power=1.18
    window_power=.94
   "dawn":
    sky.sky_top_color=Color("7996b0");sky.sky_horizon_color=Color("e7c2a8")
    environment.ambient_light_color=Color("e1e0d9");environment.ambient_light_energy=.41
    sun.light_color=Color("f7dfc8");sun.light_energy=.65
-   window_light.light_color=Color("cbe4ef");window_light.light_energy=.73
+   window_light.light_color=Color("cbe4ef");window_light.light_energy=.60
    lamp.light_color=Color("ffe5c7");lamp.light_energy=.11
    desk_lamp.light_color=Color("ffe0bc");desk_lamp.light_energy=.14
    lantern_power=.28
@@ -1121,8 +1222,8 @@ func set_phase(phase:String)->void:
   "day":
    sky.sky_top_color=Color("6b96b5");sky.sky_horizon_color=Color("dce5e2")
    environment.ambient_light_color=Color("ede7da");environment.ambient_light_energy=.44
-   sun.light_color=Color("fff3df");sun.light_energy=.92
-   window_light.light_color=Color("e2eff5");window_light.light_energy=.78
+   sun.light_color=Color("fff3df");sun.light_energy=.86
+   window_light.light_color=Color("e2eff5");window_light.light_energy=.55
    lamp.light_color=Color("ffe9ca");lamp.light_energy=.025
    desk_lamp.light_color=Color("ffe5c1");desk_lamp.light_energy=.055
   _:
@@ -1131,10 +1232,10 @@ func set_phase(phase:String)->void:
    sun.light_color=Color("f7cba2");sun.light_energy=.52
    window_light.light_color=Color("b1cbeb");window_light.light_energy=.46
    lamp.light_color=Color("ffe1bd");lamp.light_energy=.70
-   desk_lamp.light_color=Color("ffd3a7");desk_lamp.light_energy=.68
+   desk_lamp.light_color=Color("ffd3a7");desk_lamp.light_energy=.59
    lantern_power=.65
    window_power=.58
- lamp.shadow_enabled=not low_quality and lamp.light_energy>.20
+ lamp.shadow_enabled=false
  mats.street_lit.emission_energy_multiplier=lantern_power*.72
  mats.house_lit.emission_energy_multiplier=window_power
  for practical in street_lights:
