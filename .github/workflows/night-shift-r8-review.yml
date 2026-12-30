@@ -1,0 +1,176 @@
+name: Night Shift | R8 production art and wet lighting A/B
+on:
+  push:
+    branches: ['qa/ns-r8-visual-review']
+    paths: ['.github/workflows/night-shift-r8-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [logic, benchmark]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 60
+      - name: Materialize reviewed 20-file overlay
+        run: |
+          set -euo pipefail
+          [[ "$(git merge-base HEAD 9dd2f13a2b56b50a15ae6cf1cddedadc173a3758)" == 9dd2f13a2b56b50a15ae6cf1cddedadc173a3758 ]]
+          cat qa-r7/payload-*.b64 | base64 -d > "$RUNNER_TEMP/r7.tar.gz"
+          printf '%s  %s\n' 8c54875cc63ce8b53227564f3b94fecc3e4ed68dee17d0edae828978db8602a2 "$RUNNER_TEMP/r7.tar.gz" | sha256sum -c
+          python3 - "$RUNNER_TEMP/r7.tar.gz" <<'PY'
+          import tarfile,pathlib,sys
+          with tarfile.open(sys.argv[1]) as t:
+              entries=t.getmembers()
+              assert len(entries)==20
+              for f in entries:
+                  p=pathlib.PurePosixPath(f.name)
+                  assert f.isfile() and not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests')
+              t.extractall('.',filter='data')
+          PY
+      - name: Apply exact frozen geometry and original collision shapes
+        run: |
+          set -euo pipefail
+          cat qa-r7/geometry-[0-9][0-9].b64 | base64 -d > "$RUNNER_TEMP/geom.tar"
+          printf '%s  %s\n' 65f874e5d6b599a351854f60dd392f106dbb47cbe2fe60e3a70aece87ec727b6 "$RUNNER_TEMP/geom.tar" | sha256sum -c
+          cat qa-r7/geometry-fix-*.b64 | base64 -d > "$RUNNER_TEMP/geom-fix.tar"
+          printf '%s  %s\n' fe6ce507676e2c5bfbe9bba37c80db577858aa5e5f55a4f891091391d0679d0b "$RUNNER_TEMP/geom-fix.tar" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/geom" "$RUNNER_TEMP/geom-fix"
+          python3 - "$RUNNER_TEMP/geom.tar" "$RUNNER_TEMP/geom" "$RUNNER_TEMP/geom-fix.tar" "$RUNNER_TEMP/geom-fix" <<'PY'
+          import tarfile,pathlib,sys,json,subprocess,hashlib,os,tempfile
+          out=pathlib.Path(sys.argv[2])
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          with tarfile.open(sys.argv[1]) as t:
+              entries=t.getmembers()
+              for e in entries:
+                  assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                  assert e.isfile() or e.isdir()
+              t.extractall(out,filter='data')
+          m=json.loads((out/'manifest.json').read_text())
+          assert m['expected_sha']=='9dd2f13a2b56b50a15ae6cf1cddedadc173a3758' and len(m['files'])==25
+          fix=pathlib.Path(sys.argv[4])
+          with tarfile.open(sys.argv[3]) as t:
+              for e in t.getmembers():
+                  assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                  assert e.isfile() or e.isdir()
+              t.extractall(fix,filter='data')
+          fm=json.loads((fix/'manifest.json').read_text())
+          corrected={'assets/jobs/guard/keeper-tea-counter-r11.glb','assets/jobs/guard/supply/cabinet-r11.glb'}
+          assert fm['expected_sha']==m['expected_sha'] and {r['path'] for r in fm['files']}==corrected
+          rows=[(r,out) for r in m['files'] if r['path'] not in corrected]+[(r,fix) for r in fm['files']]
+          assert len(rows)==25
+          for r,origin in rows:
+              p=pathlib.Path(r['path']); assert not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests','tools','docs')
+              source=origin/r['blob']; assert sha(source)==r['blob_sha256']
+              if r['original_sha256']: assert p.is_file() and sha(p)==r['original_sha256'],str(p)
+              else: assert not p.exists(),str(p)
+              p.parent.mkdir(parents=True,exist_ok=True)
+              fd,name=tempfile.mkstemp(dir=p.parent);os.close(fd);tmp=pathlib.Path(name)
+              cmd=['zstd','-q','-d','-f']
+              if r['codec']=='zstd-delta':cmd+=['--patch-from='+str(p)]
+              else:assert r['codec']=='zstd'
+              subprocess.run(cmd+[str(source),'-o',str(tmp)],check=True)
+              assert tmp.stat().st_size==r['size'] and sha(tmp)==r['sha256']
+              tmp.chmod(0o755 if r['mode']=='100755' else 0o644);os.replace(tmp,p)
+          print('Verified and applied all 25 geometry changes')
+          PY
+      - name: Apply exact R8 surface, lighting, models and district overlay
+        run: |
+          set -euo pipefail
+          [[ "$(git merge-base HEAD 868493cb93d7602f060a87f1d42b22b669d52bc0)" == 868493cb93d7602f060a87f1d42b22b669d52bc0 ]]
+          cat qa-r8/payload-*.b64 | base64 -d > "$RUNNER_TEMP/r8.tar"
+          cat qa-r8/supp-*.b64 | base64 -d > "$RUNNER_TEMP/r8-supp.tar"
+          printf '%s  %s\n' 3d0bfe1f76f6b1d5dab42049296ba49b5c096115c0006675338cb6e2aac3361b "$RUNNER_TEMP/r8.tar" 898d076af080df01f57c8f3727e6dd2a4d6e7538570f86995f1ba1a09f1d72a2 "$RUNNER_TEMP/r8-supp.tar" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/r8" "$RUNNER_TEMP/r8-supp"
+          python3 - "$RUNNER_TEMP/r8.tar" "$RUNNER_TEMP/r8" "$RUNNER_TEMP/r8-supp.tar" "$RUNNER_TEMP/r8-supp" <<'PY'
+          import tarfile,pathlib,sys,json,subprocess,hashlib,os,tempfile
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          seen=set()
+          for archive,loc,count in [(sys.argv[1],sys.argv[2],48),(sys.argv[3],sys.argv[4],8)]:
+              out=pathlib.Path(loc)
+              with tarfile.open(archive) as t:
+                  for e in t.getmembers():
+                      assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                      assert e.isfile() or e.isdir()
+                  t.extractall(out,filter='data')
+              m=json.loads((out/'manifest.json').read_text())
+              assert m['expected_sha']=='868493cb93d7602f060a87f1d42b22b669d52bc0' and len(m['files'])==count
+              for r in m['files']:
+                  p=pathlib.Path(r['path']); assert not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests','tools','docs') and str(p) not in seen
+                  seen.add(str(p))
+                  source=out/r['blob']; assert sha(source)==r['blob_sha256']
+                  if r['original_sha256']: assert p.is_file() and sha(p)==r['original_sha256'],str(p)
+                  else: assert not p.exists(),str(p)
+                  p.parent.mkdir(parents=True,exist_ok=True)
+                  fd,name=tempfile.mkstemp(dir=p.parent);os.close(fd);tmp=pathlib.Path(name)
+                  cmd=['zstd','-q','-d','-f']
+                  if r['codec']=='zstd-delta':cmd+=['--patch-from='+str(p)]
+                  else:assert r['codec']=='zstd'
+                  subprocess.run(cmd+[str(source),'-o',str(tmp)],check=True)
+                  assert tmp.stat().st_size==r['size'] and sha(tmp)==r['sha256']
+                  tmp.chmod(0o755 if r['mode']=='100755' else 0o644);os.replace(tmp,p)
+          print('Verified and applied all',len(seen),'R8 files')
+          PY
+      - name: Checked Godot 4.7.2 and compatibility renderer
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/nightshift-art-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+          if [[ "${{ matrix.group }}" != logic ]]; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri; fi
+      - name: Import exact project
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"; mkdir -p "$out/captures" "$out/xdg"/{data,config,cache}
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+      - name: Wide viewport and lighting logic regression
+        if: matrix.group == 'logic'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache"
+          timeout 240 godot --headless --path . --script tests/nightshift/wide_guard_layout.gd -- --nightshift-test 2>&1 | tee "$out/layout.log"
+          timeout 240 godot --headless --path . --script tests/guard_dark_yard.gd 2>&1 | tee "$out/dark.log"
+          timeout 240 godot --headless --path . --script tests/nightshift/art_runtime_lighting.gd -- --nightshift-test wide 2>&1 | tee "$out/route.log"
+          timeout 160 godot --headless --path . --script tests/nightshift/art_r8_materials.gd 2>&1 | tee "$out/r8-extra-0.log"
+          timeout 160 godot --headless --path . --script tests/nightshift/art_furniture_finish.gd 2>&1 | tee "$out/r8-extra-1.log"
+          timeout 160 godot --headless --path . --script tests/nightshift/art_workshop_finish.gd 2>&1 | tee "$out/r8-extra-2.log"
+          timeout 160 godot --headless --path . --script tests/nightshift/environment_district_r8.gd 2>&1 | tee "$out/r8-extra-3.log"
+          timeout 160 godot --headless --path . --script tests/nightshift/art/foliage.gd 2>&1 | tee "$out/r8-extra-4.log"
+          timeout 160 godot --headless --path . --script tests/guard_repair_yard.gd 2>&1 | tee "$out/r8-extra-5.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
+      - name: Actual wide 20:9 gameplay route and capture
+        if: matrix.group == 'wide'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1200x540 --path . --script tests/nightshift/art_runtime_lighting.gd -- --nightshift-test wide "capture=$out/captures" 2>&1 | tee "$out/route.log"
+      - name: Actual visual art benchmark
+        if: matrix.group == 'benchmark'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" LIBGL_ALWAYS_SOFTWARE=1 NIGHTSHIFT_ART_CAPTURE_DIR="$out/captures"
+          export NIGHTSHIFT_ART_CAPTURE_FILTER="01b-workshop-day,01c-workshop-reference-angle,01d-workshop-no-film,01e-workshop-wet-blackout,02-front-day,03-front-night,03b-front-blackout,06-booth-exterior,07-interior-lit,08-interior-blackout,07c-interior-props"
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r8-combined-${{ matrix.group }}
+          path: |
+            ${{ runner.temp }}/r7-proof/*.log
+            ${{ runner.temp }}/r7-proof/captures
+          if-no-files-found: warn
+          retention-days: 7
