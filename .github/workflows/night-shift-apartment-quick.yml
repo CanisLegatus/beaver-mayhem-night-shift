@@ -28,6 +28,13 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Check compiled apartment scripts explicitly
+        run: |
+          set -euo pipefail
+          for script in scripts/nightshift/apartment_geometry.gd scripts/nightshift/apartment.gd tests/nightshift/apartment_quick_capture.gd; do
+            godot --headless --check-only -s "res://$script" 2>&1 | tee "$RUNNER_TEMP/check-$(basename "$script").log"
+            if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/check-$(basename "$script").log"; then exit 1; fi
+          done
       - name: Capture actual room and verify movement, collision and door
         run: |
           set -euo pipefail
