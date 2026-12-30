@@ -2,7 +2,7 @@ name: Night Shift | real company issue route and native proof
 on:
   push:
     branches: ['qa/ns-company-loan-026']
-    paths: ['.github/workflows/night-shift-company-loan-proof.yml','scripts/nightshift/company_cell.gd','scripts/nightshift/campaign_loan.gd','scripts/nightshift/root.gd','tools/release/night-shift-company-loan-route.gd','tools/release/night-shift-company-loan-visual.gd']
+    paths: ['.github/workflows/night-shift-company-loan-proof.yml']
 permissions:
   contents: read
 jobs:
@@ -69,7 +69,7 @@ jobs:
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log";then exit 1;fi
           mkdir -p "$NS_LOAN_CAPTURE_DIR"
-          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s tools/release/night-shift-company-loan-visual.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/loan-visual.log"
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s tools/release/night-shift-company-loan-visual.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/loan-visual.log"
           grep -Fxq 'NIGHT_SHIFT_COMPANY_LOAN_VISUAL_OK' "$RUNNER_TEMP/loan-visual.log"
           test -s "$NS_LOAN_CAPTURE_DIR/day${NS_LOAN_DAY}-issue-tray.png"
           test -s "$NS_LOAN_CAPTURE_DIR/day${NS_LOAN_DAY}-issued.png"
