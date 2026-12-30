@@ -1,7 +1,7 @@
-name: Night Shift | packed pause and resume regression
+name: Night Shift | packed new game profile regression
 on:
   push:
-    branches: ['qa/ns-pause-024']
+    branches: ['qa/ns-profile-reset-024']
     paths: ['.github/workflows/night-shift-pause-review.yml']
 permissions:
   contents: read
@@ -40,6 +40,7 @@ jobs:
           grep -Fxq 'NIGHT_SHIFT_PACKED_AUDIO_OK' "$RUNNER_TEMP/packed-audio.log"
           grep -Fxq 'NIGHT_SHIFT_PACKED_NEW_SHIFT_OK' "$RUNNER_TEMP/packed-audio.log"
           grep -Fxq 'NIGHT_SHIFT_PACKED_PAUSE_OK' "$RUNNER_TEMP/packed-audio.log"
+          grep -Fxq 'NIGHT_SHIFT_PACKED_NEW_GAME_OK' "$RUNNER_TEMP/packed-audio.log"
           grep -Fxq 'NIGHT_SHIFT_PACKED_BOOT_OK' "$RUNNER_TEMP/packed-audio.log"
           if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/packed-audio.log"; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
