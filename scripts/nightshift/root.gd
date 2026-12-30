@@ -38,6 +38,9 @@ var save_serial:=0
 var active_loader:Control
 var current_request:=0
 var save_path:=SAVE
+# Empty id keeps legacy leisure-room saves compatible. A fresh game receives
+# its own namespace so an old independent backgammon match cannot reappear.
+var profile_id:=""
 var saving_allowed:=true
 var guard_manual:Control
 var pause_hud:Control
@@ -107,6 +110,7 @@ func show_menu()->void:
  if ResourceLoader.exists(ROOMS.backgammon):games.insert(4,{"id":"backgammon","label":"Нарды"})
  menu.configure_games(games)
  menu.start_requested.connect(start_shift)
+ menu.new_game_requested.connect(start_new_game)
  menu.continue_requested.connect(continue_shift)
  menu.quit_requested.connect(func():save_local();get_tree().quit())
  if menu.has_signal("game_requested"):menu.game_requested.connect(open_activity)
@@ -127,6 +131,22 @@ func start_shift()->void:
  serial+=1
  var seed:=randi_range(1,0x7ffffffe);shift=Night.create_shift(posmod(seed,10000),seed)
  save_local();_mount_shift()
+func start_new_game()->void:
+ # Only the confirmed menu action invokes this. Join any older autosave
+ # before resetting, so a stale worker cannot overwrite the new profile.
+ if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity) or is_instance_valid(active_loader):return
+ _finish_save_worker()
+ money=250;serial=0;completed=0;shift={}
+ guard_stock=GuardSupply.fresh();card_games=CardStore.fresh();inventory=Inventory.new()
+ jigota_charge=Charge.new();jigota_charge.refill();jigota_previous_maze=""
+ manual_bookmark=0;kitchen_sim=null;save_elapsed=0.
+ profile_id=Crypto.new().generate_random_bytes(16).hex_encode()
+ start_shift()
+
+func backgammon_save_path()->String:
+ if profile_id.is_empty():return "user://nightshift-backgammon-v1.dat"
+ return "user://nightshift-backgammon-v1-"+profile_id+".dat"
+
 func continue_shift()->void:
  if shift.is_empty():start_shift();return
  _mount_shift()
@@ -306,7 +326,7 @@ func end_loading(screen:Control)->void:
  if active_loader==screen:active_loader=null
  _dispose(screen)
 func snapshot()->Dictionary:
- return {"schema":1,"money":money,"serial":serial,"completed":completed,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
+ return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
 # Autosave does not perform I/O in the active shift. The main thread takes a
 # pure Variant snapshot; the worker owns only immutable data and path strings.
 # At explicit checkpoints join the worker before writing the newest version.
@@ -342,6 +362,8 @@ func restore_local()->void:
  if file==null or file.get_length()>16*1024*1024:return
  var data:Variant=file.get_var(false)
  if not data is Dictionary or data.get("schema")!=1:return
+ var saved_profile:=str(data.get("profile_id",""))
+ profile_id=saved_profile if saved_profile.length()==32 and saved_profile.is_valid_hex_number(false) else ""
  money=clampi(int(data.get("money",250)),0,100000000);serial=maxi(0,int(data.get("serial",0)));completed=clampi(int(data.get("completed",0)),0,serial)
  guard_stock=GuardSupply.restore(data.get("guard_stock"));card_games=CardStore.restore(data.get("card_games"));inventory.restore(data.get("inventory",{}) if data.get("inventory") is Dictionary else {})
  jigota_charge.restore(data.get("jigota_charge"));jigota_previous_maze=str(data.get("jigota_previous_maze",""));manual_bookmark=maxi(0,int(data.get("manual_bookmark",0)))
