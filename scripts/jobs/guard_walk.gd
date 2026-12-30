@@ -520,13 +520,8 @@ func render(dt:float)->void:
  if not active:return
  # Only interpolate adjacent fixed physics samples; don't chase world
  # position with a second low-pass camera. Orientation is raw finger look.
- var fraction:=clampf(Engine.get_physics_interpolation_fraction(),0.,1.)
- var eye:=previous_position.lerp(current_position,fraction)
- var traveled:=horizontal(previous_position,current_position)
- var motion:=traveled*Engine.physics_ticks_per_second
- var stride_at_eye:=total_distance-traveled*(1.-fraction)
- var bob:=.010*sin(stride_at_eye/STEP_DISTANCE*TAU) if motion>.06 else 0.
- foot_bob=lerpf(foot_bob,bob,1.-exp(-dt*18.))
- var target:=Transform3D(head.wanted.basis,eye+Vector3.UP*(EYE_HEIGHT+foot_bob))
+ var eye:=FPS.render_eye(previous_position,current_position,total_distance,foot_bob,dt)
+ foot_bob=eye.w
+ var target:=Transform3D(head.wanted.basis,Vector3(eye.x,eye.y,eye.z))
  if not t.camera.transform.is_equal_approx(target):t.camera.transform=target
  if is_instance_valid(t.salt) and t.salt.blend<=0.:t.camera.fov=65.
