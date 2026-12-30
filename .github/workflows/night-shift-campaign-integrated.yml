@@ -1,4 +1,4 @@
-name: Night Shift | integrated campaign and controls QA
+name: Night Shift | final campaign and Durak gaze regression
 on:
   push:
     branches: ['qa/ns-campaign-integrated-025']
