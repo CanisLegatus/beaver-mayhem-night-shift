@@ -9,6 +9,7 @@ var games: Array = []
 var progress: Dictionary = {}
 var selected: Dictionary = {}
 var read_only := false
+var compact_choices := false
 var deal_number := 0
 var use_deal_number := false
 var replay_origin := "random"
@@ -22,7 +23,10 @@ var controls: VBoxContainer
 var query := ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_theme_stylebox_override("panel",Style.panel(Style.DARK,0,10))
+	var casing:=Style.panel(Color("#16263b") if compact_choices else Style.DARK,12 if compact_choices else 0,10)
+	if compact_choices:
+		casing.set_border_width_all(1);casing.border_color=Style.GOLD
+	add_theme_stylebox_override("panel",casing)
 	if not resized.is_connected(_layout):
 		resized.connect(_layout)
 	if get_child_count() == 0:
@@ -49,12 +53,13 @@ func _top(root: VBoxContainer, title: String, back: Callable) -> void:
 func _shelf() -> void:
 	var root := _column()
 	_top(root,"Книжная полка" if read_only else "Карточный стол",func():close_requested.emit())
-	var query_field := LineEdit.new()
-	query_field.placeholder_text = "Найти игру или книгу…"
-	query_field.text = query
-	query_field.custom_minimum_size.y = 39
-	root.add_child(query_field)
-	query_field.text_changed.connect(func(t):query=t;_populate())
+	if not compact_choices:
+		var query_field := LineEdit.new()
+		query_field.placeholder_text = "Найти игру или книгу…"
+		query_field.text = query
+		query_field.custom_minimum_size.y = 39
+		root.add_child(query_field)
+		query_field.text_changed.connect(func(t):query=t;_populate())
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -68,15 +73,15 @@ func _shelf() -> void:
 	_layout()
 func _layout() -> void:
 	if is_instance_valid(grid):
-		grid.columns = clampi(floori((size.x-28)/191.0),1,5)
+		grid.columns = 2 if compact_choices else clampi(floori((size.x-28)/191.0),1,5)
 func _populate() -> void:
 	Style.clear(grid)
-	var volumes := [{"id":"encyclopedia","title":"Энциклопедия карточных игр","description":"Колода, термины и первые ходы"}]+games
+	var volumes: Array = games if compact_choices else [{"id":"encyclopedia","title":"Энциклопедия карточных игр","description":"Колода, термины и первые ходы"}]+games
 	for info in volumes:
 		if not query.strip_edges().is_empty() and not (str(info.title)+" "+str(info.id)+" "+str(info.get("description",""))).to_lower().contains(query.strip_edges().to_lower()):
 			continue
 		var b := Style.button("",_detail.bind(info))
-		b.custom_minimum_size = Vector2(158,105)
+		b.custom_minimum_size = Vector2(194,50) if compact_choices else Vector2(158,105)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.tooltip_text = str(info.title)
 		b.accessibility_name = str(info.title)
@@ -89,7 +94,7 @@ func _populate() -> void:
 		row.offset_bottom = -7
 		row.mouse_filter = MOUSE_FILTER_IGNORE
 		b.add_child(row)
-		_cover(row,str(info.get("book_id",info.id)),Vector2(54,73))
+		_cover(row,str(info.get("book_id",info.id)),Vector2(27,36) if compact_choices else Vector2(54,73))
 		var l := Style.label(str(info.title),16)
 		l.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(l)
@@ -120,16 +125,18 @@ func _detail(info: Dictionary) -> void:
 	controls = VBoxContainer.new()
 	controls.size_flags_horizontal = SIZE_EXPAND_FILL
 	sc.add_child(controls)
-	var hero := HBoxContainer.new()
-	controls.add_child(hero)
-	_cover(hero,str(info.get("book_id",info.id)),Vector2(84,108))
-	var desc := VBoxContainer.new()
-	desc.size_flags_horizontal = SIZE_EXPAND_FILL
-	hero.add_child(desc)
-	desc.add_child(Style.label(str(info.description),17))
-	desc.add_child(Style.label("Игроки: %s   ·   Сложность: %s\nОколо %s мин   ·   Влияние удачи: %s" % [_pretty(info.players),_rating(info.difficulty),_pretty(info.minutes),_rating(info.luck)],15,Style.MUTED))
+	if not compact_choices:
+		var hero := HBoxContainer.new()
+		controls.add_child(hero)
+		_cover(hero,str(info.get("book_id",info.id)),Vector2(84,108))
+		var desc := VBoxContainer.new()
+		desc.size_flags_horizontal = SIZE_EXPAND_FILL
+		hero.add_child(desc)
+		desc.add_child(Style.label(str(info.description),17))
+		desc.add_child(Style.label("Игроки: %s   ·   Сложность: %s\nОколо %s мин   ·   Влияние удачи: %s" % [_pretty(info.players),_rating(info.difficulty),_pretty(info.minutes),_rating(info.luck)],15,Style.MUTED))
+	else:controls.add_child(Style.label(str(info.description),15,Style.MUTED))
 	controls.add_child(Style.button("Открыть руководство",func():book_requested.emit(str(selected.get("book_id",selected.id)))))
-	controls.add_child(Style.label("Правила и режим",16,Style.GOLD))
+	if not compact_choices:controls.add_child(Style.label("Правила и режим",16,Style.GOLD))
 	variant_select = OptionButton.new()
 	variant_select.custom_minimum_size.y = 42
 	controls.add_child(variant_select)
@@ -151,7 +158,8 @@ func _detail(info: Dictionary) -> void:
 	controls.add_child(number)
 	number.text_changed.connect(func(_s):_mode_changed())
 	launch = Style.button("Начать партию",_choose)
-	controls.add_child(launch)
+	if compact_choices:root.add_child(launch)
+	else:controls.add_child(launch)
 	variant_select.item_selected.connect(func(_i):_fill_modes())
 	_fill_modes()
 func _fill_modes() -> void:

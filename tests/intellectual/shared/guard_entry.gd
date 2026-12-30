@@ -1,12 +1,26 @@
 extends "res://tests/guard_walk_runtime.gd"
 const Context=preload("res://tests/guard_context_fixture.gd")
 const Store=preload("res://scripts/intellectual/shared/store.gd")
-func target_key(venue,key:String)->void:
- var target:Vector3=venue.targets()[key][0]
- walker.active=true;walker.suspended=false;walker._reset_motion(Vector3(1.71,.032,-3.72));walker._set_outdoor(false)
+func target_desk()->void:
+ var target:Vector3=table.board_world(Vector3(0.,.85,0.))
+ walker.active=true;walker.suspended=false;walker._reset_motion(Vector3(.24,.032,-2.90));walker._set_outdoor(false)
  var eye:Vector3=walker.body.position+Vector3.UP*walker.EYE_HEIGHT
  var pose:=Transform3D(Basis.looking_at(target-eye,Vector3.UP),eye)
  table.camera.transform=pose;head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+func pick_private(caption:String)->bool:
+ if table.guard_overlay_kind!="kit_picker" or not is_instance_valid(table.guard_overlay):return false
+ for node in table.guard_overlay.find_children("*","Button",true,false):
+  if node is Button and node.text.begins_with(caption):
+   await button(node);return true
+ return false
+func fullscreen_swipe(from:Vector2,to:Vector2)->void:
+ var t:=InputEventScreenTouch.new();t.index=13;t.position=from;t.pressed=true
+ root.push_input(t,true);await process_frame
+ for i in range(1,7):
+  var d:=InputEventScreenDrag.new();d.index=13;d.position=from+(to-from)*float(i)/6.;d.relative=(to-from)/6.
+  root.push_input(d,true);await wait(.025)
+ var end:=InputEventScreenTouch.new();end.index=13;end.position=to;end.pressed=false
+ root.push_input(end,true);await process_frame
 func await_host(venue)->void:
  var until:=Time.get_ticks_msec()+15000
  while Time.get_ticks_msec()<until:
@@ -28,30 +42,26 @@ func _test()->void:
   if arg.begins_with("capture="):pictures=arg.trim_prefix("capture=")
  g=Game.new();g.saving_allowed=false;root.add_child(g);await process_frame
  await button(g.menu._new)
- table=g.table
- var graphics:=DisplayServer.get_name()!="headless"
- if graphics:table.viewport.disable_3d=true;sparse_capture=true
- var started:=Time.get_ticks_msec()
- while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<180000:await process_frame
- if table.has_meta("guard_warming"):printerr("FAIL guard warm did not complete");quit(1);return
- if graphics:table.viewport.disable_3d=false;table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ var graphics:=DisplayServer.get_name()!="headless";sparse_capture=graphics
+ table=await preload("res://tests/nightshift/owned_guard_fixture.gd").enter(self,g,graphics)
+ if not is_instance_valid(table):printerr("FAIL actual apartment door/guard warm handoff");quit(1);return
  head=table.head_look;flow=table.supply;walker=head.walk
  check(Context.checked_in(table),"original guard check-in")
  if graphics:table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
  var venue=table.intellectual_venue
- check(is_instance_valid(venue) and is_instance_valid(venue.cabinet),"real guard cabinet mounted")
- if not is_instance_valid(venue) or not is_instance_valid(venue.cabinet):quit(1);return
- check(venue.targets().size()==21,"21 physical addressable cases")
- var key:="int_slot_rubik"
- target_key(venue,key)
- check(head.tool==key,"actual camera context targets Rubik case")
- await native_frame("intellectual-guard-cabinet")
- # Context dispatch, not a separately opened fake room.
- await button(head.primary);await await_host(venue)
- check(is_instance_valid(venue.host) and venue.host._ready_session,"picked real case and mounted held object in same camera")
+ check(is_instance_valid(venue) and not is_instance_valid(venue.cabinet) and venue.targets().is_empty(),"no free physical cabinet")
+ if not is_instance_valid(venue):quit(1);return
+ var id:String=g.inventory.grant_game_kit("rubik")
+ var fifteen_id:String=g.inventory.grant_game_kit("fifteen")
+ check(not id.is_empty() and not fifteen_id.is_empty() and g.inventory.game_kit(id).location=="inventory","private owned kit fixtures")
+ target_desk()
+ check(head.tool=="table_solo","actual camera context targets physical desk")
+ await button(head.primary)
+ check(await pick_private("Кубик Рубика"),"actual picker places owned Rubik")
+ await await_host(venue)
+ check(is_instance_valid(venue.host) and venue.host._ready_session,"mounted held object in same camera")
  if not is_instance_valid(venue.host) or not venue.host._ready_session:quit(1);return
- var id:String=venue.held_id
- check(venue.anchor.get_parent()==table.camera and venue.cabinet.instance_for(key).is_empty() and not venue.cabinet._cases.rubik.visible,"held case removed from cabinet")
+ check(venue.anchor.get_parent()==table.camera and g.inventory.game_kit_at("solo").id==id,"same held owned item bound to physical desk")
  var host=venue.host;var before:Dictionary=host.record.state.duplicate(true)
  var choices:Array=host.provider.legal_actions(before,0)
  check(not choices.is_empty() and host.action_requested(choices[0]),"actual twisty action accepted")
@@ -72,38 +82,33 @@ func _test()->void:
   var release:=InputEventScreenTouch.new();release.index=12;release.position=px;release.pressed=false;venue.input(release)
   var until:=Time.get_ticks_msec()+5000
   while venue.book_reader.is_transitioning() and Time.get_ticks_msec()<until:await process_frame
-  check(not venue.book_reader.is_inspecting(),"tap physical book cover opens pages in same world")
+  check(not venue.book_reader.is_inspecting() and venue.book_reader.is_fullscreen(),"tap physical book cover opens isolated reader in same world context")
   await native_frame("intellectual-guard-book-open")
-  await swipe_venue(venue,Vector2(0,100),Vector2(18,400))
+  await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94))
   until=Time.get_ticks_msec()+5000
   while is_instance_valid(venue.book_reader) and venue.book_reader.is_transitioning() and Time.get_ticks_msec()<until:await process_frame
   check(is_instance_valid(venue.book_reader) and venue.book_reader.is_inspecting(),"downward gesture closes physical book")
-  await swipe_venue(venue,Vector2(0,100),Vector2(18,400))
+  await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94))
   check(not is_instance_valid(venue.book_reader),"second downward gesture puts book away")
  await wait(.10)
  check(host.record.state==saved,"opening book did not destroy puzzle")
  table.close_guard_overlay();await await_camera_ready()
  check(venue.data.instances[id].state==saved,"close preserves exact instance state")
- check(venue.return_to_cabinet(),"returned same instance to shelf")
- target_key(venue,key);await wait(.25);head.refresh()
- print("reacquire tool=",head.tool," active=",walker.active," looking=",head.looking," transition=",table.view_in_motion," modal=",table.guard_overlay_open())
- check(head.tool==key,"reacquire original physical case")
- await button(head.primary);await await_host(venue)
+ check(table.take_table_kit("solo") and g.inventory.game_kit(id).location=="inventory","returned same instance to bag")
+ target_desk();await wait(.25);head.refresh()
+ check(head.tool=="table_solo","reacquire original physical kit at desk")
+ await button(head.primary);check(await pick_private("Кубик Рубика"),"re-place original owned Rubik");await await_host(venue)
  check(is_instance_valid(venue.host) and venue.host.record.id==id and venue.host.record.state==saved,"same ID and state restored")
  table.close_guard_overlay();await await_camera_ready()
- check(venue.return_to_cabinet(),"returned held cube after second inspection")
- # A board case is transported to the existing guard desk, not a new room.
- target_key(venue,"int_slot_fifteen");await wait(.25);head.refresh()
- print("board target=",head.tool," active=",walker.active," looking=",head.looking," transition=",table.view_in_motion," modal=",table.guard_overlay_open())
- check(head.tool=="int_slot_fifteen","real reticle selects Fifteen case")
- await button(head.primary)
- check(venue.has_carry() and not is_instance_valid(venue.host),"board taken into canonical inventory")
- walker._reset_motion(Vector3(0,.032,-3.18));walker._set_outdoor(false)
+ check(table.take_table_kit("solo"),"returned held cube after second inspection")
+ # Separate board kit placed on the existing guard desk, not a new room.
+ target_desk()
+ walker._reset_motion(Vector3(.24,.032,-2.90));walker._set_outdoor(false)
  walker.sit();await await_camera_ready()
  check(table.is_at_table(),"sat at actual existing desk")
  if table.is_at_table():
-  head.refresh();check(head.tool=="int_place" and head.primary.text=="Разложить игру","real desk context accepts carried board")
-  await button(head.primary);await await_host(venue)
+  head.refresh();check(head.tool=="table_solo" and head.primary.text=="Разложить игру","real desk context accepts owned board")
+  await button(head.primary);check(await pick_private("Пятнашки"),"actual picker places owned Fifteen");await await_host(venue)
   check(is_instance_valid(venue.host) and is_instance_valid(venue.host.surface) and venue.anchor.get_parent()==table.space,"no duplicate viewport for tabletop")
   if not is_instance_valid(venue.host) or not is_instance_valid(venue.host.surface):quit(1);return
   await await_camera_ready()
@@ -119,7 +124,7 @@ func _test()->void:
   await native_frame("intellectual-guard-fifteen")
   table.close_guard_overlay();await await_camera_ready()
   check(is_instance_valid(venue.parked_host) and is_instance_valid(venue.parked_host.surface) and venue.data.instances[board_id].anchor=="workbench","physical board remains on desk after game focus closes")
-  head.refresh();check(head.tool=="int_workbench" and head.primary.text=="Продолжить игру","parked actual board has real resume context")
+  head.refresh();check(head.tool=="table_solo" and g.inventory.game_kit_at("solo").id==board_id,"parked actual board has real resume context")
   await button(head.primary);await await_host(venue)
   check(venue.host.record.id==board_id and venue.host.record.state==board_state,"parked board same identity and state")
   table.night.finished=true

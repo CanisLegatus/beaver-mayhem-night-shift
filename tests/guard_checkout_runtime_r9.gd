@@ -19,8 +19,16 @@ func _test()->void:
  for arg:String in OS.get_cmdline_user_args():
   if arg.begins_with("capture="):pictures=arg.trim_prefix("capture=");sparse_capture=true
  g=Game.new();g.saving_allowed=false;root.add_child(g);await process_frame
- await button(g.menu._new)
+ # This test is intentionally a pre-campaign watch: preserve the old
+ # career ledger and exact $97 payout under backward-compatible Continue.
+ g.serial=1;g.shift=Watch.create_shift(13,13)
+ var deck:String=g.inventory.grant_game_kit("cards52")
+ if not g.inventory.place_game_kit(deck,"solo"):printerr("FAIL physical owned legacy deck");quit(1);return
+ g.shift.night.legacy_kit_id=deck
+ g.show_menu();await process_frame
+ await button(g.menu._continue)
  table=g.table
+ if not is_instance_valid(table):printerr("FAIL legacy continued watch");quit(1);return
  var began:=Time.get_ticks_msec()
  while table.has_meta("guard_warming") and Time.get_ticks_msec()-began<120000:await process_frame
  head=table.head_look;flow=table.supply;walker=head.walk
@@ -102,7 +110,7 @@ func _test()->void:
  await wait(2.4)
  if is_instance_valid(walker):print("CHECKOUT GATE body=",walker.body.position," pointer=",walker.pointer," axis=",walker.axis," gate=",walker.gate_open," exit=",walker.has_crossed_exit()," mode=",g.mode)
  await joy(stick,false)
- check(g.mode=="menu" and not is_instance_valid(g.table) and g.money==starting_wallet+97 and g.shift.is_empty(),"walk through open perimeter then returns to standalone menu, payout retained")
+ check(g.mode=="apartment" and not is_instance_valid(g.table) and g.money==starting_wallet+97 and g.shift.is_empty(),"walk through open perimeter returns home, payout retained")
  print("Guard checkout R9 runtime ",checks-failure,"/",checks)
  g.queue_free();await wait(.2)
  quit(0 if failure==0 else 1)

@@ -25,9 +25,8 @@ func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  g=Game.new();g.saving_allowed=false;root.add_child(g);await process_frame
  await button(g.menu._new)
- table=g.table
- var deadline:=Time.get_ticks_msec()+120000
- while table.has_meta("guard_warming") and Time.get_ticks_msec()<deadline:await process_frame
+ table=await preload("res://tests/nightshift/owned_guard_fixture.gd").enter(self,g,DisplayServer.get_name()!="headless")
+ if not is_instance_valid(table):printerr("FAIL actual apartment door/guard warm handoff");quit(1);return
  head=table.head_look;flow=table.supply;walker=head.walk
  if not pictures.is_empty():sparse_capture=true;table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
  check(table.checkin_waiting() and walker.active and walker.outdoor,"arrive physically in outside corner before clock")

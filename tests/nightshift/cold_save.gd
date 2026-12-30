@@ -18,7 +18,13 @@ func _test()->void:
  var save:="user://night-shift-test-%d.dat"%Time.get_ticks_usec()
  var g=Game.new();g.saving_allowed=false;root.add_child(g);await frames()
  g.save_path=save;g.saving_allowed=true
- g.menu.start_requested.emit();await frames()
+ # A saved original-era watch is a backward-compatible fixture for this
+ # exact legacy FreeCell cold-save test; private deck is explicitly owned.
+ g.serial=1;g.shift=Night.create_shift(13,13)
+ var deck:String=g.inventory.grant_game_kit("cards52")
+ expect(g.inventory.place_game_kit(deck,"solo"),"owned card pack placed in saved legacy watch")
+ g.shift.night.legacy_kit_id=deck
+ g.menu.continue_requested.emit();await frames()
  expect(is_instance_valid(g.table) and Context.checked_in(g.table),"live shift and physical check-in")
  var table=g.table
  expect(table._choose_guard_deal(0),"actual original ordinary deal")
@@ -26,16 +32,16 @@ func _test()->void:
  var before:Array=table.state.cols.duplicate(true);var seed:int=g.shift.night.seed;var elapsed:float=g.shift.night.seconds
  expect(table.card_nodes.size()==52 and table.positions.size()==52,"actual 52 physical card instances")
  g.money=273;g.guard_stock.tea=2;g.book_take("klondike");g.inventory.mark_book("b.cards.klondike",4)
- var sample:String=g.inventory.intellectual_games.instances.keys()[0];g.intellectual_select(sample)
+ var sample:String=g.inventory.grant_game_kit("fifteen");g.intellectual_select(sample)
  g.money=272;g._autosave();g.money=273;g.save_local();expect(FileAccess.file_exists(save),"atomic local save after joining background worker")
  g.saving_allowed=false;g.queue_free();g=null;await frames(8)
  var h=Game.new();h.saving_allowed=false;root.add_child(h);await frames()
  h.save_path=save;h.restore_local();h.show_menu();await frames()
  expect(h.money==273 and h.guard_stock.tea==2 and h.serial==1 and h.completed==0,"retained wallet and stock after cold root recreation")
- expect(h.inventory.owns_card_book("klondike") and h.inventory.book_page("b.cards.klondike")==4 and h.intellectual_selected()==sample,"book and cabinet state retained")
+ expect(h.inventory.owns_card_book("klondike") and h.inventory.book_page("b.cards.klondike")==4 and h.intellectual_selected()==sample and h.inventory.game_kit(sample).location=="inventory","book and private game kit state retained")
  expect(not h.shift.is_empty() and h.shift.night.seed==seed and h.shift.night.seconds>=elapsed and h.shift.cols==before,"same persisted unfinished physical deal and live clock")
  h.menu.continue_requested.emit();await frames()
- expect(is_instance_valid(h.table) and h.table.card_nodes.size()==52 and h.table.state.dealt and h.table.state.cols==before,"cold continue rebuilds same physical card meshes")
+ expect(is_instance_valid(h.table) and h.table.card_nodes.size()==52 and h.table.state.dealt and h.table.state.cols==before and h.inventory.game_kit_at("solo").id==deck,"cold continue rebuilds exact physical card meshes from owned deck")
  var night:Dictionary=h.shift.night
  var base_money:int=h.money
  Night.tick(night,Night.duration(night)-night.seconds-.35)

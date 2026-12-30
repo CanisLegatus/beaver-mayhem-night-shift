@@ -24,7 +24,7 @@ func _ready()->void:
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  z_index=80
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- pause_button=_button("PauseShift","",16,pause_requested.emit)
+ pause_button=_button("PauseShift","",16,_request_pause)
  pause_button.custom_minimum_size=Vector2(44.,44.)
  pause_button.focus_mode=Control.FOCUS_NONE
  for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
@@ -54,6 +54,10 @@ func _ready()->void:
  menu_button=_button("SaveAndMenu","Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
  set_paused(false)
 
+func _request_pause()->void:
+ # GUI touch fallback can arrive one frame before visibility catches up.
+ if _available() and not shade.visible:pause_requested.emit()
+
 func _draw_pause_icon()->void:
  # Small, clear diegetic-style mark; preserve a 44x44 logical touch target.
  var center:=pause_button.size*0.5
@@ -64,6 +68,7 @@ func _draw_pause_icon()->void:
   pause_button.draw_rect(bar,color)
 
 func _available()->bool:
+ if get_tree().root.get_meta("nightshift_book_fullscreen",false)==true:return false
  if not is_instance_valid(watch) or not watch.is_visible_in_tree() or watch.has_meta("guard_warming"):return false
  # Once the physical departure animation begins, don't capture a pause tap
  # while its one-shot completion is already queued for the next scene.
@@ -78,6 +83,9 @@ func _process(_dt:float)->void:
 # capture its own finger; unrelated movement/look touches still route normally.
 func _input(event:InputEvent)->void:
  if Input.emulate_mouse_from_touch or not is_instance_valid(pause_button) or not pause_button.visible:return
+ if not _available():
+  pause_touch_id=-1
+  return
  if event is InputEventScreenTouch:
   var touch:=event as InputEventScreenTouch
   var inside:=pause_button.get_global_rect().has_point(touch.position)
@@ -87,7 +95,7 @@ func _input(event:InputEvent)->void:
   elif touch.index==pause_touch_id and (not touch.pressed or touch.canceled):
    pause_touch_id=-1
    get_viewport().set_input_as_handled()
-   if inside and not touch.canceled and _available():pause_requested.emit()
+   if inside and not touch.canceled:_request_pause()
  elif event is InputEventScreenDrag and event.index==pause_touch_id:
   get_viewport().set_input_as_handled()
 

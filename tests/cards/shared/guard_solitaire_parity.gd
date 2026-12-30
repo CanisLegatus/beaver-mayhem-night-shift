@@ -31,16 +31,15 @@ func _test()->void:
   if arg.begins_with("capture="):pictures=arg.trim_prefix("capture=")
  g=Game.new();g.saving_allowed=false;root.add_child(g);await process_frame
  await button(g.menu._new)
- table=g.table
- var graphics:=DisplayServer.get_name()!="headless"
- if graphics:table.viewport.disable_3d=true;sparse_capture=true
- var started:=Time.get_ticks_msec()
- while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<180000:await process_frame
- if table.has_meta("guard_warming"):printerr("FAIL solitaire parity warm");quit(1);return
- if graphics:table.viewport.disable_3d=false;table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ var graphics:=DisplayServer.get_name()!="headless";sparse_capture=graphics
+ table=await preload("res://tests/nightshift/owned_guard_fixture.gd").enter(self,g,graphics)
+ if not is_instance_valid(table):printerr("FAIL actual apartment door/guard warm handoff");quit(1);return
  head=table.head_look;flow=table.supply;walker=head.walk
  if not Checkin.checked_in(table):printerr("FAIL solitaire check-in");quit(1);return
  table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
+ var deck:String=g.inventory.grant_game_kit("cards104")
+ if not g.inventory.place_game_kit(deck,"solo"):printerr("FAIL physical owned deck");quit(1);return
+ var solo_slot:="guard:kit:%s:solo"%deck
  table.open_card_games("solo")
  await wait(.55)
  if not is_instance_valid(table.card_game_host):printerr("FAIL no host");quit(1);return
@@ -73,7 +72,7 @@ func _test()->void:
  await button(table.salt.toggle);await wait(1.0)
  check(table.salt.aimed and table.salt.fire.visible and not table.guard_overlay_open(),"existing draw opens actual combat HUD directly")
  check(table.solo_parked() and table.card_parked_solo_surface==initial_surface and initial_surface.visible,"same physical board remains on desk")
- check(table.card_games.slots["guard:solo"].session.state==original.state,"no redeal after drawing")
+ check(table.card_games.slots[solo_slot].session.state==original.state,"no redeal after drawing")
  for key in initial_nodes:check(initial_surface._active.get(key)==initial_nodes[key],"same card node "+key)
  var ammo:int=table.salt.rounds_left()
  await button(table.salt.fire);await wait(.2)
@@ -104,6 +103,6 @@ func _test()->void:
  await native_frame("04-resumed")
  table.close_guard_overlay()
  await process_frame
- check(table.solo_parked() and table.card_games.slots["guard:solo"].session.state==original.state,"close also parks")
+ check(table.solo_parked() and table.card_games.slots[solo_slot].session.state==original.state,"close also parks")
  print("SOLITAIRE PARITY ",checks-failure,"/",checks)
  g.queue_free();await process_frame;await process_frame;quit(int(failure>0))

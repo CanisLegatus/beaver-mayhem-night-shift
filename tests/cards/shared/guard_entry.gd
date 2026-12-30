@@ -65,37 +65,44 @@ func card_footprint(label:String)->void:
  check(clipped==0 and min_width>=23.,label+": all physical cards inside viewport")
  check(overhang==0,label+": all card corners inside physical felt")
  print("Card projection ",label,": clipped corners=",clipped,", min width=",min_width,"px, y range=",min_y,"..",max_y," at 960×540")
+func fullscreen_swipe(start:Vector2,finish:Vector2)->void:
+ var down:=InputEventScreenTouch.new();down.index=12;down.position=start;down.pressed=true
+ root.push_input(down,true);await process_frame
+ for i in range(1,9):
+  var event:=InputEventScreenDrag.new();event.index=12;event.position=start+(finish-start)*float(i)/8.;event.relative=(finish-start)/8.
+  root.push_input(event,true);await wait(.035)
+ var up:=InputEventScreenTouch.new();up.index=12;up.position=finish;up.pressed=false
+ root.push_input(up,true);await process_frame
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  for arg:String in OS.get_cmdline_user_args():
   if arg.begins_with("capture="):pictures=arg.trim_prefix("capture=")
  g=Game.new();g.saving_allowed=false;root.add_child(g);await process_frame
  await button(g.menu._new)
- table=g.table
- # CI only: llvmpipe can take several seconds for each of the 83 GPU warm passes.
- # Exercise every warm-state transition, then render the genuine scene only for
- # screenshots; this is not GPU warmup or Android performance evidence.
- var graphics:=DisplayServer.get_name()!="headless"
- if graphics:table.viewport.disable_3d=true;sparse_capture=true
- var started:=Time.get_ticks_msec()
- while table.has_meta("guard_warming") and Time.get_ticks_msec()-started<180000:await process_frame
- if table.has_meta("guard_warming"):printerr("FAIL guard warm did not complete");quit(1);return
- if graphics:table.viewport.disable_3d=false;table.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ var graphics:=DisplayServer.get_name()!="headless";sparse_capture=graphics
+ table=await preload("res://tests/nightshift/owned_guard_fixture.gd").enter(self,g,graphics)
+ if not is_instance_valid(table):printerr("FAIL actual apartment door/guard warm handoff");quit(1);return
  head=table.head_look;flow=table.supply;walker=head.walk
  check(is_instance_valid(table.card_library) and table.card_library.find_children("*","MeshInstance3D",true,false).size()==1,"authored real book shelf in scene")
  check(Context.checked_in(table),"paid check-in via original fixture")
  if graphics:table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
  await wait(.22)
- check(head.primary.text=="Новый расклад","original desk context preserved")
+ var deck:String=g.inventory.grant_game_kit("cards104")
+ var multi_deck:String=g.inventory.grant_game_kit("cards52")
+ var solo_slot:="guard:kit:%s:solo"%deck
+ check(not deck.is_empty() and not multi_deck.is_empty() and head.tool=="table_solo","actual private cards and physical empty desk context")
  await button(head.primary)
- check(table.guard_overlay_kind=="deal" and is_instance_valid(table.guard_overlay) and table.guard_overlay.get_child_count()==6,"legacy three difficulties plus new games")
+ check(table.guard_overlay_kind=="kit_picker","physical owned-kit selection")
  if not is_instance_valid(table.guard_overlay):quit(1);return
- await button(find_button(table.guard_overlay,"Другие пасьянсы"));await wait(.45)
+ await button(find_button(table.guard_overlay,"Карты · 104"));await wait(.55)
  var host:Control=table.card_game_host
- check(is_instance_valid(host) and host.catalog.games.size()==10,"actual work desk opens all ten solo titles")
+ check(is_instance_valid(host) and host.catalog.games.any(func(row):return row.id=="spider") and host.catalog.games.any(func(row):return row.id=="guard_freecell"),"104-card owned pack unlocks all solitaire choices and legacy FreeCell")
  if not is_instance_valid(host):quit(1);return
  await native_frame("cards-guard-catalog")
- var tile:Button=host.catalog.grid.get_child(1)
+ var tile:Button
+ for node in host.catalog.grid.get_children():
+  if node is Button and node.tooltip_text=="Косынка":tile=node
+ if not is_instance_valid(tile):check(false,"Klondike tile exists");quit(1);return
  await button(tile);await wait(.15)
  check(host.catalog.selected.id=="klondike","actual catalog selects Klondike")
  await button(host.catalog.launch);await wait_page(host,"game");await wait(.6)
@@ -177,31 +184,35 @@ func _test()->void:
   var book_press:=InputEventScreenTouch.new();book_press.index=9;book_press.position=hit;book_press.pressed=true
   var book_release:=InputEventScreenTouch.new();book_release.index=9;book_release.position=hit;book_release.pressed=false
   table._cards_spatial_input(book_press);table._cards_spatial_input(book_release);await wait(.82)
-  check(not host._physical_book.is_inspecting(),"physical tap opens book")
+  check(not host._physical_book.is_inspecting() and host._physical_book.is_fullscreen(),"physical tap opens isolated fullscreen book")
   var before_page:int=host._physical_book.page_index
-  await spatial_swipe(Vector2(-170.,0.),hit);await wait(.85)
+  await fullscreen_swipe(Vector2(710.,270.),Vector2(250.,270.));await wait(.85)
   check(host._physical_book.page_index!=before_page,"horizontal book swipe flips actual pages")
   host._physical_book.goto_page(mini(6,host._physical_book.page_count()-1));await wait(.75)
  await native_frame("cards-guard-book")
  check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and table.card_spatial_book.get_parent()==table.camera and not table.card_spatial_surface.visible,"actual 3D book in player hands, card meshes hidden")
- await spatial_swipe(Vector2(0.,172.),Vector2(25.,260.));await wait(.82)
+ await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94));await wait(.82)
  check(host._page=="book" and host._physical_book.is_inspecting(),"down-swipe from outside closes open book")
- await spatial_swipe(Vector2(0.,172.),Vector2(25.,260.));await wait(.65)
+ await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94));await wait(.65)
  check(host._page=="game" and host.session.data.state==saved.state,"second down-swipe returns to same party")
- await button(find_button(host.panel,"К смене"));await wait(.20)
- check(not table.guard_overlay_open() and table.card_games.slots["guard:solo"].session.state==saved.state and not table.cards.visible and table.solo_parked() and table.card_parked_solo_surface.visible,"return restores live world and preserves the physical new solitaire")
- table._new_deal();await wait(.18)
- check(table.card_game_host.session.data.state==saved.state,"work desk resumes same saved session")
+ table.close_guard_overlay();await wait(.55)
+ check(not table.guard_overlay_open() and table.card_games.slots[solo_slot].session.state==saved.state and not table.cards.visible and table.solo_parked() and table.card_parked_solo_surface.visible,"return restores live world and preserves the physical new solitaire")
+ table.open_table_kit("solo")
+ var resume_deadline:=Time.get_ticks_msec()+12000
+ while (not is_instance_valid(table.card_game_host) or table.card_game_host.session==null) and Time.get_ticks_msec()<resume_deadline:await process_frame
+ check(is_instance_valid(table.card_game_host) and table.card_game_host.session!=null and table.card_game_host.session.data.state==saved.state,"work desk resumes same saved session")
  table.close_guard_overlay();await wait(.18)
  # Actual side table entry: reposition only test fixture, then use reticle.
  walker.active=true;walker.suspended=false;walker._reset_motion(Vector3(.92,.032,-2.25));walker._set_outdoor(false)
  var eye:Vector3=walker.body.position+Vector3.UP*walker.EYE_HEIGHT
  var pose:=Transform3D(Basis.looking_at(Tray.SURFACE-eye,Vector3.UP),eye)
  table.camera.transform=pose;head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
- check(head.tool=="dog_cards" and head.secondary.text=="Другие игры","physical dog table alternate context")
- await button(head.secondary);await wait(.65)
+ check(head.tool=="dog_cards","physical dog table context")
+ await button(head.primary)
+ check(table.guard_overlay_kind=="kit_picker","actual second-table owned-kit picker")
+ await button(find_button(table.guard_overlay,"Карты · 52"));await wait(.65)
  host=table.card_game_host
- check(is_instance_valid(host) and host.catalog.games.size()==8,"seven multi titles plus original Zhuchka retained")
+ check(is_instance_valid(host) and host.catalog.games.any(func(row):return row.id=="whist") and host.catalog.games.any(func(row):return row.id=="zhuchka_durak"),"eligible multi titles plus original Zhuchka retained")
  check(is_instance_valid(table.card_spatial_leaf) and table.card_spatial_leaf.get_parent()==table.space and table.dog_view,"explicit dog chair mounts authored removable physical leaf")
  physical_felt_check(true)
  await native_frame("cards-guard-multi")
@@ -219,7 +230,7 @@ func _test()->void:
  check(table.card_spatial_surface._active.size()>=30 and min_multi>=20.,"multi table real 30 cards readable")
  print("Preferans minimum card width at 960px ",min_multi)
  table.close_guard_overlay();await wait(.20)
- check(table.night.seconds>clock_before and table.card_games.slots.has("guard:solo"),"world and persistent slot survived")
+ check(table.night.seconds>clock_before and table.card_games.slots.has(solo_slot),"world and persistent slot survived")
  # Show physical authored bookshelf from a real camera with fixed position.
  if not pictures.is_empty():
   var from:=Vector3(1.,1.62,-2.2)
@@ -227,5 +238,5 @@ func _test()->void:
   table.camera.transform=shelf_pose;head.looking=true;head.wanted=shelf_pose;head._angles(shelf_pose.basis);table.camera.fov=56.
   await wait(.10)
   await native_frame("cards-guard-bookshelf")
- check(Store.restore(bytes_to_var(var_to_bytes(g.card_games))).slots.has("guard:solo"),"native save preserves active card session")
+ check(Store.restore(bytes_to_var(var_to_bytes(g.card_games))).slots.has(solo_slot),"native save preserves active card session")
  print("CARDS GUARD ENTRY ",checks-failure,"/",checks);g.queue_free();await process_frame;await process_frame;quit(int(failure>0))

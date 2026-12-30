@@ -3,6 +3,8 @@ extends Control
 ## swipe look, physical door tap / E. Own viewport and sound lifetime.
 signal exit_requested()
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
+const News=preload("res://scripts/nightshift/newspaper_issue.gd")
+const NewspaperModel=preload("res://scripts/nightshift/newspaper_model.gd")
 const FPS=preload("res://scripts/systems/first_person_input.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const DOOR=preload("res://assets/audio/jobs/guard/foley/front_open.ogg")
@@ -10,6 +12,12 @@ const SOUND_DIR="res://assets/nightshift/apartment/"
 const WALK_SPEED=FPS.WALK_SPEED
 const EYE=FPS.EYE_HEIGHT
 var day=1
+var issue_serial:=1
+var newspaper_issue:Dictionary={}
+var newspaper_model:Node3D
+var newspaper_reader:Control
+var newspaper_progress:Dictionary={}
+var newspaper_mark:=0
 var phase="evening"
 var low_quality=false
 var viewport:SubViewport
@@ -56,8 +64,13 @@ var enabled:=true:
   enabled=value
   if not value:reset_input()
 
-func configure(value:int,low:bool=false,time_of_day:String="evening")->void:
+func configure(value:int,low:bool=false,time_of_day:String="evening",publication:int=0)->void:
  day=maxi(1,value)
+ issue_serial=maxi(1,publication if publication>0 else day)
+ var previous_issue:=str(newspaper_issue.get("id",""))
+ newspaper_issue=News.issue(day,issue_serial)
+ if previous_issue!=str(newspaper_issue.id):newspaper_mark=0
+ if is_instance_valid(newspaper_model):newspaper_model.setup(newspaper_issue)
  low_quality=low
  phase=time_of_day if time_of_day in ["day","evening","night","dawn"] else "evening"
  if is_instance_valid(art):
@@ -84,6 +97,13 @@ func _ready()->void:
  surface.gui_input.connect(_surface_input)
  space=Node3D.new();viewport.add_child(space)
  art=Art.new();art.name="SovietBedroom";space.add_child(art);art.setup(low_quality,phase)
+ # The fresh folded issue lies on top of the existing bedside book stack,
+ # leaving the PC desk, walking aisle, mug and all furniture untouched.
+ newspaper_model=NewspaperModel.new();newspaper_model.name="DailyNewspaper"
+ space.add_child(newspaper_model)
+ newspaper_model.position=Vector3(-1.82,.544,1.34);newspaper_model.rotation.y=-.09
+ if newspaper_issue.is_empty():newspaper_issue=News.issue(day,issue_serial)
+ newspaper_model.setup(newspaper_issue)
  body=CharacterBody3D.new()
  body.name="ApartmentWalker"
  body.motion_mode=CharacterBody3D.MOTION_MODE_FLOATING
@@ -162,6 +182,7 @@ func _physics_process(dt:float)->void:
  if not is_instance_valid(body):return
  if not enabled or exiting or input_paused:
   previous_position=current_position
+  if has_open_newspaper() and not input_paused and not exiting:_advance_clock(dt)
   return
  previous_position=body.position
  var axis:Vector2=controls.movement_axis()
@@ -171,6 +192,9 @@ func _physics_process(dt:float)->void:
  var distance:=Vector2(previous_position.x-current_position.x,previous_position.z-current_position.z).length()
  if steps.advance(distance):
   steps.play_recorded(step_player,FPS.FOOT_BANKS.wood,not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")))
+ _advance_clock(dt)
+
+func _advance_clock(dt:float)->void:
  elapsed+=dt
  if int(elapsed)!=clock_tick:
   clock_tick=int(elapsed)
@@ -210,7 +234,12 @@ func _surface_input(event:InputEvent)->void:
  _refresh_context()
 
 func _door_tap(at:Vector2)->void:
- if not exiting and enabled and _door_hit(at):_leave()
+ # Shared world interaction: a direct tap and the contextual radial button
+ # both use the same physical ray/target resolver.
+ if exiting or not enabled:return
+ match _context_target(at):
+  "newspaper":_open_newspaper()
+  "door":_leave()
 
 func _unhandled_key_input(event:InputEvent)->void:
  if not is_instance_valid(camera) or exiting or not enabled or input_paused:return
@@ -243,17 +272,84 @@ func _fit_hud()->void:
 
 func _refresh_context()->void:
  if not is_instance_valid(action) or not is_instance_valid(surface):return
- var available:=enabled and not exiting and not input_paused and _door_hit(surface.size*.5)
+ var target:=_context_target(surface.size*.5) if enabled and not exiting and not input_paused else ""
+ var available:=not target.is_empty()
  if action.visible!=available:action.visible=available
  if action_caption.visible!=available:action_caption.visible=available
+ if available:
+  var caption:="Читать газету" if target=="newspaper" else "Выйти на смену"
+  if action.text!=caption:action.text=caption;action.tooltip_text=caption;action_caption.text=caption
  var show_reticle:=enabled and not exiting and not input_paused
  if reticle.visible!=show_reticle:reticle.visible=show_reticle
+
+func _viewport_point(screen:Vector2)->Vector2:
+ return screen*Vector2(viewport.size)/Vector2(maxf(surface.size.x,1.),maxf(surface.size.y,1.))
+
+func _newspaper_hit(screen:Vector2)->bool:
+ if not is_instance_valid(newspaper_model) or not is_instance_valid(body) or has_open_newspaper():return false
+ var paper:Vector3=newspaper_model.global_position
+ if Vector2(body.position.x-paper.x,body.position.z-paper.z).length()>1.55:return false
+ return newspaper_model.ray_hit(camera,_viewport_point(screen))
+
+func _context_target(screen:Vector2)->String:
+ if _newspaper_hit(screen):return "newspaper"
+ if _door_hit(screen):return "door"
+ return ""
+
+func has_open_newspaper()->bool:
+ return is_instance_valid(newspaper_reader)
+
+func _open_newspaper()->bool:
+ if has_open_newspaper() or exiting or newspaper_issue.is_empty():return false
+ var reader_script:=load("res://scripts/books/portable_reader.gd") as Script
+ if reader_script==null:return false
+ var host:=get_parent()
+ var progress:Dictionary=newspaper_progress.duplicate(true)
+ if is_instance_valid(host) and host.has_method("book_reading"):
+  progress=host.book_reading()
+ var item:=str(newspaper_issue.id)
+ var record:Dictionary=progress.get("books",{}).get(item,{})
+ var start_page:=int(record.get("page",newspaper_mark))
+ newspaper_reader=reader_script.new()
+ newspaper_reader.name="DailyNewspaperReader"
+ newspaper_reader.z_index=120
+ if is_instance_valid(host) and host.has_method("guard_audio_available"):
+  var local_sound=host.get("sound")
+  if is_instance_valid(local_sound):newspaper_reader.effects_muted=bool(local_sound.get("muted"))
+ newspaper_reader.setup(item,str(newspaper_issue.title),newspaper_issue.pages,start_page,progress,newspaper_issue.style)
+ newspaper_reader.progress_changed.connect(_newspaper_progress_changed)
+ newspaper_reader.closed.connect(_newspaper_closed)
+ set_input_enabled(false)
+ newspaper_model.hide()
+ add_child(newspaper_reader)
+ return true
+
+func _newspaper_progress_changed(progress:Dictionary)->void:
+ newspaper_progress=progress.duplicate(true)
+ var record:Dictionary=progress.get("books",{}).get(str(newspaper_issue.id),{})
+ newspaper_mark=maxi(0,int(record.get("page",newspaper_mark)))
+ var host:=get_parent()
+ if is_instance_valid(host) and host.has_method("book_write_reading"):host.book_write_reading(progress)
+
+func close_newspaper()->void:
+ if has_open_newspaper():newspaper_reader.close_reader()
+
+func _newspaper_closed(page:int)->void:
+ newspaper_mark=maxi(0,page)
+ var closing:=newspaper_reader
+ newspaper_reader=null
+ if is_instance_valid(closing):
+  remove_child(closing);closing.queue_free()
+ if is_instance_valid(newspaper_model):newspaper_model.show()
+ set_input_enabled(true)
+ var host:=get_parent()
+ if is_instance_valid(host) and host.has_method("save_local"):host.save_local()
 
 func _door_hit(screen:Vector2)->bool:
  if not is_instance_valid(camera) or not is_instance_valid(body):return false
  if body.position.distance_to(Vector3(Art.DOOR_CENTER.x,0,Art.DOOR_CENTER.z))>1.75:return false
  # The door is a real opening and this plane is its front interaction face.
- var p=screen*Vector2(viewport.size)/Vector2(maxf(surface.size.x,1.),maxf(surface.size.y,1.))
+ var p=_viewport_point(screen)
  var origin=camera.project_ray_origin(p)
  var ray=camera.project_ray_normal(p)
  if ray.z<=.02:return false
@@ -262,11 +358,13 @@ func _door_hit(screen:Vector2)->bool:
  var hit=origin+ray*t
  return absf(hit.x-Art.DOOR_CENTER.x)<.49 and hit.y>.04 and hit.y<2.17
 
-## Called by E and integration tests; exactly the same physical ray/door path.
+## Called by E, the shared radial action and integration tests.
 func interact()->bool:
- if exiting or not enabled or input_paused or not _door_hit(surface.size*.5):return false
- _leave()
- return true
+ if exiting or not enabled or input_paused:return false
+ match _context_target(surface.size*.5):
+  "newspaper":return _open_newspaper()
+  "door":_leave();return true
+ return false
 
 func _leave()->void:
  if exiting:return

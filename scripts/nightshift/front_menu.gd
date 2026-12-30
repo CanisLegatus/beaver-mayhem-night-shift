@@ -235,6 +235,10 @@ func _layout() -> void:
  var column_width := clampf(w * 0.33, 248.0, 318.0)
  var left := maxf(24, w * 0.042)
  var max_height := h - 54.0
+ # Short smartphone aspect ratios must keep a usable touch target after
+ # fitting the additional New Game button. Only trim gaps, never labels.
+ var gap:int=5 if h<500.0 else 8
+ if _column.get_theme_constant("separation")!=gap:_column.add_theme_constant_override("separation",gap)
  var column_height := maxf(455.0, _column.get_combined_minimum_size().y)
  var scale_factor := minf(1.0, max_height / column_height)
  _column.scale = Vector2.ONE * scale_factor
