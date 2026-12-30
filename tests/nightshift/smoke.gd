@@ -24,7 +24,15 @@ func _test()->void:
  expect(Cards.descriptors().size()==17 and Puzzles.rows().size()==21,"38 games")
  expect(Books.CARD_IDS.size()==18 and Books.INTELLECTUAL_IDS.size()==21,"39 guides")
  g.menu.start_requested.emit();await frames()
- expect(g.mode=="shift" and is_instance_valid(g.table),"direct guard route")
+ expect(g.mode=="apartment" and is_instance_valid(g.home_room),"new watch opens playable apartment")
+ if not is_instance_valid(g.home_room):quit(1);return
+ var room=g.home_room
+ room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ await physics_frame;await physics_frame
+ expect(room.interact(),"real apartment door interaction")
+ expect(await wait_for(func():return g.mode=="intro",8000),"departure opens day title")
+ expect(await wait_for(func():return g.mode=="shift" and is_instance_valid(g.table),30000),"apartment door and title mount guard")
+ expect(g.shift.night.get("campaign",{}).get("day")==1,"new watch owns campaign day")
  if not is_instance_valid(g.table):quit(1);return
  expect(g.table.checkin_waiting(),"starts outside awaiting real checkin")
  expect(Context.checked_in(g.table),"original physical check-in")
