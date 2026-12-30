@@ -44,7 +44,7 @@ func _spatial_popup()->void:
  var vp:=get_viewport().get_visible_rect().size
  var w:=mini(340,maxi(260,int(vp.x*.37)))
  var h:=mini(300,int(vp.y*.48))
- _command_popup.popup(Rect2i(int(vp.x)-w-12,int(vp.y)-h-44,w,h))
+ _command_popup.popup(Rect2i(maxi(0,int(vp.x)-w-116),int(vp.y)-h-44,w,h))
 
 func spatial_look(value:bool)->void:
  visible=value
@@ -65,9 +65,6 @@ func _ready_spatial()->void:
  _toolbar.add_child(_button("Книга",func():book_requested.emit(String(current.get("game","")))))
  _tools=HBoxContainer.new();_tools.mouse_filter=Control.MOUSE_FILTER_IGNORE;_toolbar.add_child(_tools)
  undo_button=_button("Отмена",func():undo_requested.emit());_tools.add_child(undo_button)
- hint_button=_button("Подсказка",func():hint_requested.emit());_tools.add_child(hint_button)
- auto_button=_button("Авто",func():auto_requested.emit());_tools.add_child(auto_button)
- deadlock_button=_button("Тупик?",func():deadlock_requested.emit());_tools.add_child(deadlock_button)
  pool_button=_button("Пуля",_open_pool);pool_button.hide();_tools.add_child(pool_button)
  settle_button=_button("Завершить",func():finish_requested.emit());settle_button.hide();_toolbar.add_child(settle_button)
  title_label=Label.new();title_label.hide();overlay.add_child(title_label)
@@ -95,9 +92,6 @@ func _ready()->void:
  header_row.add_child(_button("К смене",func():close_requested.emit()))
  var top:=HFlowContainer.new();top.add_theme_constant_override("h_separation",6);top.add_theme_constant_override("v_separation",4);outer.add_child(top)
  undo_button=_button("Отмена хода",func():undo_requested.emit());top.add_child(undo_button)
- hint_button=_button("Подсказка",func():hint_requested.emit());top.add_child(hint_button)
- auto_button=_button("Собрать авто",func():auto_requested.emit());top.add_child(auto_button)
- deadlock_button=_button("Тупик?",func():deadlock_requested.emit());top.add_child(deadlock_button)
  pool_button=_button("Пуля",_open_pool);pool_button.hide();top.add_child(pool_button)
  status_label=Label.new();status_label.add_theme_color_override("font_color",Color("#d9c894"));status_label.add_theme_font_size_override("font_size",15);status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;outer.add_child(status_label)
  var body:=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8);outer.add_child(body)
@@ -122,12 +116,11 @@ func _exit_tree()->void:
   if board.selection_changed.is_connected(_board_selection):board.selection_changed.disconnect(_board_selection)
 func _button(label:String,callback:Callable)->Button:
  var b:=Button.new();b.text=label;b.custom_minimum_size.y=30. if is_instance_valid(physical_board) else 36.;b.add_theme_font_size_override("font_size",13 if is_instance_valid(physical_board) else 14);b.pressed.connect(callback);return b
-func update_view(view:Dictionary,descriptor:Dictionary,can_undo:bool,deal:=false,has_hint:=true,has_auto:=false,has_deadlock:=false)->void:
+func update_view(view:Dictionary,descriptor:Dictionary,can_undo:bool,deal:=false,_has_hint:=true,_has_auto:=false,_has_deadlock:=false)->void:
  current=view.duplicate(true);players=int(descriptor.get("players",1));title_label.text=String(descriptor.get("title",view.get("game","")))
  status_label.text=String(view.get("message",""));status_label.tooltip_text=status_label.text;score_label.text=_score_text(view.get("score",{}));score_label.tooltip_text=score_label.text
  if is_instance_valid(physical_board) and players==1:score_label.hide()
  undo_button.visible=players==1;undo_button.disabled=not can_undo
- hint_button.visible=players==1 and has_hint;auto_button.visible=players==1 and has_auto;deadlock_button.visible=players==1 and has_deadlock
  pool_button.visible=view.get("game")=="preferans" and view.get("extra",{}).has("score_table")
  pool_button.get_parent().visible=players==1 or pool_button.visible
  if is_instance_valid(pool_sheet) and pool_button.visible:pool_sheet.set_table(view.extra.score_table)
