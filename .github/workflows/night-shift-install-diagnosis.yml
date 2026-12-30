@@ -1,0 +1,61 @@
+name: Night Shift | Android install diagnosis
+on:
+  push:
+    branches: ['qa/android-install-repair']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch actual published APK
+        run: |
+          set -euxo pipefail
+          curl -fL --retry 2 -o "$RUNNER_TEMP/ns.apk" https://github.com/CanisLegatus/beaver-mayhem-night-shift/releases/download/v0.2.0/beaver-mayhem-night-shift-arm64.apk
+          echo '453518069484fa0fbbafbbcbc0744a3b69128c29d0ad9fa452d779c7b65ae73b  '"$RUNNER_TEMP/ns.apk" | sha256sum -c
+      - name: Prepare real Android API 35 emulator
+        run: |
+          set -euxo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sdkmanager --install 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --force --name ns_api35 --package 'system-images;android-35;google_apis;x86_64'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ns_api35 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell getprop ro.build.version.release
+          adb shell getprop ro.product.cpu.abilist
+          adb shell df -h /data
+      - name: Actual package manager installation and launch
+        run: |
+          set -uo pipefail
+          adb logcat -c
+          adb install --no-streaming "$RUNNER_TEMP/ns.apk" 2>&1 | tee "$RUNNER_TEMP/install.log"
+          code=${PIPESTATUS[0]}
+          adb logcat -d -s PackageManager PackageInstaller PackageInstallerSession AndroidRuntime installd NativeLibraryHelper >"$RUNNER_TEMP/install-logcat.log" || true
+          cat "$RUNNER_TEMP/install-logcat.log" | tail -150
+          if [[ "$code" == 0 ]]; then
+            adb shell am start -W -n org.canislegatus.beavermayhem.nightshift/com.godot.game.GodotAppLauncher 2>&1 | tee "$RUNNER_TEMP/start.log"
+            sleep 10
+            adb shell pidof org.canislegatus.beavermayhem.nightshift || true
+            adb logcat -d -s AndroidRuntime godot >"$RUNNER_TEMP/runtime.log" || true
+            tail -100 "$RUNNER_TEMP/runtime.log"
+          fi
+          exit "$code"
+      - name: Retain diagnostic
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nightshift-android-install-diagnosis
+          path: |
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/install.log
+            ${{ runner.temp }}/install-logcat.log
+            ${{ runner.temp }}/start.log
+            ${{ runner.temp }}/runtime.log
+          retention-days: 7
