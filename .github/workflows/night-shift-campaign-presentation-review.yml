@@ -49,3 +49,5 @@ jobs:
             ${{ runner.temp }}/captures
           if-no-files-found: warn
           retention-days: 7
+
+# Second review: deterministic conversation clock on software GL, final handset lock.
