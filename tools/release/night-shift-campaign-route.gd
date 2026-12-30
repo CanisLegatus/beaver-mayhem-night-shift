@@ -7,6 +7,8 @@ const Night=preload("res://scripts/jobs/guard_night.gd")
 const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const PuzzleStore=preload("res://scripts/intellectual/shared/store.gd")
 const Mechanical=preload("res://scripts/intellectual/mechanical/provider.gd")
+const CardSession=preload("res://scripts/cards/shared/session.gd")
+const CardStats=preload("res://scripts/cards/shared/stats.gd")
 var passed:=0
 
 func _initialize()->void:
@@ -98,7 +100,46 @@ func win_fifteen(instance)->bool:
  var earned:int=instance.campaign_status().earned
  t.close_guard_overlay()
  if not check(instance.campaign_status().earned==earned,"closing completed board does not duplicate reward"):return false
+ if not check(venue.return_to_cabinet(),"completed puzzle safely returns to cabinet"):return false
  return true
+
+func win_solitaire(instance)->bool:
+ var t=instance.table
+ # Real shared FreeCell session with a valid one-move-left layout. All
+ # 52 actual card IDs remain conserved and provider validates the fixture.
+ var session=CardSession.new()
+ var id:=CardStats.allocate(instance.card_games.statistics)
+ if not check(session.start("freecell","classic",99,{"mode":"random"},id),"real expanded FreeCell session"):return false
+ var state:Dictionary=session.data.state
+ for key:String in state.zones:
+  state.zones[key]=[];state.hidden[key]=0
+ for i in 3:state.zones["f%d"%i]=range(i*13,i*13+13)
+ state.zones.f3=range(39,51);state.zones.t0=[51];state.score=51
+ if not check(bool(session.provider.call("validate",state)),"legal final card fixture"):return false
+ instance.card_games.slots["guard:solo"]={"session":session.data,"escrow":0,"settled":false}
+ var walk=t.head_look.walk
+ walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false)
+ walk.active=true;walk.suspended=false;walk.sit()
+ if not check(await wait_for(func():return t.is_at_table() and not t.view_in_motion,5000),"day2 physical chair seated"):return false
+ if not is_instance_valid(t.card_game_host):t.open_card_games("solo")
+ if not check(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel),12000),"physical solo host mounted"):return false
+ var host=t.card_game_host
+ var options:Array=host.session.provider.call("legal_actions",host.session.data.state,0)
+ var finish:Dictionary={}
+ for action:Dictionary in options:
+  if action.get("from")=="t0" and action.get("to")=="f3":finish=action;break
+ if not check(not finish.is_empty(),"legal final foundation move"):return false
+ host.panel.action_requested.emit(finish)
+ if not check(await wait_for(func():return instance.campaign_status().wins==1 and instance.campaign_status().earned==15,8000),"actual solitaire win credited once"):return false
+ if t.guard_overlay_open():t.close_guard_overlay()
+ return check(instance.campaign_status().due_report,"day2 report reminder")
+
+func report_win(instance)->bool:
+ var t=instance.table
+ if not check(focus_phone(t) and t.head_look.primary.text=="Отзвониться","physical report action available"):return false
+ t.head_look.primary.pressed.emit()
+ if not check(instance.campaign_status().mission_passed,"actual report accepted"):return false
+ return check(await wait_for(func():return not t.has_meta("campaign_phone_busy"),14000),"report handset released")
 
 func checkout(instance,expect_success:bool,next_day:int)->bool:
  var t=instance.table;var n:Dictionary=t.night
@@ -140,17 +181,19 @@ func _probe()->void:
  if not await leave_apartment(instance,1):return
  if not await brief(instance):return
  if not await win_fifteen(instance):return
- var t=instance.table
- if not check(focus_phone(t) and t.head_look.primary.text=="Отзвониться","physical report action available"):return
- t.head_look.primary.pressed.emit()
- if not check(instance.campaign_status().mission_passed,"actual report accepted"):return
- if not check(await wait_for(func():return not t.has_meta("campaign_phone_busy"),14000),"report handset released"):return
+ if not await report_win(instance):return
  # Persist to a disposable file and use the exact root restore path.
  var path:="user://night-shift-campaign-route-%d.dat"%Time.get_ticks_usec()
  instance.save_path=path;instance.saving_allowed=true;instance.save_local()
  var cold=load("res://scripts/nightshift/root.gd").new();cold.save_path=path;cold.restore_local()
  if not check(cold.campaign_day==1 and cold.shift.night.campaign.phase=="reported" and cold.shift.night.campaign.earned==15,"cold restore keeps report and credited win"):return
  cold.free();instance.saving_allowed=false;DirAccess.remove_absolute(path)
+ if not await checkout(instance,true,2):return
+ if not await cross_exit(instance):return
+ if not await leave_apartment(instance,2):return
+ if not await brief(instance):return
+ if not await win_solitaire(instance):return
+ if not await report_win(instance):return
  if not await checkout(instance,true,2):return
  if not await cross_exit(instance):return
  if not await leave_apartment(instance,2):return
