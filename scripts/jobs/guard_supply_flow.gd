@@ -161,7 +161,7 @@ func show_mode(next:String)->void:
  # Do not pull the latch remotely from the chair. Start the door swing
  # on arrival in the rear aisle, before the peek camera is released.
  if walking_to_peek:
-  get_tree().create_timer(.64).timeout.connect(func():
+  get_tree().create_timer(.64,false).timeout.connect(func():
    if mode==next and not watch.finished and not table._guard_asleep():_sync_peek())
  if is_instance_valid(props) and next in ["water","tea","coffee","food","ammo","battery","phone"]:
   props.animate_action(next)
