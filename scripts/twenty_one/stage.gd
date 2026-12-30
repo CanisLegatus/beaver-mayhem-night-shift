@@ -4,7 +4,9 @@ const Craft=preload("res://scripts/visual/interior_craft.gd")
 const Rules=preload("res://scripts/twenty_one/rules.gd")
 const FELT_Y:=1.11
 var camera:Camera3D
-var dealer_art:Sprite3D
+const Seated=preload("res://scripts/nightshift/art/minigames_ui/seated_opponent.gd")
+const ClubSeat=preload("res://scripts/nightshift/art/minigames_ui/club_seat.gd")
+var dealer_model:Node3D
 var player_cards:Array[Node3D]=[]
 var dealer_cards:Array[Node3D]=[]
 var art:Dictionary={}
@@ -107,19 +109,15 @@ func _table()->void:
  _box(self,Vector3(-1.06,FELT_Y+.078,-.71),Vector3(.26,.014,.37),art.back)
 
 func _seat()->void:
- Craft.mount(self,"club_bench",Vector3(0,.01,-1.80),Vector3(.82,1.63,1.47))
- dealer_art=Sprite3D.new()
- dealer_art.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
- dealer_art.alpha_scissor_threshold=.4
- add_child(dealer_art)
- dealer_art.position=Vector3(-.09,1.52,-1.75)
- dealer_art.rotation_degrees.x=-8
+ ClubSeat.mount(self,Vector3(0,.01,-1.80),Vector3(.82,1.40,1.47))
  set_dealer(0)
 
 func set_dealer(which:int)->void:
  var row:Dictionary=Rules.DEALERS[which]
- dealer_art.texture=load("res://assets/family/portraits/%02d.png"%int(row.portrait))
- if dealer_art.texture:dealer_art.pixel_size=1.72/maxf(dealer_art.texture.get_width(),dealer_art.texture.get_height())
+ if is_instance_valid(dealer_model):
+  remove_child(dealer_model)
+  dealer_model.queue_free()
+ dealer_model=Seated.mount(self,int(row.portrait),Vector3(0,.035,-1.64),FELT_Y)
 
 func _lamp(p:Vector3,tint:Color,energy:float,reach:float)->void:
  var n:=OmniLight3D.new()
@@ -193,4 +191,3 @@ func _process(dt:float)->void:
  _t+=dt
  for i in range(_lights.size()):
   var n:=_lights[i];n.light_energy=float(n.get_meta("strength"))*(1.0+.018*sin(_t*4.1+i*2))
- if is_instance_valid(dealer_art):dealer_art.position.y=1.52+sin(_t*1.6)*.009

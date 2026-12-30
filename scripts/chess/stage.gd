@@ -5,7 +5,8 @@ const Craft=preload("res://scripts/visual/interior_craft.gd")
 const TOP := 1.12
 const UNIT := .265
 const FILES := "abcdefgh"
-const FACES := "res://assets/family/portraits/%02d.png"
+const Seated=preload("res://scripts/nightshift/art/minigames_ui/seated_opponent.gd")
+const ClubSeat=preload("res://scripts/nightshift/art/minigames_ui/club_seat.gd")
 var camera:Camera3D
 var effects_muted:=false
 var _move_tween:Tween
@@ -38,7 +39,7 @@ const OPPONENTS := [
 ]
 var opposition:Node3D
 var opponent_level:=-1
-var opponent_portrait:Sprite3D
+var opponent_model:Node3D
 var smoke:Node3D
 var wisps:Array[MeshInstance3D]=[]
 var elapsed:=0.0
@@ -196,32 +197,14 @@ func set_opponent(level_index:int)->void:
  wisps.clear()
  opposition=Node3D.new();opposition.name="Opponent";add_child(opposition)
  var profile:Array=OPPONENTS[chosen]
- var cloth:=_material(profile[2])
- var fur:=_material("#925537")
  var coal:=_material("#241b18")
  var ember:=_material("#ec4923")
  ember.emission_enabled=true;ember.emission=Color("#f2451a");ember.emission_energy_multiplier=2.6
- Craft.mount(opposition,"club_bench",Vector3(0,0,-1.86),Vector3(.66,1.22,1.45))
- for x in [-.27,.31]:
-  var arm:=_ellipsoid(opposition,Vector3(x,1.18,-1.23),.065,.40,cloth)
-  arm.rotation_degrees.x=75
-  _ellipsoid(opposition,Vector3(x,1.182,-1.06),.078,.10,fur)
- var face:=Sprite3D.new()
- face.texture=load(FACES % int(profile[0]))
- if not face.texture:face.texture=load("res://assets/family/sprites/%02d.png" % int(profile[0]))
- if face.texture:
-  face.pixel_size=1.53/maxf(face.texture.get_width(),face.texture.get_height())
-  face.alpha_cut=SpriteBase3D.ALPHA_CUT_DISCARD
-  face.alpha_scissor_threshold=.4
-  opposition.add_child(face);face.position=Vector3(-.05,1.465,-1.74);face.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  face.rotation_degrees.x=-9
- else:
-  _ellipsoid(opposition,Vector3(0,1.82,-1.76),.34,.66,fur)
- opponent_portrait=face
- var mouth:=Vector3(.195,1.68,-1.699)
- if face.texture:
-  var offset:Vector2=(profile[3] as Vector2)-face.texture.get_size()*.5
-  mouth=face.transform*Vector3(offset.x*face.pixel_size,-offset.y*face.pixel_size,.017)
+ ClubSeat.mount(opposition,Vector3(0,0,-1.86),Vector3(.66,1.22,1.45))
+ opponent_model=Seated.mount(opposition,int(profile[0]),Vector3(0,0,-1.69),TOP)
+ # Exact rig-local mouth offset follows the seated anatomical scale.
+ # Cigarette and its existing effect remain spatially located at the face.
+ var mouth:=Vector3(.015*1.27,(1.449-.30)*1.27,-1.69+.272*1.27)
  var cigarette:=_lathe(opposition,mouth+Vector3(.07,-.023,.074),.20,.013,.013,ivory)
  cigarette.rotation_degrees=Vector3(61,0,-46)
  _ellipsoid(opposition,mouth+Vector3(.13,-.049,.135),.015,.026,coal)
