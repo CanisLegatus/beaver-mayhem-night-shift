@@ -1,0 +1,59 @@
+name: Night Shift | release verified audio and menu fixes
+on:
+  push:
+    branches: ['qa/ns-audio-023-transfer']
+    paths: ['.github/workflows/night-shift-audio-023-release.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+          fetch-depth: 30
+      - name: Transfer exact approved QA changes to main
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CanisLegatus/beaver-mayhem-night-shift ]]
+          [[ "$GITHUB_REF" == refs/heads/qa/ns-audio-023-transfer ]]
+          [[ "$(git merge-base HEAD 8a65b8638f6f1689abd85b42658d57be61b46dfd)" == 8a65b8638f6f1689abd85b42658d57be61b46dfd ]]
+          git fetch origin refs/heads/main
+          [[ "$(git rev-parse FETCH_HEAD)" == a4fa9e7cc53af68ef768e10000d75d0afd41d297 ]]
+          work="$RUNNER_TEMP/ns-main"
+          git worktree add --detach "$work" a4fa9e7cc53af68ef768e10000d75d0afd41d297
+          git -C "$work" checkout 8a65b8638f6f1689abd85b42658d57be61b46dfd -- AGENTS.md ART_DIRECTION.md assets/audio/CREDITS.md assets/audio/music/menu_noir.ogg scripts/jobs/guard_sound.gd scripts/nightshift/front_menu.gd scripts/nightshift/local_sound.gd scripts/nightshift/root.gd tools/release/night-shift-packed-boot.gd
+          git -C "$work" rm -- assets/audio/music/menu_jp.ogg
+          cd "$work"
+          echo '59836dc8132a678ad657b663f3b7383818c99100eebc022a1b11f4e686812695  assets/audio/music/menu_noir.ogg' | sha256sum -c
+          python3 - <<'PY'
+          import json,re,subprocess
+          from pathlib import Path
+          project=Path('project.godot')
+          s,n=re.subn(r'^config/version="0\.2\.2"$','config/version="0.2.3"',project.read_text(),flags=re.M)
+          assert n==1;project.write_text(s)
+          preset=Path('export_presets.cfg')
+          s,n=re.subn(r'^version/code=4$','version/code=5',preset.read_text(),flags=re.M)
+          assert n==1;preset.write_text(s)
+          marker=Path('tools/release/release-request.json')
+          assert json.loads(marker.read_text())=={'version':'0.2.2','tag':'v0.2.2','android_code':4,'publish':True}
+          marker.write_text(json.dumps({'version':'0.2.3','tag':'v0.2.3','android_code':5,'publish':True},separators=(',',':'))+'\n')
+          subprocess.run(['git','add','--','project.godot','export_presets.cfg','tools/release/release-request.json'],check=True)
+          expected=set('AGENTS.md ART_DIRECTION.md assets/audio/CREDITS.md assets/audio/music/menu_noir.ogg assets/audio/music/menu_jp.ogg scripts/jobs/guard_sound.gd scripts/nightshift/front_menu.gd scripts/nightshift/local_sound.gd scripts/nightshift/root.gd tools/release/night-shift-packed-boot.gd project.godot export_presets.cfg tools/release/release-request.json'.split())
+          actual=set(subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().strip('\0').split('\0'))
+          assert actual==expected,(actual^expected)
+          PY
+          git diff --cached --stat
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Night Shift 0.2.3: restore recorded game audio, new noir jazz theme, new shift and durable art direction'
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == a4fa9e7cc53af68ef768e10000d75d0afd41d297 ]]
+          git push origin HEAD:refs/heads/main
+          git rev-parse HEAD
+      - name: Start signed quick Android release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run night-shift-android-smoke.yml --repo "$GITHUB_REPOSITORY" --ref main -f publish=true -f unsigned_handoff=false -f quick_release=true
