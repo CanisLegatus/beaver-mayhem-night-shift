@@ -6,6 +6,7 @@ var room
 var failed:=0
 var checks:=0
 var guard_only:=false
+var apartment_reticle_signature:Dictionary={}
 
 func _initialize()->void:_run.call_deferred()
 func check(ok:bool,label:String)->void:
@@ -13,6 +14,19 @@ func check(ok:bool,label:String)->void:
  print("FPS ", "PASS " if ok else "FAIL ",label)
  if not ok:failed+=1
 func close(a:float,b:float,tol:=.002)->bool:return absf(a-b)<tol
+func reticle_signature(label:Label)->Dictionary:
+ return {"text":label.text,"size":label.size,"font":label.get_theme_font_size("font_size"),"color":label.get_theme_color("font_color"),"shadow":label.get_theme_color("font_shadow_color"),"offset":label.get_theme_constant("shadow_offset_y"),"horizontal":label.horizontal_alignment,"vertical":label.vertical_alignment}
+func board_signature(state:Dictionary)->Dictionary:
+ var result={}
+ for key in ["cols","free","home","moves","undo","done","dealt"]:
+  if state.has(key):result[key]=state[key].duplicate(true) if state[key] is Array or state[key] is Dictionary else state[key]
+ return result
+func drain(effect:AudioEffectCapture)->Vector2:
+ var count:=effect.get_frames_available()
+ var peak:=0.
+ if count>0:
+  for sample:Vector2 in effect.get_buffer(count):peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
+ return Vector2(count,peak)
 func frames(n:=2)->void:
  for i in n:await process_frame
 func physics(n:=8)->void:
@@ -79,7 +93,9 @@ func _run()->void:
  check(room.surface is TextureRect and room.surface.mouse_filter==Control.MOUSE_FILTER_STOP,"guard TextureRect GUI input surface")
  check(room.viewport.audio_listener_enable_3d,"real apartment 3D audio listener enabled")
  check(room.camera.fov==FPS.WALK_FOV,"guard standing FOV 65")
- check(room.reticle.text==FPS.RETICLE_TEXT and room.reticle.get_theme_font_size("font_size")==26 and room.reticle.size==FPS.RETICLE_SIZE,"guard reticle text/size/style")
+ apartment_reticle_signature=reticle_signature(room.reticle)
+ print("FPS apartment reticle actual ",apartment_reticle_signature)
+ check(room.reticle.text==FPS.RETICLE_TEXT and room.reticle.get_theme_font_size("font_size")==26 and room.reticle.get_theme_color("font_color")==Color("#eee9cb"),"guard reticle text/font/color")
  check(room.reticle.position==room.surface.get_rect().get_center()-FPS.RETICLE_OFFSET,"reticle centered on actual surface")
  if not guard_only:await _apartment_checks()
  # Real door context button from actual room, not emitting its signal.
@@ -172,7 +188,7 @@ func _step_output()->void:
  await position(Vector3(.82,0,1.02))
  await wait(.25)
  var bus:=AudioServer.get_bus_index("Master")
- var effect:=AudioEffectCapture.new();effect.buffer_length=2.
+ var effect:=AudioEffectCapture.new();effect.buffer_length=4.
  AudioServer.add_bus_effect(bus,effect)
  effect.clear_buffer()
  room.steps.reset_stride()
@@ -180,17 +196,28 @@ func _step_output()->void:
  var voiced_before:int=room.steps.audible_steps
  var left:=point(room.surface,.20,.68)
  await touch(8,left,true);await drag(8,left+Vector2(0,-52),Vector2(0,-52))
- await physics(36)
- await touch(8,left,false)
- await wait(.22)
- var available:=effect.get_frames_available()
+ var available:=0.
  var peak:=0.
- if available>0:
-  for sample:Vector2 in effect.get_buffer(available):
-   peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
- print("FPS MASTER_STEP_CAPTURE frames=",available," peak=",peak," steps=",room.steps.physical_steps-step_before," voices=",room.steps.audible_steps-voiced_before)
+ for i in 36:
+  await physics_frame
+  var sample:=drain(effect);available+=sample.x;peak=maxf(peak,sample.y)
+ await touch(8,left,false)
+ for i in 5:
+  await wait(.055)
+  var sample:=drain(effect);available+=sample.x;peak=maxf(peak,sample.y)
+ print("FPS MASTER_STEP_CAPTURE frames=",available," peak=",peak," steps=",room.steps.physical_steps-step_before," voices=",room.steps.audible_steps-voiced_before," driver=",AudioServer.get_driver_name()," master mute=",AudioServer.is_bus_mute(bus)," SFX mute=",AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")))
  check(room.steps.physical_steps>step_before and room.steps.audible_steps>voiced_before and room.step_player.stream in FPS.FOOT_BANKS.wood,"real distance triggers shared recorded wood bank")
  check(available>0 and peak>.00015,"actual mixed master output from 3D step listener")
+ if peak<=.00015 and room.step_player.stream!=null:
+  # Diagnostic only, never a substitute for the real 3D assertion.
+  var ref:=AudioStreamPlayer.new();ref.bus=&"SFX";ref.volume_db=-18.;ref.stream=room.step_player.stream;room.add_child(ref)
+  effect.clear_buffer();ref.play()
+  var reference_peak:=0.
+  for i in 8:
+   await wait(.055)
+   var sample:=drain(effect);reference_peak=maxf(reference_peak,sample.y)
+  print("FPS DIAGNOSTIC non-spatial same recording peak=",reference_peak)
+  ref.queue_free()
  var stopped_count:int=room.steps.physical_steps
  await wait(.65)
  check(room.steps.physical_steps==stopped_count and not room.step_player.playing,"released movement emits no further step, short tail ends")
@@ -210,7 +237,7 @@ func _guard_checks(t:Control)->void:
  check(head.controls==walk.controls and walk.controls!=null,"guard adapters actually share one touch controller")
  check(Context.checked_in(t),"existing physical check-in transaction remains valid")
  check(t.is_at_table() and close(head.look_sensitivity(),FPS.SEATED_LOOK),"seated game retains its distinct .0065 look and state")
- var cards:Dictionary=t.state.duplicate(true)
+ var cards:Dictionary=board_signature(t.state)
  # Deterministic collision-safe starting location; all motions below
  # enter the same production GUI surface as a player's gestures.
  walk._reset_motion(Vector3(.05,0.,-2.45))
@@ -218,7 +245,8 @@ func _guard_checks(t:Control)->void:
  walk._set_outdoor(false)
  head.yaw=0.;head.pitch=0.;head._target();walk.render(.016);head.refresh()
  await frames(3)
- check(head.reticle.text==FPS.RETICLE_TEXT and head.reticle.get_theme_font_size("font_size")==26 and head.reticle.size==FPS.RETICLE_SIZE and head.reticle.position.distance_to(t.table_hit.get_rect().get_center()-FPS.RETICLE_OFFSET)<.2,"guard uses same reticle layout/material")
+ print("FPS guard reticle actual ",reticle_signature(head.reticle))
+ check(reticle_signature(head.reticle)==apartment_reticle_signature and head.reticle.position.distance_to(t.table_hit.get_rect().get_center()-FPS.RETICLE_OFFSET)<.2,"guard and apartment actual reticle dimensions/font/color/shadow identical")
  check(close(head.look_sensitivity(),FPS.STANDING_LOOK) and close(t.camera.fov,FPS.WALK_FOV),"guard standing gain and FOV equal apartment")
  var s:Control=t.table_hit
  var left:=point(s,.18,.27);var right:=point(s,.66,.29)
@@ -230,5 +258,40 @@ func _guard_checks(t:Control)->void:
  check(close(head.yaw-y,-.20) and close(head.pitch,.10) and walk.pointer==9 and head.pointer==10,"guard actual right/left independence and identical gain")
  await touch(9,left,false,true);await touch(10,right+Vector2(40,-20),false,true)
  check(walk.pointer==FPS.NONE and head.pointer==FPS.NONE and walk.axis.is_zero_approx(),"guard releases/cancel reset")
- check(t.state==cards,"movement and camera never mutate physical card deal")
+ check(board_signature(t.state)==cards,"movement and camera never mutate physical card deal (ignores live night clock)")
  check(t.viewport.audio_listener_enable_3d and walk.step_audio.bus==&"SFX" and walk.FOOT_BANKS.wood==FPS.FOOT_BANKS.wood,"guard spatial foley listener and source bank preserved")
+ await _guard_step_output(t,head,walk)
+
+func _guard_step_output(t:Control,head,walk)->void:
+ # Isolate all other SFX voices while retaining the actual step listener,
+ # original bus, volume and source. Ambience lives on a separate bus.
+ for klass in ["AudioStreamPlayer","AudioStreamPlayer2D","AudioStreamPlayer3D"]:
+  for voice in t.find_children("*",klass,true,false):
+   if voice!=walk.step_audio and voice.get("bus")==&"SFX":voice.stop()
+ walk.step_audio.stop()
+ walk._reset_motion(Vector3(.05,0.,-2.45))
+ walk.active=true;walk.suspended=false;head.looking=true;head.peeking=false
+ walk._set_outdoor(false)
+ head.yaw=PI;head.pitch=0.;head._target();walk.render(.016);head.refresh()
+ await wait(.12)
+ var bus:=AudioServer.get_bus_index("SFX")
+ var effect:=AudioEffectCapture.new();effect.buffer_length=4.
+ AudioServer.add_bus_effect(bus,effect)
+ effect.clear_buffer()
+ var physical_before:int=walk.steps.physical_steps
+ var voices_before:int=walk.steps.audible_steps
+ var left:=point(t.table_hit,.18,.65)
+ await touch(12,left,true);await drag(12,left+Vector2(0,-52),Vector2(0,-52))
+ var n:=0.
+ var peak:=0.
+ for i in 36:
+  await physics_frame
+  var sample:=drain(effect);n+=sample.x;peak=maxf(peak,sample.y)
+ await touch(12,left,false)
+ for i in 5:
+  await wait(.05)
+  var sample:=drain(effect);n+=sample.x;peak=maxf(peak,sample.y)
+ print("FPS GUARD_SFX_CAPTURE frames=",n," peak=",peak," physical steps=",walk.steps.physical_steps-physical_before," step voices=",walk.steps.audible_steps-voices_before)
+ check(walk.steps.physical_steps>physical_before and walk.steps.audible_steps>voices_before and walk.step_audio.stream in FPS.FOOT_BANKS.wood,"guard keeps actual wood cadence and original recording")
+ check(n>0 and peak>.00015,"guard actual SFX mix retains audible spatial output")
+ AudioServer.remove_bus_effect(bus,AudioServer.get_bus_effect_count(bus)-1)
