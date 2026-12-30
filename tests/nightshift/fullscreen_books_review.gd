@@ -112,8 +112,11 @@ func _test()->void:
  if not ck(head.tool=="checkin" and table.check_in(),"actual check-in"):return
  table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
  walk._reset_motion(Vector3(0,.032,-3.18));walk._set_outdoor(false);walk.sit()
- await create_timer(1.).timeout
- if not ck(table.is_at_table(),"sat at existing desk"):return
+ deadline=Time.get_ticks_msec()+30000
+ while table.view_in_motion and Time.get_ticks_msec()<deadline:await process_frame
+ await wait_frames(4)
+ if not ck(table.is_at_table() and not table.view_in_motion and not table.guard_overlay_open(),"sat at existing desk, finished chair animation"):return
+ print("GUARD gates: clock=",table.night.seconds," view_in_motion=",table.view_in_motion," checkin=",table.checkin_waiting()," desk=",table._desk_occupied_by_intellectual()," sleep=",table._guard_asleep()," aimed=",table.salt.aimed)
  table.open_card_games("solo");await wait_frames(6)
  var host=table.card_game_host
  if not ck(is_instance_valid(host),"actual physical solitaire host"):return
