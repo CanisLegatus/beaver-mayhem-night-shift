@@ -83,7 +83,7 @@ func _physical_envelope()->PackedVector3Array:
     points.append(m.to_global(Vector3(x,y,z)))
  return points
 func _fit(immediate:bool=false)->void:
- if not is_instance_valid(camera) or not is_instance_valid(book):return
+ if not is_instance_valid(camera) or not is_instance_valid(book) or book.is_fullscreen():return
  var aspect:=maxf(.1,size.x/maxf(1.,size.y))
  var tan_half:=tan(deg_to_rad(camera.fov*.5))
  _fit_points=_physical_envelope()
@@ -96,7 +96,7 @@ func _fit(immediate:bool=false)->void:
  _camera_target=needed
  if immediate:camera.position.z=_camera_target
 func _process(delta:float)->void:
- if not is_instance_valid(book) or not is_instance_valid(camera):return
+ if not is_instance_valid(book) or not is_instance_valid(camera) or book.is_fullscreen():return
  if book.is_inspecting() or book.is_transitioning() or absf(camera.position.z-_camera_target)>.001:
   _fit()
   # Smoothly zoom, but never let fast rotation clip a physical corner.

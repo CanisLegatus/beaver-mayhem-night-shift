@@ -41,7 +41,8 @@ func _test()->void:
  var original_cols:Array=g.shift.cols.duplicate(true)
  var original_wallet:int=g.money
  expect(is_same(g.table.card_games,g.card_games) and is_same(g.table.supply_stock,g.guard_stock),"shared account and supplies")
- expect(g.intellectual_store().instances.size()==21,"21 physical cabinet records")
+ # No free cabinet collection: only today’s physical issue is created.
+ expect(g.intellectual_store().instances.size()==1 and g.campaign_loan_record().get("game")=="fifteen" and g.campaign_loan_record().get("location")=="company" and not is_instance_valid(g.table.intellectual_venue.cabinet),"only the issued daily kit exists, no free cabinet")
  var esc:=InputEventKey.new();esc.keycode=KEY_ESCAPE;esc.pressed=true;root.push_input(esc,true)
  await frames();esc=InputEventKey.new();esc.keycode=KEY_ESCAPE;esc.pressed=false;root.push_input(esc,true);await frames()
  expect(g.mode=="menu" and not g.shift.is_empty(),"actual Esc pause to menu retains shift")

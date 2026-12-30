@@ -94,13 +94,17 @@ func begin(variant:String,options:Dictionary={},stake:int=0)->bool:
  if ticket<0:return false
  pending={"ticket":ticket,"revision":record.revision,"kind":"create","variant":variant,"seed":seed,"options":o,"stake":stake}
  return true
+func _reject_move_preview()->bool:
+ if is_instance_valid(surface) and surface.has_method("cancel_move_preview"):surface.cancel_move_preview()
+ return false
 func action_requested(action:Dictionary)->bool:
- if not focused or not _ready_session or _closed or not Values.valid(action):return false
+ if not focused or not _ready_session or _closed or not Values.valid(action):return _reject_move_preview()
  if busy():
   if pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick" and _queued_action.is_empty():
    _queued_action=action.duplicate(true);return true
-  return false
- return _queue_action(action,false,true)
+  return _reject_move_preview()
+ if not _queue_action(action,false,true):return _reject_move_preview()
+ return true
 func _queue_action(action:Dictionary,solution_step:=false,human_tap:=false)->bool:
  if not Values.valid(action):return false
  _current_hint=null;_hint_revision=-1
@@ -170,6 +174,7 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
   return
  if not result is Dictionary or not bool(result.get("ok",false)):
   if job.get("solution_step",false):_clear_solution()
+  if job.get("human_tap",false):_reject_move_preview()
   notice.emit(String(result.get("error","Действие отклонено.") if result is Dictionary else "Вычисление не завершилось."));return
  if job.kind=="create":
   var stake:int=int(job.get("stake",0))
@@ -336,7 +341,11 @@ func set_focus(value:bool)->void:
  if is_instance_valid(surface) and surface.has_method("set_focus"):surface.set_focus(value)
  if focused:commands_requested.emit(last_commands)
 func pointer_press(px:Vector2)->bool:
- return focused and (not busy() or (pending.get("kind")=="apply" and pending.get("action",{}).get("type")=="tick")) and is_instance_valid(surface) and surface.has_method("pointer_press") and bool(surface.pointer_press(px))
+ if not focused or not is_instance_valid(surface) or not surface.has_method("pointer_press"):return false
+ if busy():
+  if pending.get("kind")!="apply":return false
+  if pending.get("action",{}).get("type")!="tick" and not (surface.has_method("supports_pending_pointer") and bool(surface.supports_pending_pointer())):return false
+ return bool(surface.pointer_press(px))
 func pointer_drag(px:Vector2,delta:Vector2)->bool:
  return focused and is_instance_valid(surface) and surface.has_method("pointer_drag") and bool(surface.pointer_drag(px,delta))
 func pointer_release(px:Vector2,duration_ms:int)->bool:

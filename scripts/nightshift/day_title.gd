@@ -26,7 +26,7 @@ func setup(day_number:int,title:String)->void:
 func _ready()->void:
  name="DayTitle"
  mouse_filter=Control.MOUSE_FILTER_STOP
- z_index=100
+ z_index=110
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var dark:=ColorRect.new();dark.color=Color.BLACK
  dark.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(dark)
@@ -71,6 +71,12 @@ func _words(words:String,font:Font,px:int,tint:Color)->Label:
  label.add_theme_font_size_override("font_size",px)
  label.add_theme_color_override("font_color",tint)
  return label
+
+func _input(event:InputEvent)->void:
+ # No stale gesture from the door may hit a physical watch object while
+ # the title covers the already-prepared camera. Escape retains the
+ # host's deliberate return-to-menu behaviour.
+ if not event.is_action_pressed("ui_cancel"):get_viewport().set_input_as_handled()
 
 func _process(dt:float)->void:
  if ended:return

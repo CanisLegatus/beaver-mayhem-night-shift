@@ -1,0 +1,77 @@
+extends RefCounted
+## One company-issued physical kit belongs to one watch, not to the player's
+## permanent collection. Its record and any laid-out card party carry the
+## exact same kit ID through save/restore; cleanup never searches by game name.
+const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const KEY:="loan"
+
+static func game_for(n:Dictionary)->String:
+ var state:=Campaign.current(n)
+ if state.is_empty():return ""
+ return "fifteen" if int(state.day)==1 else "cards"
+
+static func loan_id(n:Dictionary)->String:
+ var state:=Campaign.current(n)
+ var entry:Variant=state.get(KEY,{})
+ if not entry is Dictionary:return ""
+ var value:Variant=entry.get("id","")
+ return String(value) if value is String and value.length()<=80 else ""
+
+static func record(n:Dictionary,inventory)->Dictionary:
+ var id:=loan_id(n)
+ if id.is_empty() or inventory==null or not inventory.has_method("game_kit"):return {}
+ var kit:Variant=inventory.game_kit(id)
+ if not kit is Dictionary or kit.is_empty() or not bool(kit.get("loan",false)):return {}
+ if String(kit.get("game",""))!=game_for(n):return {}
+ return kit
+
+static func prepare(n:Dictionary,inventory,card_games:Dictionary)->String:
+ var mission:=Campaign.current(n)
+ var game:=game_for(n)
+ if mission.is_empty() or game.is_empty() or inventory==null or not inventory.has_method("grant_game_kit"):return ""
+ var existing:=record(n,inventory)
+ if not existing.is_empty():return loan_id(n)
+ # A pre-loan finished legacy campaign can finish with its original receipt.
+ # Never magically issue a second object after the terminal already closed.
+ if n.get("finished",false):return ""
+ var previous:=loan_id(n)
+ if not previous.is_empty():
+  var prior:Variant=inventory.game_kit(previous)
+  # A malformed/foreign reference is not permission to erase a personal kit.
+  if prior is Dictionary and prior.is_empty():_erase_card_slots(card_games,previous)
+ # Repair only a missing loan reference from old saves; ordinary restore
+ # preserves the canonical record and does not change item location/state.
+ var id:String=inventory.grant_game_kit(game,true,"company")
+ if id.is_empty():return ""
+ mission[KEY]={"id":id,"game":game}
+ return id
+
+static func taken(n:Dictionary,inventory)->bool:
+ var kit:=record(n,inventory)
+ return not kit.is_empty() and String(kit.get("location",""))!="company"
+
+static func pickup(n:Dictionary,inventory)->bool:
+ if n.get("finished",true):return false
+ var kit:=record(n,inventory)
+ if kit.is_empty() or String(kit.get("location",""))!="company":return false
+ return bool(inventory.take_game_kit(loan_id(n)))
+
+static func withdraw(n:Dictionary,inventory,card_games:Dictionary)->bool:
+ var id:=loan_id(n)
+ if id.is_empty() or inventory==null or not inventory.has_method("game_kit"):return false
+ var raw:Variant=inventory.game_kit(id)
+ # Only the actual temporary record may be revoked. A missing loan allows
+ # cleaning its orphaned session namespace, never another matching game.
+ if raw is Dictionary and raw.is_empty():
+  _erase_card_slots(card_games,id)
+  return true
+ if record(n,inventory).is_empty():return false
+ if not bool(inventory.revoke_game_kit(id)):return false
+ _erase_card_slots(card_games,id)
+ return true
+
+static func _erase_card_slots(card_games:Dictionary,id:String)->void:
+ var slots:Variant=card_games.get("slots",{})
+ if not slots is Dictionary:return
+ # No broad guard:solo, guard:multi, reading or statistics deletion.
+ for kind:String in ["solo","multi"]:slots.erase("guard:kit:%s:%s"%[id,kind])

@@ -50,6 +50,15 @@ func no_hints(node:Node)->bool:
 func buttons(t,label:String)->bool:
  t._refresh_watch()
  return ck(t.head_look.primary.is_visible_in_tree() and t.salt.toggle.is_visible_in_tree() and t.dogs_button.is_visible_in_tree() and not t.salt.toggle.disabled,label)
+# Company issuance is tested separately; this fixture grants private copies,
+# then performs the actual contextual picker touch to place each one.
+func choose_kit(t,caption:String)->bool:
+ if not await wait_for(func():return t.guard_overlay_kind=="kit_picker" and is_instance_valid(t.guard_overlay),8000):return false
+ for node in t.guard_overlay.find_children("*","Button",true,false):
+  if node is Button and node.text.begins_with(caption):
+   await tap(node)
+   return true
+ return false
 func _test()->void:
  Input.emulate_mouse_from_touch=false
  root.size=Vector2i(1200,540)
@@ -67,18 +76,18 @@ func _test()->void:
  var head=t.head_look;var walk=head.walk
  aim(t,t.CHECKIN_TARGET,Vector3(-1.55,.032,-3.18))
  if not ck(head.tool=="checkin" and t.check_in(),"actual check-in"):return
- # Physical tabletop Fifteen: exercise is intentionally unfinished.
+ # Physical tabletop Fifteen: own-kit picker, not deleted free cabinet.
  var venue=t.intellectual_venue
- var target:Vector3=venue.targets()["int_slot_fifteen"][0]
- aim(t,target,Vector3(1.71,.032,-3.72))
- if not ck(head.tool=="int_slot_fifteen","real Fifteen reticle"):return
- await tap(head.primary)
- if not ck(venue.has_carry(),"real tap takes Fifteen"):return
+ var puzzle_id:String=g.inventory.grant_game_kit("fifteen")
+ var rubik_id:String=g.inventory.grant_game_kit("rubik")
+ var solo_deck:String=g.inventory.grant_game_kit("cards52")
+ if not ck(not puzzle_id.is_empty() and not rubik_id.is_empty() and not solo_deck.is_empty(),"private owned kit fixtures granted without public cabinet"):return
  walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false);walk.active=true;walk.sit()
  if not ck(await settle(t),"seat settles"):return
  head.refresh()
- if not ck(head.tool=="int_place","physical desk action"):return
+ if not ck(head.tool=="table_solo","actual contextual desk action"):return
  await tap(head.primary)
+ if not ck(await choose_kit(t,"Пятнашки"),"actual picker touch places owned Fifteen"):return
  if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session and not t.view_in_motion,12000),"physical Fifteen mounted"):return
  var puzzle=venue.host;var puzzle_state:Dictionary=puzzle.record.state.duplicate(true);var id:String=puzzle.record.id
  if not buttons(t,"Fifteen has radial dog/holster/stand"):return
@@ -104,11 +113,13 @@ func _test()->void:
  await tap(head.primary)
  if not ck(await wait_for(func():return walk.active and not t.guard_overlay_open()),"actual stand tap leaves puzzle physically parked"):return
  if not ck(venue.parked_host.record.state==puzzle_state,"standing preserves exact state"):return
- if not ck(venue.return_to_cabinet(),"put away puzzle"):return
- # Held Rubik: real look gesture lowers object and returns to same body.
- var rubik_target:Vector3=venue.targets()["int_slot_rubik"][0]
- aim(t,rubik_target,Vector3(1.71,.032,-3.72))
+ if not ck(t.take_table_kit("solo") and g.inventory.game_kit(puzzle_id).location=="inventory","put away same puzzle to bag"):return
+ # Held Rubik: place the owned kit through the same contextual desk picker.
+ var desk_target:Vector3=t.board_world(Vector3(0.,.85,0.))
+ aim(t,desk_target,Vector3(.24,.032,-2.90))
+ if not ck(head.tool=="table_solo","real desk target for held Rubik"):return
  await tap(head.primary)
+ if not ck(await choose_kit(t,"Кубик Рубика"),"actual owned Rubik placed"):return
  if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session,12000),"held Rubik actual tap"):return
  var held_state:Dictionary=venue.host.record.state.duplicate(true);var held_pos:Vector3=walk.body.position
  if not buttons(t,"held puzzle has radial controls"):return
@@ -117,26 +128,29 @@ func _test()->void:
  await swipe(-150.)
  if not ck(await wait_for(func():return not venue.glancing and venue.anchor.visible and not t.view_in_motion),"held object returns on gaze"):return
  await tap(t.salt.toggle)
- if not ck(await wait_for(func():return walk.active and t.salt.aimed and not t.guard_overlay_open()),"held object parks to inventory on virtual rifle tap"):return
- print("held resume delta=",walk.body.position-held_pos," state_same=",venue.data.instances[venue.held_id].state==held_state)
- if not ck(walk.horizontal(walk.body.position,held_pos)<.025 and absf(walk.body.position.y-held_pos.y)<.06 and venue.data.instances[venue.held_id].state==held_state,"held puzzle unchanged at same body position within support tolerance"):return
+ if not ck(await wait_for(func():return walk.active and t.salt.aimed and not t.guard_overlay_open()),"held object parks to desk on virtual rifle tap"):return
+ print("held resume delta=",walk.body.position-held_pos," state_same=",g.inventory.game_kit(rubik_id).state==held_state)
+ if not ck(walk.horizontal(walk.body.position,held_pos)<.025 and absf(walk.body.position.y-held_pos.y)<.06 and g.inventory.game_kit(rubik_id).state==held_state,"held puzzle unchanged at same body position within support tolerance"):return
  await tap(t.salt.toggle)
- # Look upward into clear space; the carried puzzle is the fallback action.
- head.yaw=0.;head.pitch=1.10;head._target();t.camera.transform=head.wanted;head.refresh()
- if not ck(head.tool=="int_workbench" and head.primary.text=="Продолжить игру","held puzzle can be resumed anywhere"):return
+ # The same placed item remains on the desk and is resumed there, not spawned from a deleted cabinet.
+ aim(t,desk_target,held_pos)
+ if not ck(head.tool=="table_solo" and g.inventory.game_kit_at("solo").id==rubik_id,"same held puzzle resumes from physical desk"):return
  await tap(head.primary)
  if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session),"actual carried puzzle resume tap"):return
  t._refresh_watch()
  await tap(head.primary)
  if not ck(walk.active and not t.guard_overlay_open() and walk.horizontal(walk.body.position,held_pos)<.025,"actual leave held puzzle does not move body"):return
- if not ck(venue.return_to_cabinet(),"return held object"):return
+ if not ck(t.take_table_kit("solo") and g.inventory.game_kit(rubik_id).state==held_state,"retrieve same held object to bag"):return
  # Real extended solitaire, opened from canonical store (not fake control).
  var solo=CardSession.new()
  if not ck(solo.start("freecell","classic",99,{"mode":"random"},CardStats.allocate(g.card_games.statistics)),"valid solitaire session"):return
- g.card_games.slots["guard:solo"]={"session":solo.data,"escrow":0,"settled":false}
+ g.card_games.slots["guard:kit:%s:solo"%solo_deck]={"session":solo.data,"escrow":0,"settled":false}
  walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false);walk.active=true;walk.sit()
  if not ck(await settle(t),"seat for cards"):return
- if not is_instance_valid(t.card_game_host):t.open_card_games("solo")
+ head.refresh()
+ if not ck(head.tool=="table_solo","physical card desk target"):return
+ await tap(head.primary)
+ if not ck(await choose_kit(t,"Карты · 52") and g.inventory.game_kit_at("solo").id==solo_deck,"owned solo deck selected and placed"):return
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion,12000),"extended solitaire physically mounted"):return
  var solo_state:Dictionary=t.card_game_host.session.data.state.duplicate(true)
  if not buttons(t,"extended solitaire has all radial controls") or not ck(no_hints(t.card_game_host),"no hints/auto/deadlock in solitaire"):return
@@ -148,13 +162,14 @@ func _test()->void:
  await tap(t.salt.toggle)
  print("solo rifle after: aimed=",t.salt.aimed," parked=",t.solo_parked()," overlay=",t.guard_overlay_open()," card_kind=",t.card_spatial_kind," motion=",t.view_in_motion)
  if not ck(await wait_for(func():return t.salt.aimed and t.solo_parked()),"actual solitaire rifle tap parks physical cards"):return
- if not ck(g.card_games.slots["guard:solo"].session.state==solo_state and t.card_parked_solo_surface.visible,"same solitaire remains on felt"):return
+ if not ck(g.card_games.slots["guard:kit:%s:solo"%solo_deck].session.state==solo_state and t.card_parked_solo_surface.visible,"same solitaire remains on felt"):return
  await tap(t.salt.toggle)
  t.open_card_games("solo")
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion),"resume same solitaire"):return
  await tap(head.primary)
  if not ck(await wait_for(func():return walk.active and t.solo_parked()),"actual solitaire stand keeps card board"):return
  # Shared multiplayer on Zhuchka's sideboard: use a real turn owned by human.
+ var multi_deck:String=g.inventory.grant_game_kit("cards52")
  var multi=CardSession.new()
  if not ck(multi.start("whist","classic",99,{"mode":"random"},CardStats.allocate(g.card_games.statistics)),"valid Whist session"):return
  # Whist opens with the player after the dealer (seat 1 for the first
@@ -165,7 +180,9 @@ func _test()->void:
   var actions:Array=multi.provider.call("legal_actions",multi.data.state,seat)
   if not ck(not actions.is_empty() and multi.apply_worker(actions[0],int(multi.data.revision),seat),"actual legal Whist opponent move"):return
  if not ck(multi.active_seat()==0,"real Whist session with human turn"):return
- g.card_games.slots["guard:multi"]={"session":multi.data,"escrow":0,"settled":false}
+ g.card_games.slots["guard:kit:%s:multi"%multi_deck]={"session":multi.data,"escrow":0,"settled":false}
+ # Distinct owned physical deck for the second table; first remains parked.
+ if not ck(g.inventory.place_game_kit(multi_deck,"multi"),"independent multiplayer deck placement"):return
  t.open_card_games("multi")
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion,12000),"physical sideboard mounted"):return
  var multi_state:Dictionary=t.card_game_host.session.data.state.duplicate(true)
@@ -176,13 +193,24 @@ func _test()->void:
  if not ck(await wait_for(func():return t.card_spatial_focused and t.card_game_host.panel.visible and not t.view_in_motion),"multiplayer gaze returns"):return
  await tap(head.primary)
  if not ck(await wait_for(func():return walk.active and t.multi_parked()),"actual multiplayer stand keeps sideboard"):return
- if not ck(g.card_games.slots["guard:multi"].session.state==multi_state and t.card_parked_multi_surface.visible and t.solo_parked(),"both physical boards retained separately"):return
+ if not ck(g.card_games.slots["guard:kit:%s:multi"%multi_deck].session.state==multi_state and t.card_parked_multi_surface.visible and t.solo_parked(),"both physical boards retained separately"):return
  t.open_card_games("multi")
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion),"same multiplayer resumes"):return
  await tap(t.salt.toggle)
  if not ck(await wait_for(func():return t.salt.aimed and t.multi_parked()),"actual multiplayer rifle draw parks sideboard"):return
  await tap(t.salt.toggle)
- t.open_durak_from_stand()
+ if not ck(t.take_table_kit("multi") and g.inventory.game_kit(multi_deck).location=="inventory","retrieve prior second-table deck without changing its deal"):return
+ var durak_deck:String=g.inventory.grant_game_kit("cards36")
+ if not ck(t._place_table_kit(durak_deck,"multi"),"place separate owned 36-card deck for Zhuchka"):return
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.catalog),12000),"physical Durak catalog mounted"):return
+ var catalog=t.card_game_host.catalog
+ var durak_button:Button
+ for node in catalog.grid.get_children():
+  if node is Button and node.tooltip_text=="Дурак с Жучкой":durak_button=node
+ if not ck(is_instance_valid(durak_button),"legacy Zhuchka Durak available to physical 36 deck"):return
+ await tap(durak_button)
+ if not ck(is_instance_valid(catalog.launch) and catalog.launch.visible,"legacy Durak launch from selected physical pack"):return
+ await tap(catalog.launch)
  if not ck(await wait_for(func():return is_instance_valid(t.durak_panel) and t.durak_panel.visible and not t.view_in_motion),"legacy Durak opens on same chair"):return
  if not buttons(t,"legacy Durak has radial controls"):return
  var durak_home:Transform3D=t.camera.transform
