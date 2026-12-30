@@ -66,13 +66,14 @@ func card_footprint(label:String)->void:
  check(overhang==0,label+": all card corners inside physical felt")
  print("Card projection ",label,": clipped corners=",clipped,", min width=",min_width,"px, y range=",min_y,"..",max_y," at 960×540")
 func fullscreen_swipe(start:Vector2,finish:Vector2)->void:
+ # Same window-relative input delivery as the verified native Book3D review.
  var down:=InputEventScreenTouch.new();down.index=12;down.position=start;down.pressed=true
- root.push_input(down,true);await process_frame
- for i in range(1,9):
-  var event:=InputEventScreenDrag.new();event.index=12;event.position=start+(finish-start)*float(i)/8.;event.relative=(finish-start)/8.
-  root.push_input(event,true);await wait(.035)
+ Input.parse_input_event(down);Input.flush_buffered_events();await process_frame;await process_frame
+ for i in range(1,5):
+  var event:=InputEventScreenDrag.new();event.index=12;event.position=start+(finish-start)*float(i)/4.;event.relative=(finish-start)/4.
+  Input.parse_input_event(event);await process_frame
  var up:=InputEventScreenTouch.new();up.index=12;up.position=finish;up.pressed=false
- root.push_input(up,true);await process_frame
+ Input.parse_input_event(up);Input.flush_buffered_events();await process_frame;await process_frame
 func _test()->void:
  Input.emulate_mouse_from_touch=false;root.size=Vector2i(960,540)
  for arg:String in OS.get_cmdline_user_args():
@@ -191,13 +192,13 @@ func _test()->void:
   table._cards_spatial_input(book_press);table._cards_spatial_input(book_release);await wait(.82)
   check(not host._physical_book.is_inspecting() and host._physical_book.is_fullscreen(),"physical tap opens isolated fullscreen book")
   var before_page:int=host._physical_book.page_index
-  await fullscreen_swipe(Vector2(710.,270.),Vector2(250.,270.));await wait(.85)
+  await fullscreen_swipe(Vector2(root.size)*Vector2(.71,.5),Vector2(root.size)*Vector2(.29,.5));await wait(.85)
   check(host._physical_book.page_index!=before_page,"horizontal book swipe flips actual pages")
   host._physical_book.goto_page(mini(6,host._physical_book.page_count()-1));await wait(.75)
  await native_frame("cards-guard-book")
  check(is_instance_valid(host._physical_book) and host._physical_book.get_parent()==table.card_spatial_book and table.card_spatial_book.get_parent()==table.camera and not table.card_spatial_surface.visible,"actual 3D book in player hands, card meshes hidden")
- await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94));await wait(.82)
- check(host._page=="book" and host._physical_book.is_inspecting(),"down-swipe from outside closes open book")
+ await fullscreen_swipe(Vector2(root.size)*Vector2(.73,.89),Vector2(root.size)*Vector2(.73,.997));await wait(.85)
+ check(host._page=="book" and is_instance_valid(host._physical_book) and host._physical_book.is_inspecting() and not host._physical_book.is_fullscreen() and not root.has_meta("nightshift_book_fullscreen") and host.session.data.state==saved.state,"lower-edge down-swipe closes fullscreen to the original physical book")
  await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94));await wait(.65)
  check(host._page=="game" and host.session.data.state==saved.state,"second down-swipe returns to same party")
  table.close_guard_overlay();await wait(.55)

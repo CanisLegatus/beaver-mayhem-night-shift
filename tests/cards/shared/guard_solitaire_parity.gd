@@ -83,7 +83,7 @@ func _test()->void:
  check(not table.salt.aimed,"holster")
  # Explicitly resume from the chair (no reset of the old session).
  table._refresh_watch()
- check(head.primary.visible and head.primary.text=="Продолжить пасьянс","seated HUD continuation after holster")
+ check(head.primary.visible and head.primary.text in ["Продолжить игру","Продолжить пасьянс"] and table.solo_parked() and table.card_games.slots[solo_slot].session.state==original.state,"seated semantic continuation CTA after holster, exact placed deal retained")
  await button(head.primary)
  if not await _wait_solo():printerr("FAIL resume after firearm");quit(1);return
  check(table.card_game_host.session.data.state==original.state,"resume exact deal after draw and fire")

@@ -13,14 +13,15 @@ func pick_private(caption:String)->bool:
   if node is Button and node.text.begins_with(caption):
    await button(node);return true
  return false
-func fullscreen_swipe(from:Vector2,to:Vector2)->void:
- var t:=InputEventScreenTouch.new();t.index=13;t.position=from;t.pressed=true
- root.push_input(t,true);await process_frame
- for i in range(1,7):
-  var d:=InputEventScreenDrag.new();d.index=13;d.position=from+(to-from)*float(i)/6.;d.relative=(to-from)/6.
-  root.push_input(d,true);await wait(.025)
- var end:=InputEventScreenTouch.new();end.index=13;end.position=to;end.pressed=false
- root.push_input(end,true);await process_frame
+func fullscreen_swipe(start:Vector2,finish:Vector2)->void:
+ # Same window-relative input delivery as the verified native Book3D review.
+ var down:=InputEventScreenTouch.new();down.index=12;down.position=start;down.pressed=true
+ Input.parse_input_event(down);Input.flush_buffered_events();await process_frame;await process_frame
+ for i in range(1,5):
+  var event:=InputEventScreenDrag.new();event.index=12;event.position=start+(finish-start)*float(i)/4.;event.relative=(finish-start)/4.
+  Input.parse_input_event(event);await process_frame
+ var up:=InputEventScreenTouch.new();up.index=12;up.position=finish;up.pressed=false
+ Input.parse_input_event(up);Input.flush_buffered_events();await process_frame;await process_frame
 func await_host(venue)->void:
  var until:=Time.get_ticks_msec()+15000
  while Time.get_ticks_msec()<until:
@@ -84,10 +85,10 @@ func _test()->void:
   while venue.book_reader.is_transitioning() and Time.get_ticks_msec()<until:await process_frame
   check(not venue.book_reader.is_inspecting() and venue.book_reader.is_fullscreen(),"tap physical book cover opens isolated reader in same world context")
   await native_frame("intellectual-guard-book-open")
-  await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94))
+  await fullscreen_swipe(Vector2(root.size)*Vector2(.73,.89),Vector2(root.size)*Vector2(.73,.997))
   until=Time.get_ticks_msec()+5000
   while is_instance_valid(venue.book_reader) and venue.book_reader.is_transitioning() and Time.get_ticks_msec()<until:await process_frame
-  check(is_instance_valid(venue.book_reader) and venue.book_reader.is_inspecting(),"downward gesture closes physical book")
+  check(is_instance_valid(venue.book_reader) and venue.book_reader.is_inspecting() and not venue.book_reader.is_fullscreen() and not root.has_meta("nightshift_book_fullscreen") and host.record.state==saved,"lower-edge downward gesture closes fullscreen to original physical book")
   await fullscreen_swipe(Vector2(15.,root.size.y*.61),Vector2(15.,root.size.y*.94))
   check(not is_instance_valid(venue.book_reader),"second downward gesture puts book away")
  await wait(.10)
