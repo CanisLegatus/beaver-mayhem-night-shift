@@ -1,0 +1,54 @@
+name: Night Shift newspaper review
+on:
+  push:
+    branches: [qa/ns-newspaper-days-031]
+    paths: ['tests/nightshift/newspaper_runtime.gd', 'scripts/nightshift/**', '.github/workflows/night-shift-newspaper-review.yml']
+permissions:
+  contents: read
+jobs:
+  newspaper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Mount exact shared 3D reader runtime and serial hunk
+        run: |
+          git fetch --depth=1 origin ca9cf3287e755b177785bde3408c6f2706396a5c
+          git checkout FETCH_HEAD -- scripts/cards/spatial/book_3d.gd scripts/cards/spatial/book_fullscreen.gd scripts/cards/spatial/book_page.gd scripts/cards/spatial/book_binding_ink.gd scripts/books/portable_reader.gd
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/nightshift/root.gd')
+          s=p.read_text()
+          old='home_room.configure(campaign_day,low_quality,phase)'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'home_room.configure(campaign_day,low_quality,phase,maxi(1,serial+1))'))
+          PY
+      - name: Godot
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo mv /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+      - name: Import and static validation
+        run: |
+          mkdir -p newspaper-review
+          godot --headless --editor --import --quit 2>&1 | tee newspaper-review/import.log
+          for script in scripts/nightshift/newspaper_issue.gd scripts/nightshift/newspaper_page_layout.gd scripts/nightshift/newspaper_model.gd scripts/nightshift/apartment.gd scripts/nightshift/local_inventory.gd tests/nightshift/newspaper_runtime.gd; do
+            godot --headless --check-only -s "res://$script" 2>&1 | tee -a newspaper-review/check.log
+          done
+          ! grep -E 'Parse Error|Failed to load script|SCRIPT ERROR' newspaper-review/check.log
+      - name: Real native gameplay review
+        run: |
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/newspaper_runtime.gd 2>&1 | tee newspaper-review/runtime.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|^FAIL ' newspaper-review/runtime.log
+          grep -E 'NEWSPAPER CHECKS [0-9]+ FAIL 0' newspaper-review/runtime.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: newspaper-native-review
+          path: newspaper-review/
+          if-no-files-found: warn
+          retention-days: 7
