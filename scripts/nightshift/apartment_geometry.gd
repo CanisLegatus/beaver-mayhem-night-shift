@@ -637,7 +637,6 @@ func _lighting()->void:
  environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  environment.ambient_light_energy=.55
  environment.ambient_light_color=Color("e1d6c6")
- environment.reflected_light_source=Environment.REFLECTED_SOURCE_SKY
  world.environment=environment
  add_child(world)
  sun=DirectionalLight3D.new()
