@@ -1,12 +1,17 @@
 extends Control
 ## Canvas drawn solely into a SubViewport attached to real paper, not onscreen UI.
 const Face=preload("res://scripts/cards/shared/card_face.gd")
-const W=720
+const W=960
 const H=1024
-const M=44
+const M=38
 const END=930
 const INK=Color("#253139")
 const ACC=Color("#77513c")
+const NEWSPAPER="res://scripts/nightshift/newspaper_page_layout.gd"
+const CARD_WIDTH=96
+const CARD_HEIGHT=134
+static func _news_layout()->Script:
+	return load(NEWSPAPER) as Script if ResourceLoader.exists(NEWSPAPER) else null
 static func _wrap(text:String,font:Font,px:int,width:int)->Array:
 	var lines=[]
 	for para in text.split("\n",true):
@@ -36,6 +41,11 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 	out.append(toc)
 	var step=px+10
 	for record in index:
+		if bool(record.content.get("newspaper",false)):
+			var news:=_news_layout()
+			if news!=null and news.has_method("paginate"):
+				var printed:Variant=news.paginate(record,px,W,H,M,END)
+				if printed is Array and not printed.is_empty():out.append_array(printed);continue
 		var rows=[]
 		for line in _wrap(str(record.content.text),font,px,W-M*2):rows.append({"kind":"text","text":line,"px":px,"height":step})
 		for ex in record.content.get("examples",[]):
@@ -48,7 +58,7 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 					for i in range(at,mini(at+8,c.size())):
 						cards.append(int(c[i]))
 						backs.append(int(c[i])<0 or zone.get("face_down",[]).any(func(n):return int(n)==i))
-					rows.append({"kind":"cards","cards":cards,"backs":backs,"height":108})
+					rows.append({"kind":"cards","cards":cards,"backs":backs,"height":CARD_HEIGHT+12})
 			for line in _wrap(str(ex.caption),font,px-2,W-M*2):rows.append({"kind":"text","text":line,"px":px-2,"height":step})
 		var exercise:Variant=record.content.get("exercise")
 		if exercise is Dictionary and not str(exercise.get("game","")).is_empty():
@@ -82,17 +92,20 @@ var data={}
 var number=0
 var count=0
 var title=""
-var font_px=28
+var font_px=38
 var marked=false
+var cover_only=false
 var links=[]
 func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)->void:
 	for child in get_children():remove_child(child);child.queue_free()
 	data=p;number=n;count=total;title=book_title;font_px=px;marked=has_mark;links=[]
+	if bool(data.get("newspaper",false)):
+		queue_redraw();return
 	var y=_body_start()
 	for row in data.get("rows",[]):
 		if row.kind=="cards":
 			for i in row.cards.size():
-				var face=Face.make(row.cards[i],row.backs[i]);add_child(face);face.position=Vector2(M+i*77,y+2);face.size=Vector2(70,98);face.mouse_filter=Control.MOUSE_FILTER_IGNORE
+				var face=Face.make(row.cards[i],row.backs[i]);add_child(face);face.position=Vector2(M+i*(CARD_WIDTH+12),y+2);face.size=Vector2(CARD_WIDTH,CARD_HEIGHT);face.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		elif row.kind=="image":
 			# Only the pages which are actually being painted access the texture.
 			var tex=load(str(row.path)) as Texture2D
@@ -115,20 +128,25 @@ func _draw():
 		draw_line(Vector2(W-i,0),Vector2(W-i,H),Color(.35,.25,.13,alpha))
 	draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
 	var f=ThemeDB.fallback_font
-	draw_string(f,Vector2(M,62),"‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,22,ACC)
-	draw_string(f,Vector2(W-230,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,22,ACC)
+	if not cover_only:draw_string(f,Vector2(M,62),"‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
+	if not cover_only:draw_string(f,Vector2(W-270,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 	if data.is_empty():return
-	var y=96
-	for line in _wrap(str(data.title),f,font_px+5,W-M*2):
-		draw_string(f,Vector2(M,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,INK);y+=font_px+11
-	for row in data.rows:
-		if row.kind not in ["cards","image"]:
-			var c=ACC if row.kind in ["link","heading","exercise"] else INK
-			draw_string(f,Vector2(M,y+int(row.px)),row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,row.px,c)
-		y+=row.height
+	if bool(data.get("newspaper",false)):
+		var news:=_news_layout()
+		if news!=null and news.has_method("draw_page"):news.draw_page(self,data,font_px,W,H,M,END)
+	else:
+		var y=96
+		for line in _wrap(str(data.title),f,font_px+5,W-M*2):
+			draw_string(f,Vector2(M,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,INK);y+=font_px+11
+		for row in data.rows:
+			if row.kind not in ["cards","image"]:
+				var c=ACC if row.kind in ["link","heading","exercise"] else INK
+				draw_string(f,Vector2(M,y+int(row.px)),row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,row.px,c)
+			y+=row.height
+	if cover_only:return
 	draw_line(Vector2(M,958),Vector2(W-M,958),Color("#b09e7c"))
-	draw_string(f,Vector2(M,984),"%d / %d"%[number+1,count],HORIZONTAL_ALIGNMENT_LEFT,-1,18,INK)
-	draw_string(f,Vector2(W-290,984),"А−",HORIZONTAL_ALIGNMENT_LEFT,-1,28,ACC)
-	draw_string(f,Vector2(W-174,984),"А+",HORIZONTAL_ALIGNMENT_LEFT,-1,28,ACC)
-	draw_string(f,Vector2(W-72,984),"★" if marked else "☆",HORIZONTAL_ALIGNMENT_LEFT,-1,28,ACC)
+	draw_string(f,Vector2(M,994),"%d / %d"%[number+1,count],HORIZONTAL_ALIGNMENT_LEFT,-1,26,INK)
+	draw_string(f,Vector2(W-290,994),"А−",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
+	draw_string(f,Vector2(W-174,994),"А+",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
+	draw_string(f,Vector2(W-72,994),"★" if marked else "☆",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
 

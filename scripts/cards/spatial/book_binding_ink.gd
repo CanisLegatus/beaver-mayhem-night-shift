@@ -98,6 +98,10 @@ static func ink_mesh(target:MeshInstance3D,atlas:Texture2D,mode:String)->void:
 			var n=normals[j] if j<normals.size() else Vector3.ZERO
 			var rect=Rect2(2,1010,2,2);var local=Vector2(.5,.5)
 			match mode:
+				"paper_front":
+					if v.y>.999:rect=Rect2(0,0,W,H);local=Vector2(v.x,v.z)
+				"paper_back":
+					if v.y<.001:rect=Rect2(0,0,W,H);local=Vector2(1.-v.x,v.z)
 				"fy":
 					if v.y>.999:rect=FRONT;local=Vector2(v.x,v.z)
 				"ry":

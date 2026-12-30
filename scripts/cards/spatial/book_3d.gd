@@ -6,6 +6,7 @@ signal inspection_changed(inspecting:bool)
 const Book=preload("res://scripts/cards/library/book_data.gd")
 const Ink=preload("res://scripts/cards/spatial/book_binding_ink.gd")
 const Page=preload("res://scripts/cards/spatial/book_page.gd")
+const Fullscreen=preload("res://scripts/cards/spatial/book_fullscreen.gd")
 var page_index:int=0
 var book_id:String=""
 var reading:Dictionary={}
@@ -45,6 +46,9 @@ var _spine_mesh:MeshInstance3D
 var effects_muted=false
 var _rustle:AudioStreamPlayer3D
 var _landing:AudioStreamPlayer3D
+var _fullscreen
+var _closed_scale:=1.0
+var _closed_fit_local:=PackedVector3Array()
 const LEGACY_BINDINGS={"zamshel":["#245448","#d4a959"],"censer":["#4b2734","#c18a57"],"thimble":["#344f6b","#dfa275"],"b.navigation":["#284a5a","#d6b77d"],"b.ledger":["#304e48","#e6bb79"],"b.bell":["#553739","#b6d5aa"],"b.map":["#394963","#e3bdb9"],"b.rest":["#304e48","#e6bb79"],"b.binding":["#553739","#b6d5aa"],"b.ovenbook":["#394963","#e3bdb9"]}
 
 func setup(id:String,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
@@ -54,7 +58,12 @@ func setup(id:String,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
 	return _setup_content(id,found,progress,cam,dim)
 
 func _setup_content(id:String,found:Dictionary,progress:Dictionary,cam:Camera3D,dim:Vector2)->bool:
-	book_id=id;reading=progress;camera=cam;extent=Vector2(maxf(.12,dim.x),maxf(.10,dim.y))
+	book_id=id;reading=progress;camera=cam
+	# The printed pages and physical spread share their true aspect ratio.
+	# Square-ish pages preserve readable text and fit landscape phones.
+	var height:=maxf(.10,dim.y)
+	extent=Vector2(2.*height*float(Page.W)/float(Page.H),height)
+	_closed_scale=clampf(dim.x/extent.x,.4,1.)
 	_book=found;_index=Book.make_index(found)
 	font_scale=clampf(float(reading.get("font_px",20))/20.,.75,1.35)
 	_repaginate()
@@ -68,7 +77,12 @@ func setup_legacy(id:String,title:String,manuscript:Array,legacy_mark:int,progre
 	_legacy=true;_legacy_style=style.duplicate()
 	var pages=[]
 	for text in manuscript:
-		pages.append({"text":str(text),"examples":[]})
+		if text is Dictionary:
+			var content:Dictionary=text.duplicate(true)
+			content.text=str(content.get("text",""))
+			if not content.get("examples") is Array:content.examples=[]
+			pages.append(content)
+		else:pages.append({"text":str(text),"examples":[]})
 	if id in ["zamshel","censer","thimble","b.ledger","b.bell","b.map","b.rest","b.binding","b.ovenbook"]:
 		# Attach on an existing logical folio; original text/folio index is unchanged.
 		var at=clampi(pages.size()/3,0,pages.size()-1)
@@ -84,7 +98,7 @@ func legacy_page()->int:
 	if _legacy:return int(_pages[page_index].local) if _pages[page_index].chapter=="legacy" else 0
 	return page_index
 
-func _font_px()->int:return roundi(28.*font_scale)
+func _font_px()->int:return roundi(38.*font_scale)
 func page_count()->int:return _pages.size()
 func _record()->Dictionary:
 	return reading.get("books",{}).get(book_id,{})
@@ -138,6 +152,7 @@ func _rounded(dim:Vector3)->ArrayMesh:
 func _block(parent:Node3D,dim:Vector3,pos:Vector3,c:Color)->MeshInstance3D:
 	var mesh=MeshInstance3D.new();mesh.mesh=_rounded(dim);mesh.material_override=_mat(c);parent.add_child(mesh);mesh.position=pos;return mesh
 func _build():
+	_leave_fullscreen()
 	_curl_shader=Shader.new()
 	_curl_shader.code="""shader_type spatial;
 		uniform sampler2D ink : source_color, filter_linear_mipmap;
@@ -158,17 +173,20 @@ func _build():
 	var colors:Array=LEGACY_BINDINGS.get(book_id,["#315D65","#E8CA8D"])
 	var leather=Color(str(_legacy_style.get("leather",colors[0])))
 	var gold=Color(str(_legacy_style.get("accent",colors[1])))
-	var x=extent.x*.5;var z=extent.y;var thickness=z*.064
+	var x=extent.x*.5;var z=extent.y
+	var is_paper:=bool(_legacy_style.get("paper",false))
+	var cover_thickness:=.0014 if is_paper else .007
+	var thickness=z*(.017 if is_paper else .064)
 	_base_y=thickness
 	_size_half=Vector2(x*.94,z*.94)
 	for side in [-1,1]:
 		var base_count=_model.get_child_count()
-		var cover_base=_block(_model,Vector3(x,.007,z),Vector3(x*.5*side,.0035,0),leather)
+		var cover_base=_block(_model,Vector3(x,cover_thickness,z),Vector3(x*.5*side,cover_thickness*.5,0),leather)
 		if side>0:_rear_cover=cover_base
-		_block(_model,Vector3(x*.96,thickness-.007,z*.965),Vector3(side*x*.49,(thickness+.007)*.5,0),Color("#d4c39f"))
+		_block(_model,Vector3(x*.96,thickness-cover_thickness,z*.965),Vector3(side*x*.49,(thickness+cover_thickness)*.5,0),Color("#d4c39f"))
 		# Distinct paper layers, visible on the fore-edge and head/tail.
-		for j in 9:
-			var height=.008+(thickness-.009)*float(j)/9.
+		for j in (3 if is_paper else 9):
+			var height=cover_thickness+.0005+(thickness-cover_thickness-.001)*float(j)/(3. if is_paper else 9.)
 			_block(_model,Vector3(x*.96,.00035,z*.967),Vector3(side*x*.49,height,0),Color("#a99b80"))
 		if side<0:
 			for k in range(base_count,_model.get_child_count()):_left_parts.append(_model.get_child(k))
@@ -188,20 +206,31 @@ func _build():
 	_left_parts.append(_surfaces[0])
 	_cover_hinge=Node3D.new();_model.add_child(_cover_hinge);_cover_hinge.position.y=thickness+.004
 	# One UV atlas shared by front, rear and spine, separate from the four paper textures.
-	_ink_view=SubViewport.new();_ink_view.size=Vector2i(Ink.W,Ink.H);_ink_view.disable_3d=true;_ink_view.render_target_update_mode=SubViewport.UPDATE_ONCE;add_child(_ink_view)
-	var ink=Ink.new();ink.title=str(_book.title);ink.leather=leather;ink.foil=gold
-	if _legacy:ink.imprint=str(_legacy_style.get("mark","BEAVER MAYHEM"))
+	_ink_view=SubViewport.new();_ink_view.disable_3d=true;_ink_view.render_target_update_mode=SubViewport.UPDATE_ONCE;add_child(_ink_view)
+	if is_paper:
+		_ink_view.size=Vector2i(Page.W,Page.H)
+		var paper=Page.new();paper.cover_only=true;_ink_view.add_child(paper);paper.size=Vector2(Page.W,Page.H)
+		var front_page:Dictionary={}
+		for pg:Dictionary in _pages:
+			if pg.chapter!="__toc":front_page=pg;break
+		paper.paint(front_page,0,_pages.size(),str(_book.title),_font_px(),false)
 	else:
-		var cover_path="res://assets/cards/book_covers/%s.svg"%book_id
-		if not ResourceLoader.exists(cover_path):cover_path="res://assets/books/intellectual/covers/%s.svg"%book_id
-		if ResourceLoader.exists(cover_path):ink.cover=load(cover_path)
-	_ink_view.add_child(ink);ink.size=Vector2(Ink.W,Ink.H)
-	var front=_block(_cover_hinge,Vector3(x,.007,z),Vector3(x*.5,.0035,0),leather)
-	var legacy_shell=_legacy and _copy_legacy_binding(x,z)
+		_ink_view.size=Vector2i(Ink.W,Ink.H)
+		var ink=Ink.new();ink.title=str(_book.title);ink.leather=leather;ink.foil=gold
+		if _legacy:ink.imprint=str(_legacy_style.get("mark","BEAVER MAYHEM"))
+		else:
+			var cover_path="res://assets/cards/book_covers/%s.svg"%book_id
+			if not ResourceLoader.exists(cover_path):cover_path="res://assets/books/intellectual/covers/%s.svg"%book_id
+			if ResourceLoader.exists(cover_path):ink.cover=load(cover_path)
+		_ink_view.add_child(ink);ink.size=Vector2(Ink.W,Ink.H)
+	var front=_block(_cover_hinge,Vector3(x,cover_thickness,z),Vector3(x*.5,cover_thickness*.5,0),leather)
+	var legacy_shell=_legacy and not is_paper and _copy_legacy_binding(x,z)
 	_legacy_geometry=legacy_shell
-	if not legacy_shell:
+	if is_paper:
+		_print_binding(front,"paper_front");_print_binding(_rear_cover,"paper_back");_spine_mesh.hide()
+	elif not legacy_shell:
 		_print_binding(front,"fy");_print_binding(_rear_cover,"ry");_print_binding(_spine_mesh,"cy")
-		for at in [-.39,-.27,.27,.39]:
+		for at in ([] if is_paper else [-.39,-.27,.27,.39]):
 			var rib=CylinderMesh.new();rib.top_radius=thickness*.445;rib.bottom_radius=rib.top_radius;rib.height=.003;rib.radial_segments=24
 			var m=MeshInstance3D.new();m.mesh=rib;m.material_override=_mat(gold.darkened(.15));_model.add_child(m);m.rotation.x=PI*.5;m.position=Vector3(0,thickness*.42,z*at)
 	_cover_hinge.hide()
@@ -338,6 +367,14 @@ func _physical_bounds()->AABB:
 	if _inspection:return AABB(Vector3(-.005,-.006,-extent.y*.51),Vector3(x+.010,_base_y+.024,extent.y*1.02))
 	return AABB(Vector3(-x-.005,-.006,-extent.y*.51),Vector3(extent.x+.010,_base_y+.024,extent.y*1.02))
 func visual_fit_points()->PackedVector3Array:
+	# Out-of-world reading camera is independent. Legacy framing callers still
+	# receive the closed, camera-relative envelope, not the reparented meshes.
+	if is_fullscreen() and not _closed_fit_local.is_empty():
+		var frozen:=PackedVector3Array()
+		for point in _closed_fit_local:frozen.append(to_global(point))
+		return frozen
+	return _actual_fit_points()
+func _actual_fit_points()->PackedVector3Array:
 	var pts=PackedVector3Array()
 	if not is_instance_valid(_model):return pts
 	var b=_physical_bounds()
@@ -353,16 +390,35 @@ func visual_fit_points()->PackedVector3Array:
 				for iy in [-.008,.013]:
 					for iz in [-extent.y*.5,extent.y*.5]:pts.append(hinge.to_global(Vector3(ix,iy,iz)))
 	return pts
+func is_fullscreen()->bool:return is_instance_valid(_fullscreen)
+func _enter_fullscreen()->void:
+	if is_fullscreen() or not is_inside_tree():return
+	_closed_fit_local.clear()
+	for point in _actual_fit_points():_closed_fit_local.append(to_local(point))
+	_fullscreen=Fullscreen.new();_fullscreen.setup(self,_orbit,extent);get_tree().root.add_child(_fullscreen)
+func _exit_tree()->void:
+	if is_fullscreen():
+		var old=_fullscreen;_fullscreen=null;old.discard()
+func _leave_fullscreen()->void:
+	if not is_fullscreen():return
+	var old=_fullscreen;_fullscreen=null;old.detach();_closed_fit_local.clear()
+func _reading_point(screen:Vector2)->Vector2:
+	var size:Vector2=camera.get_viewport().get_visible_rect().size
+	return screen*Vector2(_fullscreen.view.size)/Vector2(maxf(1.,size.x),maxf(1.,size.y))
+func fullscreen_hit(screen:Vector2)->String:
+	return _hit_with_camera(screen,_fullscreen.camera) if is_fullscreen() else "outside"
 func book_hit(screen:Vector2)->String:
-	if not is_instance_valid(camera) or not is_instance_valid(_model) or _pages.is_empty():return "outside"
-	var origin=camera.project_ray_origin(screen)
-	var a=_model.to_local(origin);var b=_model.to_local(origin+camera.project_ray_normal(screen)*100.)
+	return fullscreen_hit(_reading_point(screen)) if is_fullscreen() else _hit_with_camera(screen,camera)
+func _hit_with_camera(screen:Vector2,cam:Camera3D)->String:
+	if not is_instance_valid(cam) or not is_instance_valid(_model) or _pages.is_empty():return "outside"
+	var origin=cam.project_ray_origin(screen)
+	var a=_model.to_local(origin);var b=_model.to_local(origin+cam.project_ray_normal(screen)*100.)
 	var bounds=_physical_bounds()
 	if bounds.intersects_segment(a,b)==null:return "outside"
 	var lo=INF;var hi=-INF
-	for pt in visual_fit_points():
-		if camera.is_position_behind(pt):continue
-		var y=camera.unproject_position(pt).y;lo=minf(lo,y);hi=maxf(hi,y)
+	for pt in _actual_fit_points():
+		if cam.is_position_behind(pt):continue
+		var y=cam.unproject_position(pt).y;lo=minf(lo,y);hi=maxf(hi,y)
 	return "lower_edge" if screen.y>lerpf(lo,hi,.85) else "body"
 func hit_book(screen:Vector2)->bool:return book_hit(screen)!="outside"
 func swipe_book(delta:Vector2)->bool:
@@ -374,11 +430,16 @@ func swipe_book(delta:Vector2)->bool:
 	if delta.y>12. and delta.y>absf(delta.x):return close_to_inspection()
 	return false
 
+func choose_fullscreen(screen:Vector2)->bool:
+	return _choose_with_camera(screen,_fullscreen.camera) if is_fullscreen() else false
 func choose_screen(screen:Vector2)->bool:
 	if _moving:return true
 	if _inspection:return open_from_inspection() if hit_book(screen) else false
-	if not is_instance_valid(camera) or _pages.is_empty():return false
-	var a=to_local(camera.project_ray_origin(screen));var b=to_local(camera.project_ray_origin(screen)+camera.project_ray_normal(screen)*100.)
+	return choose_fullscreen(_reading_point(screen)) if is_fullscreen() else _choose_with_camera(screen,camera)
+func _choose_with_camera(screen:Vector2,cam:Camera3D)->bool:
+	if _moving:return true
+	if not is_instance_valid(cam) or _pages.is_empty():return false
+	var a=_model.to_local(cam.project_ray_origin(screen));var b=_model.to_local(cam.project_ray_origin(screen)+cam.project_ray_normal(screen)*100.)
 	var d=b-a
 	if absf(d.y)<.00001:return false
 	var t=(_base_y-a.y)/d.y
@@ -388,8 +449,9 @@ func choose_screen(screen:Vector2)->bool:
 	if _moving:return true
 	if _closed:return true
 	var i=page_index-page_index%2+int(p.x>0)
-	var u=(p.x+extent.x*.5) / (extent.x*.5) if p.x<0 else p.x/(extent.x*.5)
-	var v=p.z/extent.y+.5
+	var center:=extent.x*.5*.49*(1. if p.x>0 else -1.)
+	var u=(p.x-center)/_size_half.x+.5
+	var v=p.z/_size_half.y+.5
 	var pixel=Vector2(u*Page.W,v*Page.H)
 	if i<page_count():
 		page_index=i
@@ -432,7 +494,7 @@ func begin_inspection()->bool:
 	_inspection=true;_closed=true;_held=false;_velocity=Vector2.ZERO
 	_cover_hinge.show();_cover_hinge.rotation.z=0.
 	for c in _left_parts:c.hide()
-	_ribbon.hide();_model.position=Vector3(-extent.x*.25,-_base_y*.5,0)
+	_ribbon.hide();_model.scale=Vector3(_closed_scale,1.,1.);_model.position=Vector3(-extent.x*.25*_closed_scale,-_base_y*.5,0)
 	_pose(.56,-.15);inspection_changed.emit(true);return true
 func inspect_drag(delta:Vector2)->bool:
 	if not _inspection or _moving:return false
@@ -456,18 +518,21 @@ func _process(delta:float):
 func open_from_inspection()->bool:
 	if not _inspection or _moving:return false
 	_moving=true;_velocity=Vector2.ZERO;_held=false
+	_enter_fullscreen()
 	_cover_hinge.show();_paper_sound()
 	var y=_yaw;var p=_pitch
 	_turn=create_tween()
 	_turn.tween_method(func(t:float):
 		var align=smoothstep(0.,.54,t)
 		_pose(lerp_angle(y,0.,align),lerpf(p,0.,align))
-		_model.position=Vector3(-extent.x*.25,-_base_y*.5,0)*(1.-smoothstep(.15,.98,t))
+		var opening=smoothstep(.15,.98,t)
+		_model.scale=Vector3(lerpf(_closed_scale,1.,opening),1.,1.)
+		_model.position=Vector3(-extent.x*.25*_closed_scale,-_base_y*.5,0)*(1.-opening)
 		_cover_hinge.rotation.z=PI*smoothstep(.14,.98,t)
 	,0.,1.,.55)
 	_turn.finished.connect(func():
 		for c in _left_parts:c.show()
-		_cover_hinge.hide();_model.position=Vector3.ZERO;_pose(0.,0.)
+		_cover_hinge.hide();_model.position=Vector3.ZERO;_model.scale=Vector3.ONE;_pose(0.,0.)
 		_moving=false;_inspection=false;_closed=false;_display(page_index);_save();inspection_changed.emit(false))
 	return true
 func close_to_inspection()->bool:
@@ -477,13 +542,14 @@ func close_to_inspection()->bool:
 	_turn.tween_method(func(t:float):
 		var bend=smoothstep(0.,.88,t)
 		_cover_hinge.rotation.z=PI*(1.-bend)
-		_model.position=Vector3(-extent.x*.25,-_base_y*.5,0)*bend
+		_model.position=Vector3(-extent.x*.25*_closed_scale,-_base_y*.5,0)*bend
+		_model.scale=Vector3(lerpf(1.,_closed_scale,bend),1.,1.)
 		_pose(.56*smoothstep(.5,1.,t),-.15*smoothstep(.5,1.,t))
 		if bend>.35:
 			for c in _left_parts:c.hide()
 	,0.,1.,.55)
 	_turn.finished.connect(func():
-		_moving=false;_inspection=true;_closed=true;_save();inspection_changed.emit(true))
+		_moving=false;_inspection=true;_closed=true;_leave_fullscreen();_save();inspection_changed.emit(true))
 	return true
 # Backward-compatible explicit calls; no incidental tap opens a closed book.
 func begin_open():
