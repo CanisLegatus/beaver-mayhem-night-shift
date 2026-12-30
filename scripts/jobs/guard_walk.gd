@@ -456,7 +456,7 @@ func _notification(what:int)->void:
 func input(e:InputEvent)->bool:
  var available:=_can_move()
  if not available:_release_stick()
- var consumed:=controls.move_input(e,t.table_hit.size.x,available)
+ var consumed:bool=controls.move_input(e,t.table_hit.size.x,available)
  controls.sync_stick(pad,t.table_hit.position)
  return consumed
 
@@ -479,7 +479,7 @@ func _physics_process(dt:float)->void:
   previous_position=current_position
   return
  previous_position=body.position
- var control:=controls.movement_axis()
+ var control:Vector2=controls.movement_axis()
  body.velocity=FPS.horizontal_move(control,head.yaw)*WALK_SPEED
  if not control.is_zero_approx():body.move_and_slide()
  var point:=body.position
