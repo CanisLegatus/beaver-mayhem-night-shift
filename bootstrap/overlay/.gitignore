@@ -1,0 +1,9 @@
+.godot/
+builds/
+dist/
+*.keystore
+*.jks
+.venv/
+/assets/go-katago/
+/.restoration-logs/
+*.tmp

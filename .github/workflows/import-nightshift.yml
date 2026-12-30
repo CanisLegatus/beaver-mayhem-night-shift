@@ -1,0 +1,95 @@
+name: One-shot Night Shift repository import
+on:
+  push:
+    branches: ['bootstrap/nightshift']
+    paths: ['bootstrap/manifest.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: nightshift-repository-bootstrap
+  cancel-in-progress: false
+jobs:
+  import:
+    # Explicit, isolated bootstrap branch only. Never executes on main.
+    if: github.repository == 'CanisLegatus/beaver-mayhem-night-shift' && github.ref == 'refs/heads/bootstrap/nightshift'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: bootstrap-checkout
+          persist-credentials: true
+      - name: Materialize reviewed independent repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/bootstrap-checkout"
+          manifest="$PWD/bootstrap/manifest.json"
+          source_commit=f04068215361fd4e663553bc6e6b53b9702c6d19
+          git fetch origin main
+          expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["expected_main"])' "$manifest")
+          [[ "$expected" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse refs/remotes/origin/main)" == "$expected" ]]
+          # Refuse stale bootstrap work; neither source repo nor any other branch is writable here.
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          archive="$RUNNER_TEMP/nightshift-upstream.tar.gz"
+          curl -fLsS --retry 3 --max-time 900 \
+            "https://codeload.github.com/CanisLegatus/beaver-mayhem-topdown/tar.gz/$source_commit" -o "$archive"
+          materialized="$RUNNER_TEMP/nightshift-materialized"
+          python3 bootstrap/materialize.py apply --manifest "$manifest" --archive "$archive" --overlay bootstrap/overlay --out "$materialized"
+          # GitHub Actions tokens cannot be assumed to write new workflow files.
+          # Workflows are normally deferred (connector commits them separately).
+          # If manifest includes workflows, insist main already has exact bytes, so this
+          # commit cannot modify any workflow file.
+          for folder in "$materialized/.github/workflows"; do
+            if [[ -d "$folder" ]]; then
+              for file in "$folder"/*; do
+                [[ -f "$file" ]] || continue
+                rel="${file#"$materialized"/}"
+                git show "$expected:$rel" | cmp - "$file"
+              done
+            fi
+          done
+          # Stage in a clean detached main worktree, preserving no bootstrap files.
+          # The manifest is retained in the bootstrap branch for provenance,
+          # not as a runtime dependency.
+          worktree="$RUNNER_TEMP/nightshift-main"
+          git worktree add --detach "$worktree" "$expected"
+          git -C "$worktree" rm -r --ignore-unmatch -- .
+          cp -a "$materialized/." "$worktree/"
+          # Deferred workflow files may have been pre-seeded on main; preserve exact
+          # content. Never silently remove or rewrite an existing workflow.
+          if git ls-tree -r --name-only "$expected" .github/workflows | grep -q .; then
+            git archive "$expected" .github/workflows | tar -xf - -C "$worktree"
+          fi
+          git -C "$worktree" add -f --all
+          # No local gh/environment secrets are introduced. Git checkout config owns
+          # the task-limited Actions token; no token is printed.
+          # Check staged path set: no accidental .gitignore omissions or extra assets.
+          python3 - "$manifest" "$worktree" "$expected" <<'PYTHON'
+          import json,subprocess,sys
+          manifest,worktree,expected=sys.argv[1:]
+          m=json.load(open(manifest))
+          paths={r["path"] for r in m["files"]}
+          prefix=subprocess.check_output(["git","-C",worktree,"ls-tree","-r","--name-only","-z",expected,".github/workflows"]).decode().split("\0")
+          paths.update(p for p in prefix if p)
+          index={}
+          for item in subprocess.check_output(["git","-C",worktree,"ls-files","--stage","-z"]).decode().split("\0"):
+              if not item: continue
+              metadata,path=item.split("\t",1)
+              mode,sha,stage=metadata.split()
+              assert stage=="0" and path not in index,(path,metadata)
+              index[path]=mode
+          actual=set(index)
+          assert actual==paths,(sorted(paths-actual),sorted(actual-paths))
+          for r in m["files"]: assert index[r["path"]]==r["mode"],(r["path"],index[r["path"]],r["mode"])
+          print(f"Git index contains {len(actual)} approved files with exact executable modes")
+          PYTHON
+          git -C "$worktree" diff --cached --exit-code -- .github/workflows
+          git -C "$worktree" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Import independent Night Shift from $source_commit"
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$expected" ]]
+          # Fast-forward only. If anyone updates main after the check, push is rejected.
+          git -C "$worktree" push origin HEAD:refs/heads/main
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$(git -C "$worktree" rev-parse HEAD)" ]]
+          git -C "$worktree" show -s --format='Imported independent tree %H (%T)'
