@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
-      - name: Native gameplay screenshots and physical chair/touch regression
+      - name: Native actual guard book clone, short and long press regression
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/captures" "$RUNNER_TEMP/xdg"/{data,config,cache}
