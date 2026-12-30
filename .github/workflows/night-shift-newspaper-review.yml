@@ -3,6 +3,9 @@ on:
   push:
     branches: [qa/ns-newspaper-days-031]
     paths: ['tests/nightshift/newspaper_runtime.gd', 'scripts/nightshift/**', '.github/workflows/night-shift-newspaper-review.yml']
+concurrency:
+  group: newspaper-review-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -15,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Mount exact shared 3D reader runtime and serial hunk
         run: |
-          git fetch --depth=1 origin ca9cf3287e755b177785bde3408c6f2706396a5c
+          git fetch --depth=1 origin 58f029b939c09463f9739bdeead58957d26e5125
           git checkout FETCH_HEAD -- scripts/cards/spatial/book_3d.gd scripts/cards/spatial/book_fullscreen.gd scripts/cards/spatial/book_page.gd scripts/cards/spatial/book_binding_ink.gd scripts/books/portable_reader.gd
           python3 - <<'PY'
           from pathlib import Path
