@@ -39,6 +39,12 @@ jobs:
           XDG_DATA_HOME="$RUNNER_TEMP/xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg/cache" timeout 300 godot --headless --max-fps 60 -s tools/release/night-shift-inventory-kits.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/controls.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/controls.log"; then exit 1; fi
           grep -Fq 'NIGHTSHIFT_INVENTORY_KITS_OK' "$RUNNER_TEMP/controls.log"
+      - name: Real Godot rendered frames
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/captures" "$RUNNER_TEMP/xdg-gl"/{data,config,cache}
+          CAPTURE_DIR="$RUNNER_TEMP/captures" XDG_DATA_HOME="$RUNNER_TEMP/xdg-gl/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-gl/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg-gl/cache" timeout 300 xvfb-run -a godot --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s tools/release/night-shift-inventory-kits.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/render.log"
+          grep -Fq 'NIGHTSHIFT_INVENTORY_KITS_OK' "$RUNNER_TEMP/render.log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -47,5 +53,7 @@ jobs:
             ${{ runner.temp }}/import.log
             ${{ runner.temp }}/parse.log
             ${{ runner.temp }}/controls.log
+            ${{ runner.temp }}/render.log
+            ${{ runner.temp }}/captures/*.png
           if-no-files-found: warn
           retention-days: 7

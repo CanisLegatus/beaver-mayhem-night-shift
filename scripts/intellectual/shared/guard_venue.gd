@@ -60,9 +60,9 @@ func _restore_parked(kind:String="solo")->void:
  if kind=="solo" and is_instance_valid(parked_host) or kind=="multi" and is_instance_valid(multi_host):return
  var row:=Registry.row(r.game)
  var size:=Vector2(float(row.extent[0]),float(row.extent[1]))
- size*=minf(1.,minf((1.8 if kind=="solo" else .85)/size.x,.78/size.y))
+ size*=minf(1.,minf((1.8 if kind=="solo" else .62)/size.x,.78/size.y))
  var world_anchor:=Node3D.new();world_anchor.name="ParkedIntellectualBoard";t.space.add_child(world_anchor)
- world_anchor.position=Vector3(0,.808,-3.865) if kind=="solo" else t.GuardDurakTray.SURFACE+Vector3.UP*.025
+ world_anchor.position=Vector3(0,.808,-3.865) if kind=="solo" else Vector3(1.65,.448,-2.25)
  if kind=="solo":_hide_old_cards()
  var saved_host:=Host.new();saved_host.setup(data,String(r.id),world_anchor,t.camera,size)
  saved_host.set_focus(false);add_child(saved_host)
@@ -108,7 +108,7 @@ func open_carried()->bool:
  if not has_carry() or t.checkin_waiting() or t.night.finished or t._guard_asleep() or t.guard_overlay_open() or t.salt.aimed or t.view_in_motion:return false
  var r:=_record(held_id)
  var row:=Registry.row(r.game)
- var is_held:=false # Physical kit remains on the selected tabletop when not played.
+ var is_held:bool=row.placement=="held"
  if not is_held:
   if r.location!="guard" or r.anchor!=("workbench" if active_table=="solo" else "multi"):return false
  pos_before=t.camera.transform;fov_before=t.camera.fov;look_before=t.head_look.looking
@@ -124,8 +124,8 @@ func open_carried()->bool:
   t.camera.add_child(anchor);anchor.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0,0,-.38))
   focus_pose=pos_before;focus_fov=fov_before
  else:
-  t.space.add_child(anchor);anchor.position=Vector3(0,.808,-3.865) if active_table=="solo" else t.GuardDurakTray.SURFACE+Vector3.UP*.025
-  var scale_factor:=minf(1.,minf((1.8 if active_table=="solo" else .85)/size.x,.78/size.y));size*=scale_factor
+  t.space.add_child(anchor);anchor.position=Vector3(0,.808,-3.865) if active_table=="solo" else Vector3(1.65,.448,-2.25)
+  var scale_factor:=minf(1.,minf((1.8 if active_table=="solo" else .62)/size.x,.78/size.y));size*=scale_factor
   if active_table=="solo":_hide_old_cards()
   var aim:Vector3=anchor.position
   focus_fov=51.
@@ -140,6 +140,8 @@ func open_carried()->bool:
   anchor.queue_free();anchor=parked_anchor if active_table=="solo" else multi_anchor;host=prior
   if active_table=="solo":parked_host=null;parked_anchor=null
   else:multi_host=null;multi_anchor=null
+  if is_held:
+   anchor.reparent(t.camera,false);anchor.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0,0,-.38));anchor.show()
   host.set_focus(true)
  else:
   host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
@@ -400,6 +402,9 @@ func close()->void:
  if not is_instance_valid(host):return
  if t.camera_tween:t.camera_tween.kill()
  t.view_in_motion=false
+ if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.camera:
+  anchor.reparent(t.space,false);anchor.transform=Transform3D(Basis.IDENTITY,Vector3(0,.808,-3.865));anchor.show()
+  _hide_old_cards()
  if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.space:
   host.set_focus(false)
   if active_table=="solo":parked_host=host;parked_anchor=anchor

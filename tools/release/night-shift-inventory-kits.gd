@@ -25,6 +25,10 @@ func aim(t,target:Vector3,pos:Vector3)->void:
  var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
  var pose:=Transform3D(Basis.looking_at(target-eye,Vector3.UP),eye)
  t.camera.transform=pose;head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+func capture(name:String)->void:
+ if DisplayServer.get_name()=="headless":return
+ await RenderingServer.frame_post_draw
+ root.get_texture().get_image().save_png(OS.get_environment("CAPTURE_DIR")+"/"+name+".png")
 func _test()->void:
  Input.emulate_mouse_from_touch=false
  root.size=Vector2i(1200,540)
@@ -64,6 +68,7 @@ func _test()->void:
  if not ck(head.tool=="table_solo","actual desk context"):return
  await tap(head.primary)
  if not ck(t.guard_overlay_kind=="kit_picker","actual desk picker"):return
+ await capture("01_kit_picker")
  var pick:Button
  for n in t.guard_overlay.find_children("*","Button",true,false):
   if n.text.begins_with("Пятнашки"):pick=n
@@ -72,6 +77,7 @@ func _test()->void:
  var venue=t.intellectual_venue
  if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session and not t.view_in_motion,12000),"physical Fifteen mounted"):return
  if not ck(venue.host.record.id==id and g.inventory.game_kit_at("solo").id==id and t.dogs_button.visible and t.salt.toggle.visible,"same instance and radial controls"):return
+ await capture("02_fifteen")
  var st:Dictionary=venue.host.record.state.duplicate(true)
  t.close_guard_overlay()
  if not ck(is_instance_valid(venue.parked_host) and venue.parked_host.record.state==st,"parked physical game"):return
@@ -79,6 +85,7 @@ func _test()->void:
  if not ck(t._place_table_kit(deck,"solo"),"place owned 52-card pack"):return
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and not t.view_in_motion),"card catalog mounted"):return
  if not ck(t.card_game_host.deck_supports(52) and not t.card_game_host.deck_supports(104) and t.card_game_host.deck_supports(36),"52 pack cannot start two pack solitaire"):return
+ await capture("03_card_catalog")
  t.close_guard_overlay()
  if not ck(not g.inventory.place_game_kit(deck,"multi") and t.take_table_kit("solo"),"same deck not both tables"):return
  if not ck(t._place_table_kit(id,"solo"),"replace same Fifteen"):return

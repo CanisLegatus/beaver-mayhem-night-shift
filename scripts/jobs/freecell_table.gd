@@ -117,6 +117,7 @@ var card_games:Dictionary=CardStore.fresh()
 var card_game_host:Control
 var card_book_board:Node
 var company_cell:Node3D
+var kit_deck_props:Dictionary={}
 var legacy_deal_kit:=""
 var intellectual_venue:Node
 var card_library:Node3D
@@ -1476,6 +1477,7 @@ func _audible_watch_warning()->bool:
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
  _sync_parked_solo()
+ _sync_kit_deck_props()
  if multi_parked() and not card_games.slots.has(_card_slot("multi")):_clear_parked_multi()
  # The radial HUD owns its controls. Do not transiently show legacy buttons
  # then hide them again in the same frame (visibility/layout/redraw signals).
@@ -2103,7 +2105,7 @@ func _migrate_table_kits()->void:
  # Only old saved live deals imply ownership. Fresh shifts start with
  # undealt state and no fixture deck; the company delivers the mission kit.
  for kind in ["solo","multi"]:
-  var old:="guard:"+kind
+  var old:String="guard:"+kind
   var legacy_live:bool=kind=="solo" and state.get("dealt",false) and String(night.get("legacy_kit_id","")).is_empty()
   if not card_games.slots.has(old) and not legacy_live:continue
   var kit:=_table_kit(kind)
@@ -2115,6 +2117,25 @@ func _migrate_table_kits()->void:
   if legacy_live:night.legacy_kit_id=String(kit.id)
   if card_games.slots.has(old):
    card_games.slots[_card_slot(kind)]=card_games.slots[old];card_games.slots.erase(old)
+# Only an idle physically placed pack gets a closed deck prop. The actual
+# game meshes take over as soon as the owner resumes the game.
+func _sync_kit_deck_props()->void:
+ if not is_instance_valid(space) or keeper_card_stock==null:return
+ for kind in ["solo","multi"]:
+  var kit:=_table_kit(kind)
+  var size:=int(kit.get("deck_size",0))
+  var live:bool=(solo_parked() or (legacy_kit_ready() and state.get("dealt",true))) if kind=="solo" else (multi_parked() or (_legacy_durak_ready() and _has_live_deal()))
+  var shown:bool=size>0 and not live and not (is_instance_valid(card_game_host) and card_spatial_kind==kind and card_game_host.session!=null)
+  var prop:Node3D=kit_deck_props.get(kind)
+  if not is_instance_valid(prop) and shown:
+   prop=Node3D.new();prop.name="PhysicalDeck_"+kind;space.add_child(prop)
+   prop.position=Vector3(0,.808,-3.865) if kind=="solo" else Vector3(1.65,.447,-2.25)
+   for layer in 12:
+    var card:=MeshInstance3D.new();card.mesh=keeper_card_stock
+    var coating:=StandardMaterial3D.new();coating.albedo_color=Color("#28465c") if layer==11 else Color("#ddd0b6");coating.roughness=.88
+    card.material_override=coating;card.scale=Vector3(.080,.075,.080);card.position.y=.0013*layer;prop.add_child(card)
+   cozy.mark_room(prop);kit_deck_props[kind]=prop
+  if is_instance_valid(prop):prop.visible=shown
 func open_table_kit(kind:String)->void:
  if kind not in ["solo","multi"] or _checkin_required() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  var inventory=_inventory()
@@ -2159,6 +2180,7 @@ func take_table_kit(kind:String)->bool:
  if is_instance_valid(intellectual_venue):intellectual_venue._clear_parked(kind)
  if kind=="multi":
   _close_durak();_clear_parked_multi()
+  if is_instance_valid(durak_tray):durak_tray.sync_table([])
  elif solo_parked():
   card_parked_solo_surface.clear();card_parked_solo_surface.hide();card_parked_solo_surface=null
  _redraw_cards(false)
