@@ -11,6 +11,10 @@ on:
         description: 'Publish exact verified main (requires permanent signing key or local handoff)'
         type: boolean
         default: false
+      quick_release:
+        description: 'Skip Android emulator installation; retain signed package and packed boot checks'
+        type: boolean
+        default: false
       unsigned_handoff:
         description: 'Keep permanent key off CI; export aligned unsigned artifact for local signing'
         type: boolean
@@ -119,6 +123,7 @@ jobs:
 
   install:
     needs: android
+    if: github.event_name != 'workflow_dispatch' || inputs.quick_release != true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -160,7 +165,7 @@ jobs:
 
   publish:
     needs: [android, install]
-    if: needs.android.outputs.release_intent == 'true' && needs.android.outputs.signed_registered == 'true' && github.ref == 'refs/heads/main' && github.repository == 'CanisLegatus/beaver-mayhem-night-shift'
+    if: always() && !cancelled() && needs.android.result == 'success' && (needs.install.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.quick_release == true && needs.install.result == 'skipped')) && needs.android.outputs.release_intent == 'true' && needs.android.outputs.signed_registered == 'true' && github.ref == 'refs/heads/main' && github.repository == 'CanisLegatus/beaver-mayhem-night-shift'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -194,5 +199,8 @@ jobs:
             [[ "$target" == "$GITHUB_SHA" ]] || { echo "Existing tag differs from verified main." >&2; exit 1; }
           fi
           note="Night Shift $version — самостоятельная игра Beaver Mayhem, без глобальной карты и фракций. Android ARM64, постоянный отдельный подписант. Игры, учебники, нативные движки и сохранения ночной смены включены. Smoke и упакованный запуск проверены, физический Android не тестирован. Скачивать архивы исходников для игры не требуется."
+          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.quick_release }}" == true ]]; then
+            note="$note Быстрый релиз: проверка установки в Android-эмуляторе пропущена по запросу."
+          fi
           gh release create "$tag" beaver-mayhem-night-shift-arm64.apk stockfish-19-source.tar.gz strategy-native-source.zip other-native-sources.zip RELEASE.json SMOKE.txt PACKED_BOOT.txt SIGNING.txt SIGNATURE.txt APK_CONTENTS.json SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Beaver Mayhem: Night Shift $version" --notes "$note"
