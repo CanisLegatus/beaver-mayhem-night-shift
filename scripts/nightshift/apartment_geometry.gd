@@ -14,6 +14,9 @@ var environment:Environment
 var sky:ProceduralSkyMaterial
 var lamp:OmniLight3D
 var desk_lamp:SpotLight3D
+var printed_atlas:SubViewport
+var print_material:StandardMaterial3D
+const BOOK_TITLES=["ШАХМАТЫ","ПАСЬЯНСЫ","ПРЕФЕРАНС","ТЕХНИКА","СТРАТЕГИЯ","РАССКАЗЫ","ФИЗИКА","ЗАДАЧНИК"]
 var street_lights:Array[OmniLight3D]=[]
 var mats={}
 var batches={}
@@ -25,6 +28,7 @@ func setup(low:bool, phase:String)->void:
  low_quality=low
  rng.seed=71134
  _materials()
+ _setup_printed_atlas()
  _shell()
  _bed()
  _desk()
@@ -83,9 +87,12 @@ func _cloth(c:String,repeat:Vector2,rough:float=.93)->StandardMaterial3D:
  m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
  return m
 
+var facade_shader:Shader
+
 func _facade_paint(c:String)->ShaderMaterial:
- var sh=Shader.new()
- sh.code="""shader_type spatial;
+ if facade_shader==null:
+  facade_shader=Shader.new()
+  facade_shader.code="""shader_type spatial;
  uniform vec4 paint : source_color;
  varying vec3 local_pos;
  void vertex(){local_pos=VERTEX;}
@@ -97,7 +104,7 @@ func _facade_paint(c:String)->ShaderMaterial:
  ALBEDO=paint.rgb*(.96+.061*field+.017*brush+.006*grain);
  ROUGHNESS=.89;
  }"""
- var m=ShaderMaterial.new();m.shader=sh
+ var m=ShaderMaterial.new();m.shader=facade_shader
  m.set_shader_parameter("paint",Color(c))
  return m
 
@@ -110,6 +117,23 @@ func _woven_blanket()->ShaderMaterial:
  float fibers=.009*sin(UV.y*540.)+.006*sin(UV.x*640.);
  ALBEDO=mix(vec3(.30,.46,.39),vec3(.59,.60,.43),strip)+fibers;
  ROUGHNESS=.94;
+ }"""
+ var m=ShaderMaterial.new();m.shader=sh;return m
+
+func _quilt_fabric()->ShaderMaterial:
+ var sh=Shader.new()
+ sh.code="""shader_type spatial;
+ render_mode cull_disabled;
+ void fragment(){
+ vec2 cells=UV*vec2(5.,6.);
+ vec2 q=fract(cells);
+ float edge=min(min(q.x,1.-q.x),min(q.y,1.-q.y));
+ float stitch=(1.-smoothstep(.007,.032,edge))*(.45+.55*sin(UV.x*380.+UV.y*340.)*sin(UV.x*380.+UV.y*340.));
+ float pad=sin(q.x*3.14159)*sin(q.y*3.14159);
+ float fiber=.009*sin(UV.y*540.)+.006*sin(UV.x*640.);
+ vec3 c=mix(vec3(.48,.265,.19),vec3(.62,.365,.26),.34+.42*pad+.07*cos(floor(cells.x)*2.1+floor(cells.y)*1.4));
+ ALBEDO=mix(c,vec3(.32,.19,.15),stitch*.52)+fiber;
+ ROUGHNESS=.96;
  }"""
  var m=ShaderMaterial.new();m.shader=sh;return m
 
@@ -154,7 +178,7 @@ func _materials()->void:
  mats.brick=_textured("brick","d8afa0",Vector2(3,3),.85)
  mats.fabric=_cloth("c4b59c",Vector2(2.,2.))
  mats.blanket=_woven_blanket()
- mats.quilt=_cloth("b27962",Vector2(3.8,4.4))
+ mats.quilt=_quilt_fabric()
  mats.curtain=_cloth("e0d0b1",Vector2(7.,6.))
  mats.curtain.cull_mode=BaseMaterial3D.CULL_DISABLED
  mats.linen=_cloth("d5d0bb",Vector2.ONE,.96)
@@ -169,6 +193,8 @@ func _materials()->void:
  mats.key=_mat("c9c0a3",.75)
  mats.rubber=_mat("373633",.81)
  mats.red=_cloth("9e5e46",Vector2.ONE,.91)
+ mats.petal_red=_mat("b77b64",.91);mats.petal_red.cull_mode=BaseMaterial3D.CULL_DISABLED
+ mats.petal_salmon=_mat("c69278",.91);mats.petal_salmon.cull_mode=BaseMaterial3D.CULL_DISABLED
  mats.paper=_textured("paper","e7dbb2",Vector2.ONE,.86)
  mats.book=[]
  for c in ["925343","9b8054","66806a","426c73","695449","b3a68a","754b5c","786d58"]:
@@ -322,29 +348,43 @@ func _torus(pos:Vector3,radius:float,tube:float,mat:Material,rot:Vector3=Vector3
  _piece(m,mat,pos,rot)
 
 func _contact_shadows()->void:
- # Small stationary contact shadow decals support mobile GL without
- # expensive competing hard shadowmaps. The alpha is radially feathered.
+ # Small, soft static decals are drawn together (one material, one surface).
+ # Broad grounding beneath furniture plus local contact at feet: no shadowmaps.
  var sh=Shader.new()
  sh.code="""shader_type spatial;
  render_mode unshaded,cull_disabled,depth_draw_never,blend_mix;
  void fragment(){
  vec2 d=(UV-vec2(.5))*2.;
- float e=1.-smoothstep(.15,1.,mix(length(d),max(abs(d.x),abs(d.y)),.42));
- ALBEDO=vec3(.085,.075,.065);
- ALPHA=e*.30+pow(e,3.)*.085;
+ float e=1.-smoothstep(.06,1.,mix(length(d),max(abs(d.x),abs(d.y)),.34));
+ ALBEDO=vec3(.11,.085,.064);
+ ALPHA=e*.25+pow(e,3.)*.085;
  }"""
  var m=ShaderMaterial.new();m.shader=sh
+ var before=get_child_count()
  for bounds in [
-  Vector4(-1.65,-.21,1.32,2.29),
-  Vector4(.02,-1.42,1.55,.86),
-  Vector4(.18,-.64,.65,.66),
-  Vector4(1.94,-.84,.69,1.19),
-  Vector4(1.75,1.22,1.17,.92),
-  Vector4(-1.75,1.25,.78,.74)]:
+  Vector4(-1.65,-.21,1.58,2.52),
+  Vector4(.02,-1.42,1.78,1.03),
+  Vector4(.18,-.64,.77,.81),
+  Vector4(1.94,-.84,.85,1.37),
+  Vector4(1.75,1.22,1.36,1.09),
+  Vector4(-1.75,1.25,1.02,.92)]:
   var pl=PlaneMesh.new();pl.size=Vector2(bounds.z,bounds.w)
-  var mi=MeshInstance3D.new();mi.mesh=pl;mi.material_override=m
-  mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  mi.position=Vector3(bounds.x,.047 if absf(bounds.x-.18)<.01 else .028,bounds.y);add_child(mi)
+  _piece(pl,m,Vector3(bounds.x,.047 if absf(bounds.x-.18)<.01 else .028,bounds.y))
+ var contacts=[]
+ for x in [-2.13,-1.17]:
+  for z in [-1.15,.73]:contacts.append(Vector3(x,.0305,z))
+ for x in [-.62,.66]:
+  for z in [-1.69,-1.14]:contacts.append(Vector3(x,.0305,z))
+ for x in [-.03,.39]:
+  for z in [-.84,-.43]:contacts.append(Vector3(x,.049,z))
+ for x in [-2.02,-1.48]:
+  for z in [1.01,1.49]:contacts.append(Vector3(x,.0305,z))
+ var pad=PlaneMesh.new();pad.size=Vector2(.23,.23)
+ for pos in contacts:_piece(pad,m,pos)
+ _finish_batches()
+ for i in range(before,get_child_count()):
+  var mi=get_child(i) as MeshInstance3D
+  if mi!=null:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _floor_proxy(pos:Vector3,dim:Vector3)->void:
  var b=StaticBody3D.new()
@@ -457,9 +497,7 @@ func _bed()->void:
    _ellipsoid(Vector3(x+dx,cy+ht*.53,z+dz),Vector3(.12,.13,.12),mats.wood)
  # quilt overlaps mattress and drapes at edge. Low amplitude wavy folds.
  _quilt(Vector3(x,.665,z+.26),1.11,1.55,mats.quilt)
- _box(Vector3(x,.665,z-.72),Vector3(.79,.18,.43),mats.linen,.08,Vector3(0,.035,.01))
- # Pillow seam lies flush around the compressed end, never a floating edge.
- _box(Vector3(x,.665,z-.513),Vector3(.68,.012,.014),mats.linen_edge,.004)
+ _pillow(Vector3(x,.67,z-.72),.79,.43)
  _box(Vector3(x,.705,z-.34),Vector3(.99,.10,.27),mats.blanket,.035)
  _box(Vector3(x,.737,z-.239),Vector3(.93,.034,.055),mats.blanket,.014)
  _box(Vector3(x,.645,z-.217),Vector3(.94,.036,.035),mats.quilt_edge,.010)
@@ -467,14 +505,54 @@ func _bed()->void:
   _box(Vector3(x+dx,.54,z+.27),Vector3(.07,.20,1.55),mats.quilt,.025)
  _floor_proxy(Vector3(x,.46,z),Vector3(1.18,.92,2.18))
 
+func _pillow_point(u:float,v:float,w:float,d:float,top:float)->Vector3:
+ var x=(u-.5)*w*(.91+.09*sin(v*PI))
+ var z=(v-.5)*d*(.89+.11*sin(u*PI))
+ var loft=pow(maxf(0.,sin(u*PI)*sin(v*PI)),.55)
+ var crease=.010*sin(u*PI*5.+v*.9)*sin(v*PI)*loft
+ var y=top*(.016+.074*loft+crease)
+ return Vector3(x,y,z)
+
+func _pillow(p:Vector3,w:float,d:float)->void:
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var perimeter=PackedVector2Array()
+ var nx=16
+ var nz=10
+ for top in [-1.,1.]:
+  for i in range(nx):
+   for j in range(nz):
+    var corners=[Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)]
+    var order=[0,1,2,0,2,3] if top>0. else [0,2,1,0,3,2]
+    for k in order:
+     var u=(float(i)+corners[k].x)/float(nx)
+     var v=(float(j)+corners[k].y)/float(nz)
+     st.set_uv(Vector2(u,v))
+     st.add_vertex(_pillow_point(u,v,w,d,top))
+ for i in range(nx):perimeter.append(Vector2(float(i)/nx,0.))
+ for i in range(nz):perimeter.append(Vector2(1.,float(i)/nz))
+ for i in range(nx):perimeter.append(Vector2(1.-float(i)/nx,1.))
+ for i in range(nz):perimeter.append(Vector2(0.,1.-float(i)/nz))
+ for i in range(perimeter.size()):
+  var a=perimeter[i]
+  var b=perimeter[(i+1)%perimeter.size()]
+  var pts=[_pillow_point(a.x,a.y,w,d,-1.),_pillow_point(b.x,b.y,w,d,-1.),_pillow_point(b.x,b.y,w,d,1.),_pillow_point(a.x,a.y,w,d,1.)]
+  for k in [0,2,1,0,3,2]:
+   st.set_uv(Vector2(float(i)/perimeter.size(),.1 if k<2 else .9))
+   st.add_vertex(pts[k])
+  var aa=(pts[0]+pts[3])*.5
+  var bb=(pts[1]+pts[2])*.5
+  _pipe(p+aa,p+bb,.004,mats.linen_edge)
+ st.generate_normals();st.generate_tangents()
+ _piece(st.commit(),mats.linen,p)
+
 func _quilt(pos:Vector3,width:float,length:float,mat:Material)->void:
  var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
  for i in range(25):
   for j in range(36):
    for c in [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]:
     var u=(i+c.x)/25.;var v=(j+c.y)/36.
-    var padded=.033*pow(sin(u*PI*5.),2.)*pow(sin(v*PI*6.),2.)
-    var fold=.008*sin(u*TAU*2.7+v*.85)+.007*cos(v*TAU*2.4+u*1.9)
+    var padded=.052*pow(sin(u*PI*5.),2.)*pow(sin(v*PI*6.),2.)
+    var fold=.012*sin(u*TAU*2.7+v*.85)+.011*cos(v*TAU*2.4+u*1.9)
     var edge=-.025*smoothstep(.43,.5,maxf(absf(u-.5),absf(v-.5)))
     var p=Vector3((u-.5)*width,.015+padded+fold+edge,(v-.5)*length)
     st.set_uv(Vector2(u,v))
@@ -608,8 +686,8 @@ func _shelf()->void:
    _box(p+Vector3(-.12,base+h-.012,zc),Vector3(.277,.013,w*.78),mats.paper,.003)
    for line in [.095,h-.065]:
     _box(p+Vector3(-.269,base+line,zc),Vector3(.008,.010,w*.81),mats.gold,.002)
-   if (i+row)%3==0:
-    _box(p+Vector3(-.272,base+h*.52,zc),Vector3(.008,.12,w*.57),mats.paper,.004)
+   var tile=posmod(i+row*3,BOOK_TITLES.size())
+   _printed_quad(p+Vector3(-.2715,base+h*.55,zc),w*.74,h*.47,_book_region(tile),Vector3(0,-PI*.5,0))
    z+=w+.010
    if z>.39:break
  _box(p+Vector3(-.255,.35,0),Vector3(.05,.46,.91),mats.wood,.02)
@@ -739,6 +817,89 @@ func update_clock(hour:float,seconds:float)->void:
  minute_hand.rotation.z=-fposmod(hour*TAU,TAU)
  second_hand.rotation.z=-fposmod(seconds/60.*TAU,TAU)
 
+# One immutable atlas rendered ONCE in Godot by a 2D canvas, then printed
+# onto the real physical calendar face and book covers. No billboards,
+# floating UI labels, per-frame atlas redraws or individual text materials.
+func _setup_printed_atlas()->void:
+ printed_atlas=SubViewport.new()
+ printed_atlas.name="ApartmentPrintedPaper"
+ printed_atlas.size=Vector2i(1024,1024)
+ printed_atlas.disable_3d=true
+ printed_atlas.transparent_bg=true
+ add_child(printed_atlas)
+ var canvas=Control.new()
+ canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ printed_atlas.add_child(canvas)
+ canvas.draw.connect(func():_draw_printed_atlas(canvas))
+ canvas.queue_redraw()
+ if DisplayServer.get_name()=="headless":
+  printed_atlas.render_target_update_mode=SubViewport.UPDATE_DISABLED
+ else:
+  printed_atlas.render_target_update_mode=SubViewport.UPDATE_ONCE
+  # The rendering backend auto-consumes UPDATE_ONCE but its public getter
+  # can retain that request. Explicitly disable after the rendered frame.
+  RenderingServer.frame_post_draw.connect(_freeze_print_atlas,CONNECT_ONE_SHOT)
+ print_material=StandardMaterial3D.new()
+ print_material.albedo_texture=printed_atlas.get_texture()
+ print_material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
+ print_material.roughness=.92
+ print_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+ print_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+ print_material.alpha_scissor_threshold=.32
+
+func _freeze_print_atlas()->void:
+ if is_instance_valid(printed_atlas):
+  printed_atlas.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func _book_region(i:int)->Rect2:
+ return Rect2(512+(i%4)*120, floori(float(i)/4.)*330, 112, 300)
+
+func _centered_text(canvas:Control,font:Font,value:String,center:Vector2,fs:int,ink:Color)->void:
+ var w=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+ canvas.draw_string(font,Vector2(center.x-w*.5,center.y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,ink)
+
+func _draw_printed_atlas(canvas:Control)->void:
+ var font:Font=ThemeDB.fallback_font
+ var paper=Color("dfd0ac")
+ var brown=Color("493b33")
+ var red=Color("9d5346")
+ canvas.draw_rect(Rect2(0,0,480,660),paper,true)
+ canvas.draw_rect(Rect2(9,9,462,642),Color("b7a481"),false,5.0)
+ canvas.draw_rect(Rect2(13,13,454,101),red,true)
+ _centered_text(canvas,font,"ИЮНЬ",Vector2(240,83),75,Color("f4e3bf"))
+ var week=["ПН","ВТ","СР","ЧТ","ПТ","СБ","ВС"]
+ for i in range(7):
+  var px=45.+65.*i
+  _centered_text(canvas,font,week[i],Vector2(px,163),31,red if i>=5 else brown)
+ canvas.draw_line(Vector2(19,181),Vector2(460,181),Color("a79573"),2.,true)
+ for d in range(1,31):
+  var col=(d-1)%7
+  var row=floori(float(d-1)/7.)
+  var x=45.+65.*col
+  var y=236.+83.*row
+  if d==16:canvas.draw_circle(Vector2(x,y-15.),26.,Color("b87c61"),false,3.,true)
+  _centered_text(canvas,font,str(d),Vector2(x,y),48,red if col>=5 else brown)
+ canvas.draw_line(Vector2(19,605),Vector2(460,605),Color("a79573"),2.,true)
+ _centered_text(canvas,font,"НАСТЕННЫЙ КАЛЕНДАРЬ",Vector2(240,635),23,brown)
+ for i in range(BOOK_TITLES.size()):
+  var box=_book_region(i)
+  canvas.draw_set_transform(box.get_center(),-PI*.5)
+  var title:String=BOOK_TITLES[i]
+  var fs=35 if title.length()>8 else 40
+  var text_width=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+  canvas.draw_string(font,Vector2(-text_width*.5,fs*.37),title,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,Color("e3cb96"))
+  canvas.draw_set_transform(Vector2.ZERO)
+
+func _printed_quad(pos:Vector3,w:float,h:float,region:Rect2,rot:Vector3)->void:
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var points=[Vector3(-w*.5,h*.5,0),Vector3(w*.5,h*.5,0),Vector3(w*.5,-h*.5,0),Vector3(-w*.5,-h*.5,0)]
+ var uvs=[region.position,Vector2(region.end.x,region.position.y),region.end,Vector2(region.position.x,region.end.y)]
+ for i in [0,1,2,0,2,3]:
+  st.set_uv(uvs[i]/1024.)
+  st.set_normal(Vector3.BACK)
+  st.add_vertex(points[i])
+ _piece(st.commit(),print_material,pos,rot)
+
 func _sign(value:String,pos:Vector3,px:float,color:Color,rot:Vector3=Vector3.ZERO)->void:
  var label=Label3D.new()
  label.text=value;label.font_size=42;label.pixel_size=px/42.
@@ -770,9 +931,7 @@ func _detail()->void:
  # Familiar paper wall calendar, printed numerals on backing.
  _box(Vector3(-2.257,1.80,-.65),Vector3(.065,.61,.43),mats.wood_dark,.012)
  _box(Vector3(-2.217,1.80,-.65),Vector3(.016,.56,.39),mats.paper,.008)
- _box(Vector3(-2.202,2.01,-.65),Vector3(.008,.11,.38),mats.red,.005)
- _sign("ИЮНЬ",Vector3(-2.194,2.008,-.65),.032,Color("f2ddba"),Vector3(0,PI*.5,0))
- _sign("ПН ВТ СР ЧТ ПТ СБ ВС\n 1  2  3  4  5  6  7\n 8  9 10 11 12 13 14\n15 16 17 18 19 20 21\n22 23 24 25 26 27 28\n29 30",Vector3(-2.192,1.80,-.65),.019,Color("554737"),Vector3(0,PI*.5,0))
+ _printed_quad(Vector3(-2.207,1.80,-.65),.385,.55,Rect2(0,0,480,660),Vector3(0,PI*.5,0))
  # Ceiling pendant (enamel shade, fabric cord, cap, warm globe).
  _cyl(Vector3(0,2.59,.05),.10,.065,mats.bronze)
  _pipe(Vector3(0,2.57,.05),Vector3(0,2.32,.05),.011,mats.dark)
@@ -804,6 +963,23 @@ func _leaf_mesh()->ArrayMesh:
  var mesh=st.commit();mesh_cache["leaf"]=mesh
  return mesh
 
+func _petal_mesh()->ArrayMesh:
+ if mesh_cache.has("petal"):return mesh_cache["petal"]
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ # Thin cupped petal, domed centre and asymmetric rounded scallop.
+ for i in range(7):
+  for j in range(2):
+   for off in [Vector2(0,0),Vector2(1,1),Vector2(0,1),Vector2(0,0),Vector2(1,0),Vector2(1,1)]:
+    var u=(i+off.x)/7.
+    var side=float(j)+off.y-1.
+    var width=pow(maxf(.001,sin(u*PI)),.54)*.43
+    var y=.12*sin(u*PI)+.17*side*side*width+.12*u*u
+    st.set_uv(Vector2((side+1.)*.5,u))
+    st.add_vertex(Vector3(side*width*(1.+.08*sin(u*PI*3.)),y,u))
+ st.generate_normals()
+ var mesh=st.commit();mesh_cache["petal"]=mesh
+ return mesh
+
 func _plant(p:Vector3,radius:float)->void:
  _cyl(p+Vector3(0,radius*.7,0),radius*.72,radius*1.4,mats.terracotta,Vector3.ZERO,radius)
  _torus(p+Vector3(0,radius*1.39,0),radius,.009,mats.terracotta)
@@ -819,8 +995,8 @@ func _plant(p:Vector3,radius:float)->void:
   _pipe(p+Vector3(0,radius*1.35,0),crown,.005,mats.green)
   for j in range(5):
    var b=float(j)*TAU/5.+a
-   _ellipsoid(crown+Vector3(sin(b)*radius*.26,.002,cos(b)*radius*.26),Vector3(radius*.31,radius*.18,radius*.39),mats.red,Vector3(.32,b,0))
-  _ellipsoid(crown+Vector3(0,radius*.08,0),Vector3(radius*.18,radius*.12,radius*.18),mats.gold)
+   _piece(_petal_mesh(),mats.petal_red if (i+j)%3!=0 else mats.petal_salmon,crown,Vector3(-.2,b,.11*sin(b)),Vector3(radius*.50,radius*.39,radius*.48))
+  _ellipsoid(crown+Vector3(0,radius*.055,0),Vector3(radius*.14,radius*.08,radius*.14),mats.gold)
 
 # Authored local prop dressing. All additions stay on furniture / wall surfaces,
 # or fully inside the existing furniture collision footprints.
@@ -956,11 +1132,11 @@ func _hanging_coat(p:Vector3)->void:
 
 func _yard()->void:
  # Real foreground court, paving, asphalt street, opposite apartment houses.
- _box(Vector3(0,-2.14,-11.8),Vector3(28,.20,21.),mats.earth,.032)
- _box(Vector3(0,-2.012,-3.9),Vector3(21,.07,2.6),mats.sidewalk,.012)
- _box(Vector3(0,-2.045,-8.25),Vector3(26,.13,4.10),mats.street_asphalt,.018)
- _box(Vector3(0,-1.988,-11.25),Vector3(26,.07,1.78),mats.sidewalk,.012)
- for x in range(-12,13):
+ _box(Vector3(0,-2.14,-11.8),Vector3(58,.20,30.),mats.earth,.032)
+ _box(Vector3(0,-2.012,-3.9),Vector3(54,.07,2.6),mats.sidewalk,.012)
+ _box(Vector3(0,-2.045,-8.25),Vector3(58,.13,4.10),mats.street_asphalt,.018)
+ _box(Vector3(0,-1.988,-11.25),Vector3(58,.07,1.78),mats.sidewalk,.012)
+ for x in range(-28,29):
   _box(Vector3(x,-1.959,-6.12),Vector3(.97,.16,.22),mats.plaster,.012)
   _box(Vector3(x,-1.959,-10.38),Vector3(.97,.16,.22),mats.plaster,.012)
   _box(Vector3(x,-1.939,-11.25),Vector3(.96,.036,1.40),mats.sidewalk,.008)
@@ -976,6 +1152,18 @@ func _yard()->void:
  _street_house(Vector3(0.,-1.98,-14.5),8.65,2,mats.face_ochre,0)
  _street_house(Vector3(-8.65,-1.98,-16.3),7.75,3,mats.face_sage,1)
  _street_house(Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
+ # Extend the actual street around both side sightlines. No empty horizon
+ # from an oblique eye position by the sill; low-detail real depth behind.
+ for side in [-1.,1.]:
+  _distant_house(Vector3(side*16.1,-1.98,-13.6),7.25,3,mats.face_cream if side<0. else mats.face_sage)
+  _distant_house(Vector3(side*22.2,-1.98,-11.8),5.35,3,mats.face_sage if side<0. else mats.face_ochre)
+  _distant_house(Vector3(side*13.4,-1.98,-21.0),7.2,4,mats.face_ochre)
+  _distant_house(Vector3(side*21.2,-1.98,-19.2),7.1,4,mats.face_cream)
+  for i in range(3):
+   var px=side*(12.0+i*4.2)
+   _pipe(Vector3(px,-1.91,-8.1),Vector3(px+.09,.08,-8.1),.072,mats.street_bark)
+   for j in range(3):
+    _piece(_crown_mesh(j+1),mats.street_leaf[(i+j)%5],Vector3(px-.28+j*.29,.17+.18*j,-8.12+.15*j),Vector3(0,.8*j,0),Vector3(.88,1.24,.93))
  _box(Vector3(-5.3,1.1,-21.9),Vector3(10.0,6.1,2.1),mats.face_sage,.035)
  _box(Vector3(-5.3,4.24,-21.9),Vector3(10.30,.16,2.3),mats.wood_dark,.020)
  _box(Vector3(6.6,1.4,-23.1),Vector3(9.0,6.7,2.0),mats.face_cream,.032)
@@ -1026,7 +1214,7 @@ func _street_house(p:Vector3,w:float,floors:int,facade:Material,id:int)->void:
    if col==2 and floor==0 and id==0:continue
    var win=p+Vector3(x,y,.10)
    _facade_window(win,id*37+floor*11+col)
-   if (col==1 or col==3) and floor>0 and (floor+id)%2==0:
+   if (col==1 or col==3) and floor>0 and (id==0 or (floor+id)%2==0):
     _balcony(win)
  _box(p+Vector3(0,height+.39,.05),Vector3(w+.19,.18,.35),mats.face_cream,.018)
  _box(p+Vector3(0,height+.57,-.76),Vector3(w+.28,.23,1.70),mats.wood_dark,.025)
@@ -1047,6 +1235,32 @@ func _street_house(p:Vector3,w:float,floors:int,facade:Material,id:int)->void:
   _box(p+Vector3(0,.10,.43),Vector3(1.55,.18,.66),mats.base_plaster,.019)
   _box(entry+Vector3(-.87,.59,.19),Vector3(.18,.25,.026),mats.blue_enamel,.009)
   _sign("12",entry+Vector3(-.87,.59,.209),.10,Color("f1e7cf"))
+
+# Distant facade LOD: actual recessed panels and projecting sills with
+# reduced small mouldings, maintaining material-batched geometry.
+func _far_panel(p:Vector3,dim:Vector3,mat:Material)->void:
+ # At more than 12 m away these layered trims are sub-pixel bevels.
+ # Use twelve-triangle solid panels only for this distant LOD.
+ var mesh=BoxMesh.new();mesh.size=dim
+ _piece(mesh,mat,p)
+
+func _distant_house(p:Vector3,w:float,floors:int,facade:Material)->void:
+ var h=2.51*float(floors)
+ _box(p+Vector3(0,h*.5,-.88),Vector3(w,h,1.82),facade,.029)
+ _box(p+Vector3(0,.24,.055),Vector3(w+.06,.48,.21),mats.base_plaster,.019)
+ _box(p+Vector3(0,h+.05,-.88),Vector3(w+.27,.19,2.06),mats.wood_dark,.023)
+ for floor in range(floors):
+  _box(p+Vector3(0,.70+floor*2.51,.055),Vector3(w+.07,.079,.13),mats.face_cream,.012)
+  for bay in range(4):
+   var x=(float(bay)-1.5)*(w-.30)/4.
+   var q=p+Vector3(x,1.44+floor*2.51,.078)
+   _far_panel(q,Vector3(.79,1.14,.083),mats.trim)
+   _far_panel(q+Vector3(0,0,.048),Vector3(.64,.99,.049),mats.street_glass if (bay+floor)%5!=0 else mats.house_lit)
+   _far_panel(q+Vector3(0,0,.078),Vector3(.041,1.02,.049),mats.trim)
+   _far_panel(q+Vector3(0,-.585,.115),Vector3(.89,.077,.20),mats.face_cream)
+ # Small rooftop chimneys produce a differentiated skyline.
+ for x in [-w*.32,w*.30]:
+  _box(p+Vector3(x,h+.25,-.87),Vector3(.31,.36,.48),mats.brick,.020)
 
 func _facade_window(p:Vector3,seed:int)->void:
  var panel=mats.house_lit if posmod(seed,7)==0 or posmod(seed,11)==0 else mats.street_glass
@@ -1075,6 +1289,33 @@ func _balcony(p:Vector3)->void:
  _pipe(p+Vector3(-.53,-.05,.78),p+Vector3(.53,-.05,.78),.026,mats.street_rail)
  _pipe(p+Vector3(-.53,-.65,.78),p+Vector3(.53,-.65,.78),.021,mats.street_rail)
 
+func _crown_vertex(u:float,v:float,seed:int)->Vector3:
+ var a=u*TAU
+ var b=v*PI
+ var r=.50*(1.+.13*sin(3.*a+float(seed)*.66)*sin(b)+.082*cos(5.*a+2.8*b+float(seed))*sin(b))
+ var y=.5*cos(b)+.048*sin(2.*a+float(seed))*sin(b)*sin(b)
+ return Vector3(cos(a)*sin(b)*r,y,sin(a)*sin(b)*r)
+
+func _crown_mesh(seed:int)->ArrayMesh:
+ # Six deterministic, irregular crown meshes, broad curved silhouettes.
+ var key="crown_"+str(seed)
+ if mesh_cache.has(key):return mesh_cache[key]
+ var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var ns=12
+ var nr=7
+ for i in range(ns):
+  for j in range(nr):
+   for off in [Vector2(0,0),Vector2(1,1),Vector2(1,0),Vector2(0,0),Vector2(0,1),Vector2(1,1)]:
+    var u=(float(i)+off.x)/float(ns)
+    var v=(float(j)+off.y)/float(nr)
+    var p=_crown_vertex(u,v,seed)
+    st.set_uv(Vector2(u,v))
+    st.set_normal(p.normalized())
+    st.add_vertex(p)
+ st.generate_tangents()
+ var mesh=st.commit();mesh_cache[key]=mesh
+ return mesh
+
 func _street_tree(p:Vector3,h:float,seed:int)->void:
  var top=p+Vector3(.11,h*.81,-.08)
  _pipe(p,top,.09,mats.street_bark)
@@ -1087,14 +1328,14 @@ func _street_tree(p:Vector3,h:float,seed:int)->void:
    var ang=a+j*2.1
    var offset=Vector3(cos(ang)*h*.115,h*.09+float(j)*h*.045,sin(ang)*h*.115)
    var clump=limb+offset
-   _ellipsoid(clump,Vector3(h*.29,h*.29,h*.31),mats.street_leaf[posmod(seed+i+j,5)],Vector3(.09*j,a,.12))
+   _piece(_crown_mesh(posmod(seed+i+j,6)),mats.street_leaf[posmod(seed+i+j,5)],clump,Vector3(.09*j,a,.12),Vector3(h*.37,h*.33,h*.39))
    for k in range(5):
     var leaf_angle=ang+float(k)*TAU/5.
     var leaf_pos=clump+Vector3(sin(leaf_angle)*h*.105,h*.043*(k%3),cos(leaf_angle)*h*.105)
     _piece(_leaf_mesh(),mats.street_leaf[posmod(seed+i+j+k,5)],leaf_pos,Vector3(-.42+.18*k,leaf_angle,.3*sin(leaf_angle)),Vector3(h*.125,h*.1,h*.14))
  for j in range(3):
   var a=float(j)*TAU/3.
-  _ellipsoid(top+Vector3(cos(a)*h*.12,h*.10,sin(a)*h*.1),Vector3(h*.37,h*.33,h*.40),mats.street_leaf[posmod(seed+j,5)],Vector3(.13*j,a,.22*j))
+  _piece(_crown_mesh(posmod(seed+j+2,6)),mats.street_leaf[posmod(seed+j,5)],top+Vector3(cos(a)*h*.12,h*.10,sin(a)*h*.1),Vector3(.13*j,a,.22*j),Vector3(h*.37,h*.33,h*.40))
 
 func _street_bench(p:Vector3)->void:
  for dx in [-.55,.55]:
