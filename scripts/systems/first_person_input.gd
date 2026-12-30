@@ -57,7 +57,7 @@ func reset_all()->void:
 func move_input(event:InputEvent,width:float,enabled:bool=true)->bool:
  if event is InputEventScreenTouch:
   if not event.pressed or event.canceled:
-   var claimed:=move_contacts.has(event.index) or event.index==move_pointer
+   var claimed:bool=move_contacts.has(event.index) or event.index==move_pointer
    if event.index==move_pointer:reset_move(false)
    move_contacts.erase(event.index)
    return claimed
@@ -73,7 +73,7 @@ func move_input(event:InputEvent,width:float,enabled:bool=true)->bool:
   if event.index==move_pointer:
    if not enabled:reset_move(false)
    else:
-    var offset:=event.position-move_origin
+    var offset:Vector2=event.position-move_origin
     var strength:=clampf((offset.length()-STICK_DEAD_ZONE)/(STICK_RANGE-STICK_DEAD_ZONE),0.,1.)
     move_axis=offset.normalized()*strength
   return true
