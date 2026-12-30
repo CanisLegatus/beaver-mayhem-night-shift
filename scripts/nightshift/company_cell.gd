@@ -23,6 +23,10 @@ func setup(owner:Node)->void:
  brass=Paint.get_material(&"brass",0)
  paper=Paint.get_material(&"paper",1)
  _housing()
+ # One bounded collision proxy for the wall tray, not dozens of mesh bodies.
+ var solid:=StaticBody3D.new();solid.name="IssueCellCollision";solid.collision_layer=1<<25;solid.collision_mask=0
+ var collision:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=Vector3(.58,.47,.25);collision.shape=shape
+ solid.add_child(collision);add_child(solid)
  target=Marker3D.new();target.name="CompanyIssueGrip";add_child(target)
  target.position=Vector3(0.,-.015,.13)
  refresh()
