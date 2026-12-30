@@ -1,0 +1,157 @@
+name: Night Shift | Android ARM64
+# Manual smoke defaults to non-publishing. A deliberately committed release
+# request is the only push trigger; no release from a non-main ref.
+on:
+  push:
+    branches: [main]
+    paths: ['tools/release/release-request.json']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish exact verified main (requires permanent signing key or local handoff)'
+        type: boolean
+        default: false
+      unsigned_handoff:
+        description: 'Keep permanent key off CI; export aligned unsigned artifact for local signing'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: night-shift-android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      release_intent: ${{ steps.intent.outputs.release }}
+      signed_registered: ${{ steps.package.outputs.registered }}
+    steps:
+      - name: Checkout the exact Night Shift commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate explicit release intent and source identity
+        id: intent
+        env:
+          REQUESTED: ${{ github.event_name == 'push' || inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ "$REQUESTED" == true ]]; then
+            [[ "$GITHUB_REPOSITORY" == CanisLegatus/beaver-mayhem-night-shift && "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+            python3 - <<'PYREQUEST'
+          import json,re
+          from pathlib import Path
+          project=Path('project.godot').read_text(); preset=Path('export_presets.cfg').read_text()
+          version=re.search(r'^config/version="([0-9]+\.[0-9]+\.[0-9]+)"$',project,re.M)[1]
+          code=int(re.search(r'^version/code=([0-9]+)$',preset,re.M)[1])
+          request=json.loads(Path('tools/release/release-request.json').read_text())
+          assert request=={'version':version,'tag':'v'+version,'android_code':code,'publish':True}
+          assert re.fullmatch(r'[0-9a-f]{64}',Path('tools/release/night-shift-signer.sha256').read_text().strip())
+          assert 'boot_splash/image="res://assets/ui/front_menu/canis-legatus-splash.png"' in project
+          icon=re.search(r'^config/icon="res://([^"]+)"$',project,re.M)[1]
+          launcher=re.search(r'^launcher_icons/main_192x192="res://([^"]+)"$',preset,re.M)[1]
+          for path in (icon,launcher):
+              candidate=Path(path).resolve()
+              assert Path.cwd().resolve() in candidate.parents and candidate.is_file() and candidate.stat().st_size>0
+              assert path not in ('assets/player.png','assets/ui/front_menu/canis-legatus-splash.png')
+              if Path('assets/player.png').is_file(): assert candidate.read_bytes()!=Path('assets/player.png').read_bytes()
+          PYREQUEST
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install checked Godot engine and templates
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/beaver-godot"
+          templates="$work/export_templates/4.7.2.stable"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable
+          mkdir -p "$templates"
+          cd "$work"
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_linux.x86_64.zip" -o engine.zip
+          curl -fLsS --retry 3 "$base/Godot_v4.7.2-stable_export_templates.tpz" -o templates.tpz
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011 templates.tpz | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot
+          chmod +x godot
+          unzip -jq templates.tpz templates/android_release.apk templates/version.txt -d "$templates"
+          echo "$work" >> "$GITHUB_PATH"
+          echo "GODOT_TEMPLATES_HOME=$work/export_templates" >> "$GITHUB_ENV"
+      - name: Prepare Android SDK and Java 17
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if ! test -x "$manager"; then manager="$(command -v sdkmanager)"; fi
+          "$manager" --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'build-tools;35.0.1' 'ndk;28.2.13676358'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+      - name: Build pinned FoolFish for Linux verification and Android ARM64
+        run: bash tools/release/build-foolfish.sh "$RUNNER_TEMP/beaver-foolfish"
+      - name: Build and verify Night Shift ARM64 APK
+        id: package
+        env:
+          BEAVER_NIGHT_SHIFT_SIGNING_BUNDLE: ${{ secrets.BEAVER_NIGHT_SHIFT_SIGNING_BUNDLE }}
+          BEAVER_NIGHT_SHIFT_REQUIRE_REGISTERED: ${{ steps.intent.outputs.release == 'true' && '1' || '0' }}
+          BEAVER_NIGHT_SHIFT_SIGN_MODE: ${{ inputs.unsigned_handoff && 'unsigned' || 'auto' }}
+          BEAVER_FOOLFISH_BIN_DIR: ${{ runner.temp }}/beaver-foolfish
+        run: |
+          set -euo pipefail
+          bash tools/release/build-night-shift.sh dist
+          if [[ "$(cat dist/SIGNING.txt)" == registered ]]; then
+            echo "registered=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "registered=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retain verified APK and license companions as private test artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: beaver-mayhem-night-shift-arm64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: android
+    if: needs.android.outputs.release_intent == 'true' && needs.android.outputs.signed_registered == 'true' && github.ref == 'refs/heads/main' && github.repository == 'CanisLegatus/beaver-mayhem-night-shift'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download exact verified signed release artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: beaver-mayhem-night-shift-arm64
+          path: dist
+      - name: Publish verified main release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          [[ "$(cat SIGNING.txt)" == registered ]]
+          [[ "$(jq -er .signing RELEASE.json)" == registered ]]
+          [[ "$(jq -er .commit RELEASE.json)" == "$GITHUB_SHA" ]]
+          [[ "$(jq -er .package RELEASE.json)" == org.canislegatus.beavermayhem.nightshift ]]
+          tag="$(jq -er .tag RELEASE.json)"
+          version="$(jq -er .version RELEASE.json)"
+          [[ "$tag" == "v$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          # Never replace or silently retag an existing release.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite." >&2; exit 1
+          fi
+          if target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null)"; then
+            [[ "$target" == "$GITHUB_SHA" ]] || { echo "Existing tag differs from verified main." >&2; exit 1; }
+          fi
+          note="Night Shift $version — самостоятельная игра Beaver Mayhem, без глобальной карты и фракций. Android ARM64, постоянный отдельный подписант. Игры, учебники, нативные движки и сохранения ночной смены включены. Smoke и упакованный запуск проверены, физический Android не тестирован. Скачивать архивы исходников для игры не требуется."
+          gh release create "$tag" beaver-mayhem-night-shift-arm64.apk stockfish-19-source.tar.gz strategy-native-source.zip other-native-sources.zip RELEASE.json SMOKE.txt PACKED_BOOT.txt SIGNING.txt SIGNATURE.txt APK_CONTENTS.json SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Beaver Mayhem: Night Shift $version" --notes "$note"
