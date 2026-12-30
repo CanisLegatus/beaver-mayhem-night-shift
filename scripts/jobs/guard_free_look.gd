@@ -479,7 +479,12 @@ func _campaign_phone_action()->bool:
  if not _campaign_phone_reachable():return true
  var host:Variant=t.get("card_book_board")
  var action:="campaign_answer_phone" if incoming else "campaign_report"
- if host.has_method(action) and bool(host.call(action)):refresh()
+ if host.has_method(action) and bool(host.call(action)):
+  # Lock the shared receiver immediately: a second tap between the HUD's
+  # updates cannot skip the assignment and report on the same handset.
+  t.set_meta("campaign_phone_pending","answer" if incoming else "report")
+  t.set_meta("campaign_phone_busy",true)
+  refresh()
  return true
 
 func _activate()->void:
