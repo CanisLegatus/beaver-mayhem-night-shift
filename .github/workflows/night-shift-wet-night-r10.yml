@@ -1,4 +1,4 @@
-name: Night Shift | Matched wet-night review (night lantern R2)
+name: Night Shift | Live-pose night optics (stock vs local-light A/B)
 on:
   push:
     branches: ['qa/ns-wet-night-r10']
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [corrected]
+        version: [baseline, corrected-stock, corrected]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -23,15 +23,16 @@ jobs:
           set -euo pipefail
           base=a953b0d492fa45df60ec35cf92d97b2742aeabba
           git merge-base --is-ancestor "$base" HEAD
-          if [[ "${{ matrix.version }}" == corrected ]]; then
+          if [[ "${{ matrix.version }}" != baseline ]]; then
             git apply --check qa-wet/night-exposure.patch
             git apply qa-wet/night-exposure.patch
             git diff --check
             test "$(git diff --name-only)" = scripts/jobs/freecell_table.gd
             git diff --numstat
             git diff -- scripts/jobs/freecell_table.gd
+            if [[ "${{ matrix.version }}" == corrected-stock ]]; then git checkout "$base" -- scripts/jobs/guard_yard.gd; fi
           else
-            git checkout "$base" -- scripts/jobs/guard_wet_ground_r11.gdshader scripts/jobs/guard_weather.gd scripts/jobs/guard_rain.gdshader scripts/jobs/guard_splash.gdshader
+            git checkout "$base" -- scripts/jobs/guard_wet_ground_r11.gdshader scripts/jobs/guard_weather.gd scripts/jobs/guard_rain.gdshader scripts/jobs/guard_splash.gdshader scripts/jobs/guard_yard.gd
           fi
       - name: Install checked Godot
         run: |
@@ -54,7 +55,9 @@ jobs:
           export NIGHTSHIFT_CAPTURE_DIR="$RUNNER_TEMP/captures"
           export XDG_DATA_HOME="$RUNNER_TEMP/xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg/cache"
           export NIGHTSHIFT_WET_CANDIDATE=0
-          if [[ "${{ matrix.version }}" == corrected ]]; then export NIGHTSHIFT_WET_CANDIDATE=1; fi
+          if [[ "${{ matrix.version }}" != baseline ]]; then export NIGHTSHIFT_WET_CANDIDATE=1; fi
+          export NIGHTSHIFT_WEST_BOUNCE=0
+          if [[ "${{ matrix.version }}" == corrected ]]; then export NIGHTSHIFT_WEST_BOUNCE=1; fi
           mkdir -p "$NIGHTSHIFT_CAPTURE_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
           command -v xvfb-run || sudo apt-get install -y xvfb xauth
           timeout 720 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/wet_night_review.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/capture.log"
@@ -63,7 +66,7 @@ jobs:
           test -s "$NIGHTSHIFT_CAPTURE_DIR/06_front_rain_off.png"
           test -s "$NIGHTSHIFT_CAPTURE_DIR/08_front_rain_flashlight.png"
       - name: Existing water/fixture mask regressions
-        if: matrix.version == 'corrected'
+        if: matrix.version != 'baseline'
         run: |
           set -euo pipefail
           for script in art_water_surface art_wet_film art_reflections art_sconce; do
