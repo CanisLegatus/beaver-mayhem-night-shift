@@ -12,8 +12,13 @@ func _ready()->void:
   var voice:=AudioStreamPlayer.new();voice.volume_db=-12.;voice.bus="SFX";add_child(voice);players.append(voice)
  music_player=AudioStreamPlayer.new();add_child(music_player)
  music_player.volume_db=-13.;music_player.bus="Music"
- var path:="res://assets/audio/music/menu_jp.ogg"
- if ResourceLoader.exists(path):music_player.stream=load(path)
+ var path:="res://assets/audio/music/menu_noir.ogg"
+ if ResourceLoader.exists(path):
+  var source:=load(path) as AudioStreamOggVorbis
+  if source!=null:
+   var loop:=source.duplicate() as AudioStreamOggVorbis
+   loop.loop=true
+   music_player.stream=loop
 func set_menu(active:bool)->void:
  if not is_instance_valid(music_player):return
  if active and not music_muted and music_player.stream!=null and not music_player.playing:music_player.play()
