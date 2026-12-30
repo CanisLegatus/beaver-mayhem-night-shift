@@ -293,9 +293,7 @@ func _show_session(deal:bool)->void:
   if session.apply_human(a):_commit()
   else:panel.notice(session.failure))
  panel.undo_requested.connect(func():if session.undo():_commit())
- panel.hint_requested.connect(_hint)
- panel.auto_requested.connect(_auto)
- panel.deadlock_requested.connect(_deadlock)
+ # Private calculation APIs remain available to QA/engines; no player shortcut.
  panel.finish_requested.connect(_finish)
  _paint(deal)
 func _paint(deal:=false)->void:
@@ -323,7 +321,7 @@ func _settle_result()->bool:
   if amount<0 or not bool(wallet[1].call(amount)):return false
  record.settled=true
  var authentic:=not bool(session.data.get("recorded",false)) and Stats.human_won(session.data)
- var solo:=session.player_count()==1
+ var solo:bool=session.player_count()==1
  session.finish_once(store.statistics);record.session=session.data;store.slots[slot]=record
  if authentic:
   if session.data.mode!="replay":
