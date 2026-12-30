@@ -71,7 +71,9 @@ func luma(img:Image,box:Rect2)->Dictionary:
  var k=samples.size()
  return {"mean":total/k,"p50":samples[int(k*.5)],"p90":samples[int(k*.90)],"p10":samples[int(k*.10)],"contrast":samples[int(k*.90)]-samples[int(k*.10)]}
 func shot(label:String)->void:
+ var started:=Time.get_ticks_msec()
  await frames(3)
+ var settle_ms:=Time.get_ticks_msec()-started
  var v:SubViewport=t.viewport
  var img:=v.get_texture().get_image()
  if not expect(img!=null and not img.is_empty(),"actual rendered "+label):return
@@ -81,7 +83,7 @@ func shot(label:String)->void:
  var ground_roi=Rect2(.23,.64,.48,.28)
  var beam_roi=Rect2(.38,.38,.24,.27)
  var data={"object":luma(img,object_roi),"ground":luma(img,ground_roi),"beam":luma(img,beam_roi),
-  "draws":v.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+  "settle_ms":settle_ms,"draws":v.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
   "triangles":v.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
   "vram":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)}
  metrics[label]=data
@@ -138,7 +140,8 @@ func _test()->void:
   expect(t.weather.film_sources>=4 and t.weather.film_vertices.size()>24,"real pavement surface")
   expect(t.weather.wet.multimesh.instance_count==21 and t.weather.wet.multimesh.visible_instance_count==0,"legacy overlapping puddle planes not rendered")
   expect(t.weather.splash.multimesh.visible_instance_count==0,"ripples use pavement not floating splashes")
-  expect(t.weather.film_mat.get_shader_parameter("pool_map_bound"),"authored organic wet-depth mask bound")
+  var pool_bound:Variant=t.weather.film_mat.get_shader_parameter("pool_map_bound")
+  if not expect(typeof(pool_bound)==TYPE_BOOL and pool_bound==true,"authored organic wet-depth mask bound and shader compiled"):quit(1);return
  light(0,35.,false);workshop();await shot("01_workshop_day")
  front();await shot("02_front_day")
  light(511,midnight,true);workshop();await shot("03_workshop_rain_on")
@@ -147,10 +150,14 @@ func _test()->void:
  front();await shot("06_front_rain_off")
  t.toggle_flashlight();expect(t.flashlight_on and t.flashlight.visible,"real flashlight activated")
  workshop();await shot("07_workshop_rain_flashlight")
- if candidate:expect(t.weather.film_mat.get_shader_parameter("portable_beam"),"wet optics react to actual flashlight")
+ if candidate:
+  var beam_on:Variant=t.weather.film_mat.get_shader_parameter("portable_beam")
+  if not expect(typeof(beam_on)==TYPE_BOOL and beam_on==true,"wet optics react to actual flashlight"):quit(1);return
  front();await shot("08_front_rain_flashlight")
  t.release_flashlight();t._refresh_environment()
- if candidate:expect(not t.weather.film_mat.get_shader_parameter("portable_beam"),"no phantom flashlight reflection")
+ if candidate:
+  var beam_off:Variant=t.weather.film_mat.get_shader_parameter("portable_beam")
+  if not expect(typeof(beam_off)==TYPE_BOOL and beam_off==false,"no phantom flashlight reflection"):quit(1);return
  light(511,midnight,true)
  pose(Vector3(-5.25,1.58,1.88),Vector3(-5.31,.07,1.08),true)
  await shot("09_ripple_ground")
