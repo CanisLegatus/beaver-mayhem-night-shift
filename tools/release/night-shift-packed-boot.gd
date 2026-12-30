@@ -111,6 +111,57 @@ func _probe()->void:
  if not _check(instance.money==prior_money and instance.completed==prior_completed and is_same(instance.guard_stock,prior_stock) and is_same(instance.card_games,prior_cards),"new watch preserves persistent profile"):
   quit(1);return
  print("NIGHT_SHIFT_PACKED_NEW_SHIFT_OK")
+ # The real HUD is anchored to the expanded viewport's right edge. Start
+ # the clock via the actual check-in transaction, then press real buttons.
+ root.size=Vector2i(1200,540)
+ for i in 4:await process_frame
+ var watch=instance.table
+ var head=watch.head_look;var walk=head.walk
+ walk._reset_motion(Vector3(-1.55,.032,-3.18))
+ walk.active=true;walk.suspended=false;walk._set_outdoor(false)
+ var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
+ var pose:=Transform3D(Basis.looking_at(watch.CHECKIN_TARGET-eye,Vector3.UP),eye)
+ watch.camera.transform=pose
+ head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+ if not _check(head.tool=="checkin" and watch.check_in(),"real check-in for pause clock"):
+  quit(1);return
+ for i in 12:await process_frame
+ var hud=instance.pause_hud
+ var button:Button=hud.pause_button
+ var box:Rect2=button.get_global_rect()
+ if not _check(button.is_visible_in_tree() and box.position.x>=instance.size.x-70. and box.end.x<=instance.size.x and box.size.x>=44.,"pause button anchored within wide HUD"):
+  quit(1);return
+ var before:float=watch.night.seconds
+ var same_shift:Dictionary=instance.shift
+ var state_before:Dictionary=watch.night.duplicate(true)
+ var stock_before:Dictionary=instance.guard_stock.duplicate(true)
+ var camera_before:Transform3D=watch.camera.transform
+ var audio=watch.sound
+ audio._process(.5)
+ var active_bed:AudioStreamPlayer=null
+ for bed in audio.beds:
+  if bed.playing:active_bed=bed;break
+ if not _check(before>0. and is_instance_valid(active_bed),"live clock and ambience before pause"):
+  quit(1);return
+ button.pressed.emit()
+ if not _check(paused and hud.shade.visible and not watch.can_process() and active_bed.stream_paused,"actual pause stops gameplay and recorded ambience"):
+  paused=false;quit(1);return
+ await create_timer(.4,true).timeout
+ if not _check(watch.night==state_before and instance.guard_stock==stock_before and watch.camera.transform==camera_before,"clock, supplies, camera and events frozen"):
+  paused=false;quit(1);return
+ hud.resume_button.pressed.emit()
+ if not _check(not paused and not hud.shade.visible and not active_bed.stream_paused and is_same(instance.shift,same_shift),"resume preserves same shift and restores audio"):
+  quit(1);return
+ for i in 12:await process_frame
+ if not _check(watch.night.seconds>before,"clock restarts after resume"):
+  quit(1);return
+ hud.pause_button.pressed.emit()
+ var menu_seconds:float=watch.night.seconds
+ hud.menu_button.pressed.emit()
+ for i in 4:await process_frame
+ if not _check(not paused and instance.mode=="menu" and is_same(instance.shift,same_shift) and instance.shift.night.seconds==menu_seconds,"save and menu unpauses tree, preserves watch"):
+  quit(1);return
+ print("NIGHT_SHIFT_PACKED_PAUSE_OK")
  menu=null
  main=null
  instance.queue_free()
