@@ -22,11 +22,16 @@ func _ready()->void:
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  z_index=80
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- pause_button=_button("PauseShift","II",24,pause_requested.emit)
+ pause_button=_button("PauseShift","",16,pause_requested.emit)
+ pause_button.custom_minimum_size=Vector2(44.,44.)
+ pause_button.focus_mode=Control.FOCUS_NONE
+ for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
+  pause_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+ pause_button.draw.connect(_draw_pause_icon)
  pause_button.tooltip_text="Пауза"
  add_child(pause_button)
  pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
- pause_button.offset_left=-64.;pause_button.offset_right=-12.
+ pause_button.offset_left=-50.;pause_button.offset_right=-6.
  pause_button.offset_top=4.;pause_button.offset_bottom=48.
  shade=ColorRect.new();shade.name="PausedOverlay";shade.color=Color(0.035,0.055,0.085,.57)
  shade.mouse_filter=Control.MOUSE_FILTER_STOP
@@ -46,6 +51,15 @@ func _ready()->void:
  resume_button=_button("ResumeShift","Продолжить смену",19,resume_requested.emit);content.add_child(resume_button)
  menu_button=_button("SaveAndMenu","Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
  set_paused(false)
+
+func _draw_pause_icon()->void:
+ # Small, clear diegetic-style mark; preserve a 44x44 logical touch target.
+ var center:=pause_button.size*0.5
+ var color:=GOLD if pause_button.button_pressed or pause_button.is_hovered() else PAPER
+ for x in [-5.,2.]:
+  var bar:=Rect2(center+Vector2(x,-8.),Vector2(4.,16.))
+  pause_button.draw_rect(bar.grow(1.25),Color(0.025,0.04,0.06,.88))
+  pause_button.draw_rect(bar,color)
 
 func _process(_dt:float)->void:
  if not is_instance_valid(watch):return
