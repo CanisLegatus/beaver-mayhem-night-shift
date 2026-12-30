@@ -149,6 +149,7 @@ func _show_apartment(phase:String)->void:
  home_room.configure(campaign_day,low_quality,phase)
  home_room.exit_requested.connect(_depart_apartment,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  add_child(home_room)
+ _install_pause_hud(home_room,true)
 
 func _depart_apartment()->void:
  if mode!="apartment" or not is_instance_valid(home_room):return
@@ -159,6 +160,7 @@ func _depart_apartment()->void:
  shift=Night.create_shift(posmod(seed,10000),seed)
  shift.night[Campaign.KEY]=Campaign.create(campaign_day)
  save_local()
+ _clear_pause_hud()
  _dispose(home_room);home_room=null;mode="intro"
  day_intro=title_script.new()
  day_intro.setup(campaign_day,Campaign.title(campaign_day))
@@ -222,6 +224,7 @@ func continue_shift()->void:
  _mount_shift()
 func _mount_shift()->void:
  if is_instance_valid(table) or is_instance_valid(activity):return
+ _clear_pause_hud()
  _clear_menu();_dispose(day_intro);day_intro=null;_dispose(home_room);home_room=null;mode="shift";sound.set_menu(false)
  var source:Script=load("res://scripts/jobs/freecell_table.gd")
  table=source.new();add_child(table)
@@ -234,34 +237,51 @@ func _mount_shift()->void:
  table.setup(shift,_guard_action,low_quality)
  table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _fit_shift_frame()
- pause_hud=load("res://scripts/nightshift/pause_hud.gd").new()
- pause_hud.setup(table)
- pause_hud.pause_requested.connect(_pause_shift)
- pause_hud.resume_requested.connect(_resume_shift)
- pause_hud.menu_requested.connect(_pause_to_menu)
- add_child(pause_hud)
+ _install_pause_hud(table)
  if not Campaign.current(shift.night).is_empty():
   var hud_script:=load("res://scripts/nightshift/campaign_hud.gd") as Script
   if hud_script!=null:
    campaign_hud=hud_script.new();campaign_hud.setup(self,table);add_child(campaign_hud)
  if not shift.night.finished:
   var warm=load("res://scripts/jobs/guard_shift_warm.gd").new();table.add_child(warm);warm.start(table)
+# One shared pause layer for any first-person scene. The apartment and the
+# booth own their input/physics; the host freezes the actual SceneTree and
+# only the active scene's recorded audio players.
+func _install_pause_hud(owner:Control,apartment_mode:=false)->void:
+ _clear_pause_hud()
+ pause_hud=load("res://scripts/nightshift/pause_hud.gd").new()
+ pause_hud.setup(owner,apartment_mode)
+ pause_hud.pause_requested.connect(_pause_shift)
+ pause_hud.resume_requested.connect(_resume_shift)
+ pause_hud.menu_requested.connect(_pause_to_menu)
+ add_child(pause_hud)
+
 func _pause_shift()->void:
- if mode!="shift" or not is_instance_valid(table) or not is_instance_valid(pause_hud) or get_tree().paused:return
- if table.has_meta("guard_warming") or not table.is_visible_in_tree():return
- # No held movement/fire/look gesture should survive a touch-release on the modal.
- if is_instance_valid(table.head_look):
-  table.head_look.pointer=-2
-  table.head_look.fire_pointer=-2
-  if is_instance_valid(table.head_look.walk):table.head_look.walk.reset_input()
- if table.card_spatial_pointer!=-2:
-  if is_instance_valid(table.card_game_host) and table.card_game_host.has_method("spatial_book_cancel"):table.card_game_host.spatial_book_cancel()
-  table.card_spatial_pointer=-2;table.card_spatial_dragged=false
+ if not is_instance_valid(pause_hud) or get_tree().paused:return
+ var owner:Control=null
+ if mode=="shift" and is_instance_valid(table):
+  if table.has_meta("guard_warming") or not table.is_visible_in_tree():return
+  owner=table
+  # No held movement/fire/look gesture should survive a touch-release on the modal.
+  if is_instance_valid(table.head_look):
+   table.head_look.pointer=-2
+   table.head_look.fire_pointer=-2
+   if is_instance_valid(table.head_look.walk):table.head_look.walk.reset_input()
+  if table.card_spatial_pointer!=-2:
+   if is_instance_valid(table.card_game_host) and table.card_game_host.has_method("spatial_book_cancel"):table.card_game_host.spatial_book_cancel()
+   table.card_spatial_pointer=-2;table.card_spatial_dragged=false
+ elif mode=="apartment" and is_instance_valid(home_room):
+  if not home_room.is_visible_in_tree() or bool(home_room.get("exiting")):return
+  owner=home_room
+  # Clear held fingers, movement velocity and step state in the room's
+  # shared FPS controller before entering the modal.
+  if home_room.has_method("reset_input"):home_room.call("reset_input")
+ else:return
  # The recorded ambience and tea players intentionally process even when
  # their parent is hidden. Suspend active streams explicitly, not their data.
  manually_paused_audio.clear()
  for type:String in ["AudioStreamPlayer","AudioStreamPlayer2D","AudioStreamPlayer3D"]:
-  for p:Node in table.find_children("*",type,true,false):
+  for p:Node in owner.find_children("*",type,true,false):
    if bool(p.get("playing")) and not bool(p.get("stream_paused")):
     p.set("stream_paused",true);manually_paused_audio.append(p)
  get_tree().set_meta("nightshift_manual_pause",true)
@@ -421,7 +441,9 @@ func _finish_save_worker()->void:
 func _autosave()->void:
  if not saving_allowed:return
  if save_worker!=null and save_worker.is_alive():return
- _finish_save_worker();_capture_shift();save_serial+=1
+ _finish_save_worker()
+ if mode=="shift":_capture_shift()
+ save_serial+=1
  var data:Dictionary=snapshot()
  save_worker=Thread.new()
  if save_worker.start(_write_save.bind(save_path,data,save_serial))!=OK:
@@ -429,7 +451,8 @@ func _autosave()->void:
 func save_local()->void:
  _finish_save_worker()
  if not saving_allowed:return
- _capture_shift();save_serial+=1
+ if mode=="shift":_capture_shift()
+ save_serial+=1
  if not _write_save(save_path,snapshot(),save_serial):push_warning("Night Shift local save failed")
 func restore_local()->void:
  if not FileAccess.file_exists(save_path):return
