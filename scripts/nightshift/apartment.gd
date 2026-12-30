@@ -179,7 +179,7 @@ func _local_point(p:Vector2)->Vector2:
 func _input(event:InputEvent)->void:
  if not is_instance_valid(camera) or exiting or not enabled:return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:
-  if _door_hit(size*.5):_leave()
+  interact()
   return
  if event is InputEventScreenTouch:
   var p=_local_point(event.position)
@@ -226,6 +226,12 @@ func _door_hit(screen:Vector2)->bool:
  if t<0. or t>2.0:return false
  var hit=origin+ray*t
  return absf(hit.x-Art.DOOR_CENTER.x)<.49 and hit.y>.04 and hit.y<2.17
+
+## Called by E and integration tests; exactly the same physical ray/door path.
+func interact()->bool:
+ if exiting or not enabled or not _door_hit(size*.5):return false
+ _leave()
+ return true
 
 func _leave()->void:
  if exiting:return
