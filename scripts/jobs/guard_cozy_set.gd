@@ -112,6 +112,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  var dressing:=Dressing.instantiate() as Node3D
  add_child(dressing)
  preload("res://scripts/nightshift/art/minigames_ui/felt.gd").apply(dressing)
+ preload("res://scripts/nightshift/art/materials/furniture_finish.gd").apply(dressing)
  # New authored utility dressing already contains its fittings. Retain
  # actual interactable switch and existing functional dog/bed below.
  off_marker=SwitchLever.instantiate() as Node3D

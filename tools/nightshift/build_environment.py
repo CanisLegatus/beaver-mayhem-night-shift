@@ -22,7 +22,8 @@ SECTOR_INDEX=0
 class Sector:
  def __init__(self):
   global SECTOR_INDEX
-  rng.bit_generator.state=SECTOR_STATES[SECTOR_INDEX];SECTOR_INDEX+=1
+  if SECTOR_INDEX<len(SECTOR_STATES):rng.bit_generator.state=SECTOR_STATES[SECTOR_INDEX]
+  SECTOR_INDEX+=1
   self.geo=defaultdict(list)
  def box(self,p,size,r,mat,roll=0,yaw=0,tone=1):
   size=np.array(size);r=min(r,min(size)*.48)
@@ -120,6 +121,11 @@ s.box((-6.499,.23,.69),(.18,.37,4.68),.027,'stone')
 for z in [-1.04,.45,1.555]:
  s.box((-6.446,2.36,z),(.124,.18,.16),.018,'wood')
 s.box((-6.451,2.515,.69),(.20,.17,4.64),.022,'teal')
+# R4 surveyed four original curb blocks: same x envelope [-4.935,-4.765],
+# common crest .120 and z extent -2.05..5.12. Their 30 mm open joints read
+# as broken floating strips. This single cast coping hugs the same curb;
+# +5 mm in height and +3 mm each side are appearance only (old colliders stay).
+s.box((-4.85,.06,1.535),(.176,.13,7.17),.018,'paver',tone=.98)
 s.export('workshop_bay')
 s=Sector()
 # Cladding segments are individually bounded by the existing openings, never spanning moving leaves.
@@ -375,3 +381,24 @@ for x in [-2.46,2.46]:
  for z in [-4.56,-.77]:
   s.box((x,.104,z),(.38,.185,.10),.018,'stone')
 s.export('courtyard_slabs')
+
+# Local coordinates of the two authored street tenements. Their 14.4 m
+# front faces are z=+2; active pane geometry ends at y=7.03. All decorative
+# masses stay on the upper solid spandrel or extreme corner returns.
+s=Sector()
+for sg in [-1,1]:
+ x=sg*7.205
+ # Narrow corner masonry returns, visibly distinct from repeat window modules.
+ s.box((x,4.0,2.035),(.34,7.92,.34),.043,'stone')
+ for y in [2.28,4.48,6.70]:
+  s.box((x,y,2.05),(.39,.17,.39),.035,'ivory')
+ # Cap capitals and short raised brick corner pediments on the actual roof.
+ s.box((x,7.79,2.035),(.49,.27,.46),.055,'stone')
+ for z in [1.745,2.10]:
+  s.box((x,8.05,z),(.32,.33,.32),.041,'brick')
+# Two moulded spandrel stringcourses, no overlay across a single glass pane.
+s.box((0,7.44,2.06),(14.26,.17,.22),.031,'stone')
+s.box((0,7.62,2.08),(14.24,.11,.26),.023,'ivory')
+for x in np.linspace(-6.43,6.43,10):
+ s.box((x,7.865,2.075),(.17,.17,.19),.021,'wood')
+s.export('tenement_cornice')

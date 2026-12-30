@@ -9,9 +9,9 @@ static func material(edge:=false)->StandardMaterial3D:
  if _cloth==null:
   _cloth=StandardMaterial3D.new();_cloth.resource_name="NightShift wool felt"
   _cloth.albedo_texture=COLOR_MAP;_cloth.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-  _cloth.roughness=.97;_cloth.metallic_specular=.14
-  _cloth.uv1_triplanar=true;_cloth.uv1_scale=Vector3.ONE*1.35
-  _cloth.normal_enabled=true;_cloth.normal_texture=NORMAL_MAP;_cloth.normal_scale=.18
+  _cloth.roughness=.97;_cloth.metallic_specular=.08
+  _cloth.uv1_triplanar=true;_cloth.uv1_scale=Vector3.ONE*2.7
+  _cloth.normal_enabled=true;_cloth.normal_texture=NORMAL_MAP;_cloth.normal_scale=.022
   _binding=_cloth.duplicate() as StandardMaterial3D
   _binding.albedo_color=Color("#b1c2a8");_binding.resource_name="NightShift rolled wool binding"
  return _binding if edge else _cloth

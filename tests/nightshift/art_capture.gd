@@ -41,7 +41,24 @@ func pose(eye:Vector3,target:Vector3,outside:bool,fov:=65.)->void:
  t.camera.global_position=eye;t.camera.look_at(target,Vector3.UP)
  t.camera.projection=Camera3D.PROJECTION_PERSPECTIVE;t.camera.fov=fov
  t._refresh_environment()
+func actor_pose(label:String,unit:Node3D,front:Vector3,distance:float,height:float,outside:bool)->void:
+ var skels=unit.find_children("*","Skeleton3D",true,false)
+ if skels.is_empty():ck(false,"missing rig "+label);return
+ var rig:Skeleton3D=skels[0];var i:=rig.find_bone("head")
+ if i<0:ck(false,"missing rig head "+label);return
+ var center:Vector3=rig.to_global(rig.get_bone_global_pose(i).origin)+Vector3.UP*height
+ var head_pose:Transform3D=rig.global_transform*rig.get_bone_global_pose(i)*rig.get_bone_global_rest(i).affine_inverse()
+ var nose_bind:=Vector3(.299,1.49,0.) if label=="14-courier" else Vector3(.202,1.54,0.) if label=="13-thief" else Vector3(0.,.273,-.478) if label=="12-raccoon" else Vector3(.382,.515,-.026)
+ var nose:Vector3=head_pose*nose_bind
+ var facing:Vector3=head_pose.basis*front;facing.y=0.;facing=facing.normalized()
+ center=center.lerp(nose,.38)
+ var eye:Vector3=center+facing.rotated(Vector3.UP,.20)*distance+Vector3.UP*distance*.13
+ if label=="11-zhuchka":eye=Vector3(1.34,.98,-1.94)
+ ck((eye-nose).dot(facing)>.05 and unit.is_visible_in_tree(),"visible front face "+label)
+ pose(eye,center,outside,52.)
 func shot(label:String)->void:
+ var filter:=OS.get_environment("NIGHTSHIFT_ART_CAPTURE_FILTER")
+ if not filter.is_empty() and not label in filter.split(","):return
  await frames(1)
  var v:SubViewport=t.viewport
  if DisplayServer.get_name()!="headless" and not out.is_empty():
@@ -84,25 +101,23 @@ func _test()->void:
  t.toggle_flashlight();ck(t.flashlight_on,"real flashlight activated in blackout");pose(Vector3(.1,1.62,-2.4),Vector3(.2,.8,-4.2),false,75.);await shot("08b-interior-flashlight");t.release_flashlight()
  light(511,350.)
  pose(Vector3(.54,1.38,-3.18),Vector3(.30,.96,-3.98),false,62.);await shot("07c-interior-props")
+ pose(Vector3(1.05,1.27,-3.12),Vector3(1.36,.91,-4.01),false,50.);await shot("07d-tea-closeup")
  light(511,350.)
  pose(Vector3(0,1.447,-3.420),Vector3(0,.808,-3.808),false,65.);await shot("09-desk-solitaire")
  light(511,35.)
  var dog:Node3D=t.cozy.dog
- pose(Vector3(1.34,.98,-1.94),Vector3(1.907,.635,-1.326),false,54.);await shot("11-zhuchka")
+ actor_pose("11-zhuchka",dog,Vector3.RIGHT,.63,.035,false);await shot("11-zhuchka")
  var c=t.raccoons;c.state.phase="active";c.state.last=float(n.seconds)
  for a:Dictionary in c.state.actors:
   a.phase="yard";a.pos=Vector3(float(a.side)*(1.8+float(a.id%6)*.6),.04,-6.8-float(a.id%5)*1.1);a.next=0.
  c.advance(.02)
  if not c.actors.is_empty():
-  var p:Vector3=c.actors[0].node.global_position+Vector3.UP*.32
-  pose(p+Vector3(.28,.12,.68),p,true,50.);await shot("12-raccoon")
+  actor_pose("12-raccoon",c.actors[0].node,Vector3.FORWARD,.73,.02,true);await shot("12-raccoon")
  n.stage="approach";n.progress=.5;t.yard.observe(n,.02)
  if t.yard.thief.visible:
-  var p:Vector3=t.yard.thief.global_position+Vector3.UP*.80
-  pose(p+Vector3(1.6,.6,1.6),p,true,53.);await shot("13-thief")
+  actor_pose("13-thief",t.yard.thief,Vector3.RIGHT,1.3,.06,true);await shot("13-thief")
  t.supply.props.show_delivery("knock",{},1.)
- var q:Vector3=t.supply.props.courier.global_position+Vector3.UP*.85
- pose(q+Vector3(1.4,.6,1.85),q,true,55.);await shot("14-courier")
+ actor_pose("14-courier",t.supply.props.courier,Vector3.RIGHT,1.16,.11,true);await shot("14-courier")
  light(511,350.)
  pose(Vector3(2.42,1.62,-8.2),Vector3(0.,1.4,-12.),true,75.)
  c.state.service_due=float(n.seconds)-14.;c.state.service_at=c.state.service_due;c.state.service_end=float(n.seconds)+52.;c.state.phase="service";c.state.service_started=true;c.state.service_failure_selected=false

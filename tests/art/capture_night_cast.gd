@@ -17,11 +17,18 @@ func take(t,label:String,unit:Node3D,front:Vector3,distance:float,height:float)-
  if i<0:push_error("No head bone: "+label);failures+=1;return
  var center:Vector3=rig.to_global(rig.get_bone_global_pose(i).origin)+Vector3.UP*height
  var pose:Transform3D=rig.global_transform*rig.get_bone_global_pose(i)*rig.get_bone_global_rest(i).affine_inverse()
+ # The bind-space nose landmark is on actual original skin, not an
+ # inferred actor root axis. Pose it using the head bone (skin transform).
+ var nose_bind:=Vector3(.299,1.49,0.) if label=="14-courier" else Vector3(.202,1.54,0.) if label=="13-thief" else Vector3(0.,.273,-.478) if label=="12-raccoon" else Vector3(.382,.515,-.026)
+ var nose:Vector3=pose*nose_bind
  var facing:Vector3=pose.basis*front;facing.y=0.;facing=facing.normalized()
+ center=center.lerp(nose,.38)
+ print("VISIBLE_NOSE ",label," ",nose," facing ",facing)
  print("HEAD AXIS ",label," center ",center," front ",facing," pose ",pose.origin)
- var eye:Vector3=center+facing.rotated(Vector3.UP,.39)*distance+Vector3.UP*distance*.16
+ var eye:Vector3=center+facing.rotated(Vector3.UP,.20)*distance+Vector3.UP*distance*.13
  if label=="11-zhuchka":
   eye=Vector3(1.34,.98,-1.94)
+ if (eye-nose).dot(facing)<=.05:push_error("Behind head: "+label);failures+=1;return
  if not unit.is_visible_in_tree():push_error("Actor hidden: "+label);failures+=1;return
  t.camera.global_position=eye;t.camera.look_at(center,Vector3.UP);t.camera.fov=52.
  if DisplayServer.get_name()=="headless":print("POSE ONLY ",label," center ",center," eye ",eye);return

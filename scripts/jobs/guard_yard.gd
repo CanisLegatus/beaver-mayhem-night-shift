@@ -37,6 +37,7 @@ var lamp_glass:StandardMaterial3D
 var render_key:=[]
 var relight_at:=-1.0
 var visual_updates:=0
+const ContactAO=preload("res://scripts/nightshift/art/lighting/contact_shadow.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Finish=preload("res://scripts/jobs/guard_yard_finish_r12.gd")
 const Urban=preload("res://scripts/jobs/guard_urban_finish_r13.gd")
@@ -93,6 +94,7 @@ func _reset_sack(id:int)->void:
  var sack:=bags[id]
  sack.position=sack_spots[id]
  sack.rotation=Vector3(0.,_sack_yaw(id),0.)
+ if sack.has_node("NSSackContactAO"):sack.get_node("NSSackContactAO").show()
 
 var traffic:Node3D
 var traffic_glow:StandardMaterial3D
@@ -244,6 +246,7 @@ void fragment(){
   # Grip is a real world-space feature of the same mesh used in the hand.
   var grip:=Marker3D.new();grip.name="PickupGrip";obj.add_child(grip)
   grip.position=cast.ground_sack_grip_local()
+  ContactAO.attach_sack(obj)
   bags.append(obj);_reset_sack(i)
   var heap:=TornRefuse.instantiate() as Node3D;heap.name="TornRefuse%02d"%i;add_child(heap)
   heap.position=at;heap.rotation.y=float(i)*.83;heap.hide();torn_bags.append(heap)
@@ -325,6 +328,7 @@ func _lathe(parent:Node3D,levels:Array[Vector2],mat:Material,label:String)->void
 
 func register_rear_lights(props:Node)->void:
  if not workshop_spots.is_empty() or not is_instance_valid(props.rear_extensions):return
+ if is_instance_valid(props.court_detail_model):ContactAO.attach_workshop(props.court_detail_model)
  var ext:=props.rear_extensions as Node3D
  workshop_glass=_mat("#ffdfae",.45);workshop_glass.emission_enabled=true;workshop_glass.emission=Color("#ffb877")
  var enamel:=_mat("#3a4843",.60);enamel.metallic=.24;enamel.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -686,6 +690,7 @@ func observe(n:Dictionary,dt:float)->void:
    _reset_sack(id)
   else:
    var sack:=bags[id]
+   if sack.has_node("NSSackContactAO"):sack.get_node("NSSackContactAO").hide()
    if elapsed<dropping:
     var ratio:=clampf(elapsed/dropping,0.0,1.0)
     sack.position=Vector3(recovery.from).lerp(recovery.ground,ratio*ratio)+Vector3(0,sin(ratio*PI)*.10,0)

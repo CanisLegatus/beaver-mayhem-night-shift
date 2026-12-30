@@ -435,12 +435,13 @@ func _prepare_guard_receipt()->void:
  guard_receipt_panel=guard_overlay
  # Brass ticket rule: completely non-interactive, never alters the payslip data or touch targets.
  var rule:=ColorRect.new();rule.mouse_filter=MOUSE_FILTER_IGNORE;rule.color=Color("#b99057")
- rule.position=Vector2(24,49);rule.size=Vector2(492,2);guard_receipt_panel.add_child(rule)
+ rule.position=Vector2(24,49);rule.size=Vector2(492,2)
  _guard_overlay_label("РАСЧЁТ ЗА СМЕНУ",Rect2(24,12,492,36),26,GOLD)
  guard_receipt_note=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),17,PAPER)
  guard_receipt_note.vertical_alignment=VERTICAL_ALIGNMENT_TOP
  guard_receipt_note.add_theme_constant_override("line_spacing",1)
  _guard_overlay_button("Закрыть ведомость",Rect2(247,402,269,48),close_guard_overlay)
+ guard_receipt_panel.add_child(rule)
  guard_receipt_panel.hide();guard_overlay=null;guard_overlay_kind=""
 
 func _show_guard_receipt()->void:
@@ -607,7 +608,7 @@ func _build_scene()->void:
   weather=GuardWeather.new();yard.add_child(weather);weather.setup(night,not low_quality)
   tea=GuardTea.new();space.add_child(tea);tea.setup();tea.drink_camera=camera
   diagnostic=GuardDiagnostic.new();space.add_child(diagnostic);diagnostic.setup()
-  sky=GuardSky.new();space.add_child(sky);sky.setup(low_quality)
+  sky=GuardSky.new();space.add_child(sky);sky.setup(low_quality);weather.bind_sky(sky)
  if night.is_empty():
   _box(board_space,Vector3(0,.80,.15),Vector3(10.67,.045,5.78),felt)
   for z in [-2.74,3.03]:_box(board_space,Vector3(0,.841,z),Vector3(10.88,.085,.10),brass)

@@ -1906,12 +1906,12 @@ func _refresh_environment()->void:
 func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:bool)->void:
  var transmittance:float=sky.direct_transmittance(formation,rain)
  var cloud_shade:=1.-transmittance
- sunlight.light_color=sky.surface_light.lerp(Color("#a5c1df"),cloud_shade*.36)
+ sunlight.light_color=sky.surface_light.lerp(Color("#eacba4"),.15*(1.-transition)).lerp(Color("#a5c1df"),cloud_shade*.36)
  var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
  var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
  sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
  ambient.environment.background_color=Color("#7e7670").lerp(Color("#172a4a"),transition)
- var sky_fill:=Color("#e4dac4").lerp(Color("#b2c7d8"),cloud_shade*.82)
+ var sky_fill:=Color("#cddcec").lerp(Color("#b8cbdc"),cloud_shade*.76)
  ambient.environment.ambient_light_color=sky_fill.lerp(Color("#789edc"),transition)
  ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.095,transition)
  ambient.environment.fog_enabled=true

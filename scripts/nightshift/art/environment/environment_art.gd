@@ -86,7 +86,7 @@ static func _sector(parent:Node3D,id:String)->void:
    mesh.material_override=Paint.get_material(StringName(NEW_PAINT[key]),2 if key in ["paver","blue","teal","roof"] else 1,true)
   if id in ["front_door_leaf","rear_door_leaf"] and key in ["iron","brass"]:
    mesh.layers=1<<17 # Cabin-isolated inside material: remote yard lights cannot light these faces.
-  if id=="district_roofline":mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  if id in ["district_roofline","tenement_cornice"]:mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 static func mount(table:Control)->void:
  var space:=table.get("space") as Node3D
  var yard:=table.get("yard") as Node3D
@@ -100,6 +100,8 @@ static func mount(table:Control)->void:
  _existing(space,rear_door)
  for id:String in SECTORS:_sector(yard,id)
  for id:String in LODGE:_sector(roof,id)
+ for block:Node3D in yard.get("residential_blocks"):
+  if is_instance_valid(block):_sector(block,"tenement_cornice")
 
  # Add relief to real hinged leaves *after* original collision is built. No new
  # pivots or animation tracks, and detached art cannot accidentally close a gate.

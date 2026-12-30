@@ -37,6 +37,13 @@ func _test()->void:
     var material:=mesh.get_active_material(0)
     if material!=null and material.resource_name.begins_with("NS/"):painted+=1
     else:original+=1
+  var blocks:int=0
+  for block:Node3D in t.yard.residential_blocks:
+   var trim:=block.get_node_or_null("NightShift_tenement_cornice") as Node3D
+   assert(trim!=null)
+   blocks+=1
+  assert(blocks==2)
+  print("R4 tenement attached to original residential blocks: ",blocks)
   assert(painted>20)
   print("ARCH_SECTORS_OK collision_shapes=",count," painted_surfaces=",painted," authored_accent_surfaces=",original)
  if DisplayServer.get_name()=="headless":host.queue_free();await wait_frames(2);quit();return

@@ -48,24 +48,39 @@ static func _facet(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,co:Color,flex:fl
   st.set_normal(normal);st.set_color(co);st.set_uv(Vector2(0,flex));st.add_vertex(point)
 
 static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,flex:float=1.)->void:
- # Curved elliptical leaf, thick rounded silhouette and smooth crown.
+ # Curved tapered leaf, smooth interpolated crown normals with the
+ # same 12 triangles. Correct winding avoids hard dark backface patches.
  var direction:=tip-root
+ var planar:=Vector3(direction.x,0.,direction.z)
+ var along:=planar.normalized()
  var across:=Vector3(-direction.z,0,direction.x).normalized()*width*1.35
  if across.length_squared()<.000001:across=Vector3.RIGHT*width
  var points:Array=[]
- for frac in [0.,.24,.55,.80,1.]:
+ var normals:Array=[]
+ var times:=[0.,.24,.55,.80,1.]
+ for frac in times:
   var t:=float(frac)
   var center:=root+direction*t+Vector3.UP*sin(t*PI)*width*.9
-  var radius:=pow(maxf(0.,sin(t*PI)),.58)
-  var crown:=Vector3.UP*width*.36*radius
+  var radius:=pow(maxf(0.,sin(t*PI)),.72)
+  var crown:=Vector3.UP*width*.29*radius
   points.append([center-across*radius,center+crown,center+across*radius])
+  var slope:=clampf((direction.y+cos(t*PI)*PI*width*.9)/maxf(planar.length(),.04),-.60,1.65)
+  var center_n:=(Vector3.UP-along*slope).normalized()
+  normals.append([(center_n-across.normalized()*.30).normalized(),center_n,(center_n+across.normalized()*.30).normalized()])
  for row in 4:
   for strip in 2:
-   var a:Vector3=points[row][strip];var b:Vector3=points[row][strip+1]
-   var c:Vector3=points[row+1][strip+1];var d:Vector3=points[row+1][strip]
-   var shade:=co.lightened(.035*float(strip)-.07*(1.-float(row)/4.))
-   if a.distance_squared_to(b)>.00000001:_facet(st,a,b,c,shade,flex)
-   if c.distance_squared_to(d)>.00000001:_facet(st,a,c,d,shade,flex)
+   for keys:Array in [[Vector2i(row,strip),Vector2i(row,strip+1),Vector2i(row+1,strip+1)],[Vector2i(row,strip),Vector2i(row+1,strip+1),Vector2i(row+1,strip)]]:
+    var p0:Vector3=points[keys[0].x][keys[0].y];var p1:Vector3=points[keys[1].x][keys[1].y];var p2:Vector3=points[keys[2].x][keys[2].y]
+    var face:Vector3=(p2-p0).cross(p1-p0)
+    if face.length_squared()<.00000000001:continue
+    if face.dot(normals[keys[0].x][keys[0].y])<0.:
+     var temp:Vector2i=keys[1];keys[1]=keys[2];keys[2]=temp
+    for key:Vector2i in keys:
+     var t:float=times[key.x]
+     st.set_normal(normals[key.x][key.y])
+     st.set_color(co.darkened(.085*(1.-t)).lightened(.05*t))
+     st.set_uv(Vector2(.07+.43*float(key.y),flex*t))
+     st.add_vertex(points[key.x][key.y])
 
 # Rounded, connected canopy lobes (smooth ellipsoidal normals), rather
 # than many disconnected diamond facets. Triangle budget stays comparable:
@@ -114,11 +129,21 @@ static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,de
 static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator)->void:
  var yaw:=rng.randf_range(0.,TAU)
  var base:=at+Vector3.UP*.012
- var tone:=Color("#396948").lerp(Color("#789844"),rng.randf())
- for j in 7:
-  var a:=yaw+float(j)*2.399
-  var radius:=w*(.52 if j<5 else .28)
-  _leaf(st,base,base+Vector3(cos(a)*radius,h*(.50 if j<5 else .9),sin(a)*radius),w*.155,tone, .8)
+ var tone:=Color("#376847").lerp(Color("#88a653"),rng.randf_range(.15,.80))
+ var grasses:=tile==2 and rng.randf()<.44
+ var aspect:=rng.randf_range(.78,1.17)
+ var count:=7 if not grasses else 6
+ for j in count:
+  var a:=yaw+float(j)*2.399+rng.randf_range(-.29,.29)
+  var upper:=j>=4
+  var radius:=w*(.47 if not upper else .29)*rng.randf_range(.72,1.22)
+  var blade_h:=h*(.53 if not upper else .86)*rng.randf_range(.66,1.15)
+  var blade_w:=w*(.043 if grasses else rng.randf_range(.082,.145))
+  if grasses:
+   radius*=.63;blade_h*=1.13
+  var foot:=base+Vector3(cos(a)*w*.04,0.,sin(a)*w*.04)
+  var end:=base+Vector3(cos(a)*radius*aspect,blade_h,sin(a)*radius/aspect)
+  _leaf(st,foot,end,blade_w,tone.lerp(Color("#91af64"),rng.randf_range(.0,.24)), .8)
  if tile!=3:return
  # Cluster of warm, cup-shaped flowers, just above the outer rosette.
  for j in 3:
@@ -189,14 +214,14 @@ static func rear(props:Node)->void:
   _tree(st,Vector3(side*14.,0.,-4.1),6.1,rng,26)
   # Organized verge outside the van lane and actual door/cabin approach.
   for i in 11:
-   var z:=-5.0+float(i)*.65
-   _shrub(st,Vector3(side*4.29,.0,z),.42,rng.randf_range(.20,.41),2,rng)
+   var z:=-5.0+float(i)*.65+rng.randf_range(-.12,.12)
+   _shrub(st,Vector3(side*4.29,.0,z),rng.randf_range(.28,.47),rng.randf_range(.16,.33),3 if i%4==1 else 2,rng)
   for i in 11:
    var x:=side*(2.92+float(i)*.43)
    _shrub(st,Vector3(x,.0,6.42),rng.randf_range(.56,.82),rng.randf_range(.44,.82),3 if i%3==0 else 1,rng)
   for i in 8:
-   var z:=-2.95+float(i)*.45
-   _shrub(st,Vector3(side*2.85,.02,z),.32,rng.randf_range(.18,.30),2,rng)
+   var z:=-2.95+float(i)*.45+rng.randf_range(-.08,.08)
+   _shrub(st,Vector3(side*2.85,.02,z),rng.randf_range(.23,.36),rng.randf_range(.12,.27),2,rng)
   _commit(ext,st,"R12 rear planted border "+str(side),35.)
  # Distant court backdrop trees are small but no polygon clumps remain.
  var b:=props.court_backdrop_model as Node3D

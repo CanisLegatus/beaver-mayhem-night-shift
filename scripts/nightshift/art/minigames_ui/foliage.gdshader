@@ -8,7 +8,10 @@ void vertex(){
  VERTEX.xz+=vec2(.019,.011)*UV.y*sway;
 }
 void fragment(){
- ALBEDO=COLOR.rgb;
+ // Subdued midrib, visible only on leaf blades. No additional sampler.
+ float blade=step(.02,UV.x);
+ float midrib=1.-smoothstep(.012,.065,abs(UV.x-.5));
+ ALBEDO=COLOR.rgb*(1.+.055*blade*midrib);
  ROUGHNESS=.74+.16*(1.-UV.y);
- SPECULAR=.26;
+ SPECULAR=.19;
 }

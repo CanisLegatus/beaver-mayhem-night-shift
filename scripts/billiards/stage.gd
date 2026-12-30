@@ -54,7 +54,7 @@ func _ready() -> void:
 
 func _textures() -> void:
  cloth_mat=_mat("1e614d","felt",0.,.88)
- cloth_mat.uv1_scale=Vector3(1.35,1.35,1.35)
+ cloth_mat.uv1_scale=Vector3(2.7,2.7,2.7)
 
 func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
  var k:="%s/%s/%s/%s"%[c,finish,metal,rough]
