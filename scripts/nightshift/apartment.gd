@@ -104,7 +104,7 @@ func _recording(path:String,looped:bool)->AudioStream:
 func _setup_sound()->void:
  clock_audio=AudioStreamPlayer3D.new()
  clock_audio.name="RecordingClock"
- clock_audio.position=Vector3(-2.2,1.87,.55)
+ clock_audio.position=Vector3(-1.46,1.86,-1.80)
  clock_audio.bus=&"SFX";clock_audio.volume_db=-25.;clock_audio.unit_size=1.4
  clock_audio.max_distance=5.;space.add_child(clock_audio)
  clock_audio.stream=_recording(SOUND_DIR+"clock.ogg",true)
