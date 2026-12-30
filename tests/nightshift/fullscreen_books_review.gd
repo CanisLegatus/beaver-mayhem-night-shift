@@ -122,6 +122,9 @@ func _test()->void:
  await wait_frames(4)
  if not ck(table.is_at_table() and not table.view_in_motion and not table.guard_overlay_open(),"sat at existing desk, finished chair animation"):return
  print("GUARD gates: clock=",table.night.seconds," view_in_motion=",table.view_in_motion," checkin=",table.checkin_waiting()," desk=",table._desk_occupied_by_intellectual()," sleep=",table._guard_asleep()," aimed=",table.salt.aimed)
+ # Current physical access: a real private deck record must be present on the table.
+ var deck:String=game.inventory.grant_game_kit("cards52")
+ if not ck(not deck.is_empty() and game.inventory.place_game_kit(deck,"solo"),"owned physical deck placed before opening active FreeCell"):return
  table.open_card_games("solo");await wait_frames(6)
  var host=table.card_game_host
  if not ck(is_instance_valid(host),"actual physical solitaire host"):return
@@ -140,6 +143,9 @@ func _test()->void:
  await gesture(screen,screen,6);await create_timer(.85).timeout
  print("GUARD opened page=",host._page," alive=",is_instance_valid(text_book)," meta=",root.has_meta("nightshift_book_fullscreen"))
  if not ck(is_instance_valid(text_book) and host._page=="book" and text_book.is_fullscreen() and not text_book.is_inspecting() and text_book._world_model.orbit.get_parent()==text_book,"real guard cover tap opens isolated physical clone, original retained"):return
+ var pause_at:Vector2=game.pause_hud.pause_button.get_global_rect().get_center()
+ await gesture(pause_at,pause_at,6);await wait_frames(4)
+ if not ck(not paused and text_book.is_fullscreen() and not game.pause_hud._available(),"real reader tap at old pause icon does not pause watch"):return
  await snap("06-textbook-open-16x9")
  if not await spread_turn(text_book,"07-textbook-16x9"):return
  if not await close_spread(text_book):return

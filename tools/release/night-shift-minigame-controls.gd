@@ -202,14 +202,14 @@ func _test()->void:
  if not ck(t.take_table_kit("multi") and g.inventory.game_kit(multi_deck).location=="inventory","retrieve prior second-table deck without changing its deal"):return
  var durak_deck:String=g.inventory.grant_game_kit("cards36")
  if not ck(t._place_table_kit(durak_deck,"multi"),"place separate owned 36-card deck for Zhuchka"):return
- if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.catalog),12000),"physical Durak catalog mounted"):return
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.catalog) and not t.view_in_motion,12000),"physical Durak catalog mounted"):return
  var catalog=t.card_game_host.catalog
  var durak_button:Button
  for node in catalog.grid.get_children():
   if node is Button and node.tooltip_text=="Дурак с Жучкой":durak_button=node
  if not ck(is_instance_valid(durak_button),"legacy Zhuchka Durak available to physical 36 deck"):return
  await tap(durak_button)
- if not ck(is_instance_valid(catalog.launch) and catalog.launch.visible,"legacy Durak launch from selected physical pack"):return
+ if not ck(await wait_for(func():return is_instance_valid(catalog.launch) and catalog.launch.visible,5000),"legacy Durak launch from selected physical pack"):return
  await tap(catalog.launch)
  if not ck(await wait_for(func():return is_instance_valid(t.durak_panel) and t.durak_panel.visible and not t.view_in_motion),"legacy Durak opens on same chair"):return
  if not buttons(t,"legacy Durak has radial controls"):return

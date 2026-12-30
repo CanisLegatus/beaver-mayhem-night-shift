@@ -86,6 +86,21 @@ func _test()->void:
  if paused:paused=false
  quit(0 if failed==0 else 1)
 
+func _focus_company(t)->bool:
+ var cell=t.company_cell
+ if not is_instance_valid(cell):return false
+ var at:Vector3=cell.target_position()
+ var head=t.head_look;var walk=head.walk
+ for delta:Vector3 in [Vector3(-.78,0,.03),Vector3(-.90,0,.20),Vector3(-.86,0,-.18),Vector3(-1.03,0,.05)]:
+  walk._reset_motion(Vector3(at.x,.032,at.z)+delta)
+  walk.active=true;walk.suspended=false;walk._set_outdoor(false)
+  var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
+  var pose:=Transform3D(Basis.looking_at(at-eye,Vector3.UP),eye)
+  t.camera.transform=pose
+  head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+  if head.tool=="company_loan":return true
+ return false
+
 func _native_order()->bool:
  # No title exists when the real authored loading screen is doing work.
  if not expect(game.mode=="warming" and is_instance_valid(game.table) and not is_instance_valid(game.day_intro),"warmup first, no title yet"):return false
@@ -141,6 +156,11 @@ func _native_order()->bool:
  expect(Context.checked_in(watch),"physical terminal starts only after reveal")
  await frames(4)
  expect(float(watch.night.seconds)>0.,"shift time now advances")
+ # Actual final integration captures the revised physical company plaque.
+ if is_instance_valid(watch.get("company_cell")):
+  watch.toggle_guard_breaker("breaker_7")
+  if expect(_focus_company(watch) and watch.company_cell.available(),"real issued company tray target after check-in"):
+   await frames(3);await shot("04_final_company_tray")
  return failed==0
 
 func _headless_resume()->bool:

@@ -133,8 +133,10 @@ func run()->void:
  await tap(room.action.get_global_rect().get_center())
  await frames(4)
  ck(room.has_open_newspaper() and room.newspaper_reader.book.legacy_page()==int(day1.get("page",0)),"same issue reopens its saved article")
- room.close_newspaper()
- await frames(4)
+ var esc:=InputEventKey.new();esc.keycode=KEY_ESCAPE;esc.pressed=true
+ root.push_input(esc,true);await frames(2)
+ esc=InputEventKey.new();esc.keycode=KEY_ESCAPE;esc.pressed=false;root.push_input(esc,true);await frames(4)
+ ck(g.mode=="apartment" and not room.has_open_newspaper(),"actual back closes newspaper without leaving apartment")
  var inv=Inventory.new()
  inv.restore(g.inventory.snapshot())
  ck(inv.card_book_progress().get("books",{}).has("ns.newspaper.1"),"round-trip inventory preserves newspaper")

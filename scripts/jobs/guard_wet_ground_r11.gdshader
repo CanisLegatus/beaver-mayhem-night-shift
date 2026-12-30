@@ -40,10 +40,10 @@ vec3 world_ring(vec2 q,float cell_size,float seed,float max_radius,float aa){
  float life=smoothstep(.0,.08,phase)*(1.-smoothstep(.68,1.,phase));
  float active=step(h.y,clamp(rain_amount*1.1,0.,1.));
  float band=(1.-smoothstep(width,width+aa,abs(dist)))*life*active;
- float envelope=exp2(-4.2*(dist/.035)*(dist/.035))*life*active;
+ float envelope=(1.-smoothstep(.005,.046,abs(dist)))*life*active;
  // Surface height wave derivative: negative gradient is the actual normal.
  vec2 outward=rel/max(radius,.005);
- vec2 normal_slope=-outward*cos(dist*126.)*envelope*.027;
+ vec2 normal_slope=-outward*clamp(dist/.021,-1.,1.)*envelope*.034;
  return vec3(normal_slope,band);
 }
 
@@ -63,15 +63,16 @@ float lamp_reflect(vec3 p,vec3 r,vec3 eye,vec3 source,float strength) {
  float a=dot(diff,axis)/span;
  float b=dot(diff,side)/(.19+span*.235);
  float streak=exp2(-3.2*(a*a+b*b));
- float lobe=pow(angle,5.)*.32+pow(angle,28.)*.41+streak*1.05;
+ float a2=angle*angle; float a4=a2*a2; float a8=a4*a4; float a16=a8*a8;
+ float lobe=a4*angle*.32+a16*a8*a4*.41+streak*1.05;
  return lobe*strength/(1.+d2*.10);
 }
 
-float beam_at(vec3 p){
+float beam_at(vec3 p,vec3 camera_pos,mat4 camera_basis){
  if (!portable_beam) return 0.;
  // Same camera-local offset/axis as the physical SpotLight3D on the hand.
- vec3 forward=-normalize(INV_VIEW_MATRIX[2].xyz);
- vec3 origin=CAMERA_POSITION_WORLD+INV_VIEW_MATRIX[0].xyz*.195-INV_VIEW_MATRIX[1].xyz*.160+forward*.450;
+ vec3 forward=-normalize(camera_basis[2].xyz);
+ vec3 origin=camera_pos+camera_basis[0].xyz*.195-camera_basis[1].xyz*.160+forward*.450;
  vec3 d=p-origin;
  float range=length(d);
  float angle=dot(d/max(range,.001),forward);
@@ -101,15 +102,15 @@ void fragment(){
  vec3 rings=vec3(0.);
  float ripple_aa=clamp(length(fwidth(p))*.62,.003,.018);
  if (rain_amount>.005 && pool>.001){
-  rings=world_ring(p,.64,2.37,.153,ripple_aa);
-  rings+=world_ring(p+vec2(.193,.341),.88,19.61,.195,ripple_aa)*.62;
+  rings=world_ring(p,.53,2.37,.139,ripple_aa);
  }
  float ripple_strength=mix(.16,1.,pool)*rain_amount;
  vec3 n=normalize(vec3(rings.x*ripple_strength,1.,rings.y*ripple_strength));
  vec3 view_dir=normalize(CAMERA_POSITION_WORLD-world_pos);
  vec3 reflection=reflect(-view_dir,n);
  float fresnel=.14+.86*pow(1.-clamp(dot(view_dir,n),0.,1.),4.);
- float night=1.-pow(1.-clamp(sky_darkness,0.,1.),2.);
+ float day=1.-clamp(sky_darkness,0.,1.);
+ float night=1.-day*day;
  vec3 sky=mix(vec3(.44,.55,.69),vec3(.055,.105,.23),night);
  if (sky_atlas_bound) {
   vec2 oct=.5+.5*reflection.xz/max(abs(reflection.x)+abs(reflection.y)+abs(reflection.z),.001);
@@ -136,7 +137,7 @@ void fragment(){
  vec3 pool_blue=mix(vec3(.32,.43,.55),vec3(.009,.015,.029),night);
  vec3 cool=mix(pool_blue,sky,.68)*(.59+.48*fresnel);
  float light_strength=clamp(g*lamp_power*1.6+(1.-night)*.72+flash,0.,1.);
- float beam=beam_at(world_pos);
+ float beam=beam_at(world_pos,CAMERA_POSITION_WORLD,INV_VIEW_MATRIX);
  // Underlying actual lit PBR surface remains visible under the flashlight.
  // A tiny reflected beam term never illuminates beyond that physical cone.
  cool+=vec3(.86,.74,.50)*beam*.055;

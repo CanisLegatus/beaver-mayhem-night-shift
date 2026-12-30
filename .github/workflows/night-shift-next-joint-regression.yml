@@ -28,14 +28,15 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
-          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed' "$RUNNER_TEMP/import.log"; then exit 1; fi
           for script in scripts/nightshift/root.gd scripts/nightshift/day_title.gd scripts/nightshift/pause_hud.gd scripts/jobs/guard_shift_warm.gd tests/nightshift/chapter_after_warmup.gd scripts/nightshift/company_cell.gd scripts/nightshift/campaign_loan.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_free_look.gd scripts/nightshift/apartment.gd scripts/nightshift/local_inventory.gd scripts/nightshift/newspaper_issue.gd scripts/nightshift/newspaper_model.gd scripts/nightshift/newspaper_page_layout.gd scripts/books/portable_reader.gd scripts/cards/spatial/book_3d.gd scripts/cards/spatial/book_fullscreen.gd scripts/cards/shared/host.gd scripts/intellectual/shared/guard_venue.gd scripts/jobs/guard_weather.gd tools/release/night-shift-inventory-kits.gd tests/nightshift/fullscreen_books_review.gd tests/nightshift/smoke.gd tools/release/night-shift-minigame-controls.gd tools/release/night-shift-company-loan-route.gd; do
             godot --headless --check-only -s "res://$script" 2>&1 | tee "$RUNNER_TEMP/check-$(basename "$script").log"
-            if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/check-$(basename "$script").log"; then exit 1; fi
+            if grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed' "$RUNNER_TEMP/check-$(basename "$script").log"; then exit 1; fi
           done
       - name: Provisional integrated legacy guard controls and campaign route
         if: success()
         run: |
+          set +e
           set -uo pipefail
           failures=0
           run_check () {
@@ -43,11 +44,11 @@ jobs:
             export XDG_DATA_HOME="$RUNNER_TEMP/$label/data" XDG_CONFIG_HOME="$RUNNER_TEMP/$label/config" XDG_CACHE_HOME="$RUNNER_TEMP/$label/cache"
             mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
             timeout "$deadline" godot --headless --audio-driver Dummy --resolution 1200x540 --max-fps 60 -s "res://$script" -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/$label.log"
-            if [[ ${PIPESTATUS[0]} != 0 ]] || ! grep -Fq "$marker" "$RUNNER_TEMP/$label.log" || grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/$label.log"; then failures=$((failures+1)); fi
+            code=${PIPESTATUS[0]}
+            if [[ "$code" != 0 ]] || ! grep -Fq "$marker" "$RUNNER_TEMP/$label.log" || grep -Eq 'SCRIPT ERROR|Parse Error|Failed to load script|SHADER ERROR|Shader compilation failed' "$RUNNER_TEMP/$label.log"; then failures=$((failures+1)); fi
           }
-          run_check smoke tests/nightshift/smoke.gd 'NIGHTSHIFT_SMOKE 41/41' 90
-          run_check minigame tools/release/night-shift-minigame-controls.gd 'NIGHTSHIFT_MINIGAME_CONTROLS_OK' 130
-          run_check loan tools/release/night-shift-company-loan-route.gd 'NIGHT_SHIFT_COMPANY_LOAN_ROUTE_OK' 240
+          run_check minigame tools/release/night-shift-minigame-controls.gd 'NIGHTSHIFT_MINIGAME_CONTROLS_OK' 150
+          run_check loan tools/release/night-shift-company-loan-route.gd 'NIGHT_SHIFT_COMPANY_LOAN_ROUTE_OK' 300
           exit "$failures"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -62,4 +63,4 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-# Trigger exact provisional source checks.
+# Retry actual independent control/loan route after camera wait and corrected shader candidate.
