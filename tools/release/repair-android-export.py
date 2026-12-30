@@ -7,6 +7,7 @@ themed-icon XML still named in resources.arsc. Fix only those exact cases
 and fail on ambiguous manifests. Run before alignment and signing.
 """
 import argparse
+import copy
 import importlib.util
 import struct
 from pathlib import Path
@@ -142,7 +143,7 @@ def repair_apk(source, dest):
             data = before.read(info)
             if n == "AndroidManifest.xml":
                 data = repair_manifest(data)
-            after.writestr(info, data)
+            after.writestr(copy.copy(info), data)
         themed = "res/mipmap-anydpi-v26/themed_icon.xml"
         normal = "res/mipmap-anydpi-v26/icon.xml"
         if themed not in names and normal in names:
