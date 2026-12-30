@@ -1,0 +1,71 @@
+name: Night Shift | Apartment native visual and interaction proof
+on:
+  push:
+    branches: ['qa/ns-apartment-025']
+    paths: ['.github/workflows/night-shift-apartment-review.yml']
+permissions:
+  contents: write
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - name: Materialize exact CC0 field recordings
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CanisLegatus/beaver-mayhem-night-shift ]]
+          [[ "$GITHUB_REF" == refs/heads/qa/ns-apartment-025 ]]
+          dst=assets/nightshift/apartment
+          if [[ ! -s "$dst/clock.ogg" || ! -s "$dst/room.ogg" ]]; then
+            curl -fsSL --retry 3 https://bigsoundbank.com/UPLOAD/mp3/0007.mp3 -o "$RUNNER_TEMP/clock.mp3"
+            curl -fsSL --retry 3 https://bigsoundbank.com/UPLOAD/mp3/2458.mp3 -o "$RUNNER_TEMP/room.mp3"
+            printf '%s  %s\n' 86d8c2af45b11f2abc7ba09acd060d02665e52cebeca162dfde478fcf1c86458 "$RUNNER_TEMP/clock.mp3" 6684354719a0dec718f22dabe1ba39e109a2a9ba42d0a6afc577116c9f6e54a8 "$RUNNER_TEMP/room.mp3" | sha256sum -c
+            ffmpeg -hide_banner -loglevel error -y -i "$RUNNER_TEMP/clock.mp3" -t 8 -af "highpass=f=180,lowpass=f=4800,afade=t=in:st=0:d=0.015,afade=t=out:st=7.97:d=0.03" -ac 1 -ar 24000 -c:a libvorbis -q:a 4 "$dst/clock.ogg"
+            ffmpeg -hide_banner -loglevel error -y -ss 8 -i "$RUNNER_TEMP/room.mp3" -t 42 -af "highpass=f=65,lowpass=f=3500,afade=t=in:st=0:d=0.6,afade=t=out:st=41.4:d=0.6" -ac 1 -ar 24000 -c:a libvorbis -q:a 3 "$dst/room.ogg"
+            git add -- "$dst/clock.ogg" "$dst/room.ogg"
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Apartment: integrate pinned real clock and room tone recordings'
+            git push origin HEAD:refs/heads/qa/ns-apartment-025
+          fi
+          sha256sum "$dst/clock.ogg" "$dst/room.ogg"
+          git rev-parse HEAD
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import real project
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Capture actual room and verify movement, collision and door
+        run: |
+          set -euo pipefail
+          export NIGHTSHIFT_CAPTURE_DIR="$RUNNER_TEMP/apartment-captures"
+          export XDG_DATA_HOME="$RUNNER_TEMP/xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg/cache"
+          mkdir -p "$NIGHTSHIFT_CAPTURE_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          command -v xvfb-run || sudo apt-get install -y xvfb xauth
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/apartment_visual.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/apartment.log"
+          grep -Fq 'NIGHTSHIFT_APARTMENT OK' "$RUNNER_TEMP/apartment.log"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/01_evening_arrival.png"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/02_day_arrival.png"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/03_door_wardrobe.png"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/04_dawn_home.png"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-apartment-real-captures
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/apartment.log
+            ${{ runner.temp }}/apartment-captures
+          if-no-files-found: warn
+          retention-days: 7
