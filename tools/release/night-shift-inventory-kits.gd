@@ -93,5 +93,31 @@ func _test()->void:
  if not ck(venue.host.record.state==st,"unchanged game state after take/place"):return
  t.close_guard_overlay()
  if not ck(g.inventory.game_kit_at("solo").id==id and g.inventory.place_game_kit(multi,"multi"),"separate multi board placement"):return
+ aim(t,Vector3(1.65,.414,-2.25),Vector3(.92,.032,-2.25))
+ if not ck(head.tool=="dog_cards","actual second table reticle"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session and not t.view_in_motion,12000),"actual second table domino board"):return
+ if not ck(venue.host.record.id==multi and g.inventory.game_kit_at("solo").id==id and is_instance_valid(venue.parked_host),"independent physical boards coexist"):return
+ await capture("04_domino")
+ t.close_guard_overlay()
+ if not ck(is_instance_valid(venue.multi_host) and is_instance_valid(venue.parked_host),"both boards physically parked"):return
+ if not ck(t.take_table_kit("multi") and g.inventory.game_kit_at("solo").id==id,"remove only multi board"):return
+ if not ck(t._place_table_kit(deck,"multi"),"place existing deck at dog table"):return
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and not t.view_in_motion),"multi compatible card catalog"):return
+ var catalog=t.card_game_host.catalog
+ var rows:Array=catalog.games
+ if not ck(rows.any(func(r):return r.id=="whist") and not rows.any(func(r):return r.id=="freecell"),"actual multi excludes solitaire"):return
+ catalog._detail(rows.filter(func(r):return r.id=="whist")[0])
+ await process_frame
+ await tap(catalog.launch)
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and t.card_game_host.session!=null and not t.view_in_motion,15000),"actual Whist session"):return
+ var deal:Dictionary=t.card_game_host.session.data.duplicate(true)
+ if not ck(t.card_games.slots.has("guard:kit:%s:multi"%deck),"namespaced physical session"):return
+ t.close_guard_overlay();t.take_table_kit("multi")
+ if not ck(g.inventory.game_kit(deck).location=="inventory" and t.card_games.slots.has("guard:kit:%s:multi"%deck),"retrieval retains card session"):return
+ if not ck(t._place_table_kit(deck,"multi"),"replace same pack"):return
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and t.card_game_host.session!=null and not t.view_in_motion),"same deck restores session"):return
+ if not ck(t.card_game_host.session.data.id==deal.id,"same real card game identity"):return
+ await capture("05_whist")
  print("NIGHTSHIFT_INVENTORY_KITS_OK ",checks)
  quit(0)

@@ -2130,10 +2130,10 @@ func _sync_kit_deck_props()->void:
   if not is_instance_valid(prop) and shown:
    prop=Node3D.new();prop.name="PhysicalDeck_"+kind;space.add_child(prop)
    prop.position=Vector3(0,.808,-3.865) if kind=="solo" else Vector3(1.65,.447,-2.25)
+   var back:=_mat("#28465c",.88);var edge:=_mat("#ddd0b6",.88)
    for layer in 12:
     var card:=MeshInstance3D.new();card.mesh=keeper_card_stock
-    var coating:=StandardMaterial3D.new();coating.albedo_color=Color("#28465c") if layer==11 else Color("#ddd0b6");coating.roughness=.88
-    card.material_override=coating;card.scale=Vector3(.080,.075,.080);card.position.y=.0013*layer;prop.add_child(card)
+    card.material_override=back if layer==11 else edge;card.scale=Vector3(.080,.075,.080);card.position.y=.0013*layer;prop.add_child(card)
    cozy.mark_room(prop);kit_deck_props[kind]=prop
   if is_instance_valid(prop):prop.visible=shown
 func open_table_kit(kind:String)->void:
@@ -2182,7 +2182,9 @@ func take_table_kit(kind:String)->bool:
   _close_durak();_clear_parked_multi()
   if is_instance_valid(durak_tray):durak_tray.sync_table([])
  elif solo_parked():
-  card_parked_solo_surface.clear();card_parked_solo_surface.hide();card_parked_solo_surface=null
+  card_parked_solo_surface.clear();card_parked_solo_surface.hide()
+  if card_parked_solo_surface!=card_spatial_surface:card_parked_solo_surface.queue_free()
+  card_parked_solo_surface=null
  _redraw_cards(false)
  _set_notice("Комплект убран в сумку.",AQUA);_refresh_watch()
  return true
