@@ -3,15 +3,12 @@ extends Control
 ## swipe look, physical door tap / E. Own viewport and sound lifetime.
 signal exit_requested()
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
-const FOOT=[
- preload("res://assets/audio/jobs/guard/foley/step_wood_1.ogg"),
- preload("res://assets/audio/jobs/guard/foley/step_wood_2.ogg"),
- preload("res://assets/audio/jobs/guard/foley/step_wood_3.ogg"),
- preload("res://assets/audio/jobs/guard/foley/step_wood_4.ogg")]
+const FPS=preload("res://scripts/systems/first_person_input.gd")
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const DOOR=preload("res://assets/audio/jobs/guard/foley/front_open.ogg")
 const SOUND_DIR="res://assets/nightshift/apartment/"
-const WALK_SPEED=1.85
-const EYE=1.55
+const WALK_SPEED=FPS.WALK_SPEED
+const EYE=FPS.EYE_HEIGHT
 var day=1
 var phase="evening"
 var low_quality=false
@@ -20,29 +17,44 @@ var space:Node3D
 var art:Node3D
 var body:CharacterBody3D
 var camera:Camera3D
+var surface:TextureRect
 var hud:Control
+var reticle:Label
+var pad:Control
+var action:Button
+var action_caption:Label
+var controls=FPS.new()
+var steps=FPS.Steps.new()
 var yaw=0.
 var pitch=-.07
-var pointer_move=-1
-var pointer_look=-1
-var stick_origin=Vector2.ZERO
-var stick_axis=Vector2.ZERO
-var look_origin=Vector2.ZERO
-var look_drift=0.
-var mouse_look=false
-var mouse_origin=Vector2.ZERO
-var mouse_drift=0.
+var pointer_move:int:
+ get:return controls.move_pointer
+var pointer_look:int:
+ get:return controls.look_pointer
+var stick_origin:Vector2:
+ get:return controls.move_origin
+var stick_axis:Vector2:
+ get:return controls.move_axis
+var previous_position:=Vector3.ZERO
+var current_position:=Vector3.ZERO
+var foot_bob:=0.
+var input_paused:=false
 var elapsed=0.
 var clock_tick=-1
-var step_distance=0.
-var step_serial=0
+var step_distance:float:
+ get:return steps.pace
+var physical_steps:int:
+ get:return steps.physical_steps
 var step_player:AudioStreamPlayer3D
 var clock_audio:AudioStreamPlayer3D
 var room_audio:AudioStreamPlayer
 var outside_audio:AudioStreamPlayer3D
 var exiting=false
 var door_tween:Tween
-var enabled=true
+var enabled:=true:
+ set(value):
+  enabled=value
+  if not value:reset_input()
 
 func configure(value:int,low:bool=false,time_of_day:String="evening")->void:
  day=maxi(1,value)
@@ -55,16 +67,21 @@ func configure(value:int,low:bool=false,time_of_day:String="evening")->void:
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_IGNORE
- var holder=SubViewportContainer.new()
- holder.stretch=true
- holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
- add_child(holder)
- holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ # Same texture surface and native logical/physical mapping as guard.
+ # GUI-local coordinates are already correctly scaled by Godot; no second
+ # global _input path and no extra emulated mouse gesture.
  viewport=SubViewport.new()
  viewport.own_world_3d=true
+ viewport.audio_listener_enable_3d=true
  viewport.msaa_3d=Viewport.MSAA_DISABLED if low_quality else Viewport.MSAA_2X
- viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
- holder.add_child(viewport)
+ viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+ add_child(viewport)
+ surface=SceneResolution.texture_surface(self,viewport)
+ surface.name="ApartmentInputSurface"
+ surface.mouse_filter=Control.MOUSE_FILTER_STOP
+ surface.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+ surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ surface.gui_input.connect(_surface_input)
  space=Node3D.new();viewport.add_child(space)
  art=Art.new();art.name="SovietBedroom";space.add_child(art);art.setup(low_quality,phase)
  body=CharacterBody3D.new()
@@ -79,19 +96,25 @@ func _ready()->void:
  capsule.radius=.16;capsule.height=1.36
  shape.shape=capsule;shape.position.y=.79
  body.add_child(shape)
- camera=Camera3D.new();camera.position.y=EYE;camera.fov=61.
+ camera=Camera3D.new();camera.fov=FPS.WALK_FOV
  camera.near=.04;camera.far=30.
- body.add_child(camera);camera.make_current()
+ space.add_child(camera);camera.make_current()
  _apply_look()
- step_player=AudioStreamPlayer3D.new();step_player.bus=&"SFX";step_player.volume_db=-20.
- step_player.unit_size=1.2;body.add_child(step_player)
+ step_player=FPS.make_step_player(body)
+ steps.rng.seed=hash([day,"apartment-walk-foley"])
  _setup_sound()
  hud=Control.new()
  hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(hud);hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- hud.draw.connect(_draw_hud)
- hud.queue_redraw()
- resized.connect(func():hud.queue_redraw())
+ pad=FPS.make_stick(hud)
+ reticle=FPS.make_reticle(hud)
+ action=FPS.make_context_button(hud,func():interact())
+ action.name="ApartmentContext"
+ action_caption=FPS.make_context_caption(hud)
+ action_caption.text="Выйти на смену"
+ action.text=action_caption.text;action.tooltip_text=action.text
+ _fit_hud()
+ resized.connect(_fit_hud)
 
 func _recording(path:String,looped:bool)->AudioStream:
  if not ResourceLoader.exists(path):return null
@@ -136,89 +159,98 @@ func _clock_hour()->float:
 
 func _physics_process(dt:float)->void:
  if not is_instance_valid(body):return
- if not enabled or exiting:return
- var axis=stick_axis
- if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):axis.y-=1.
- if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):axis.y+=1.
- if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):axis.x-=1.
- if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):axis.x+=1.
- if axis.length()>1.:axis=axis.normalized()
- var movement=body.basis*Vector3(axis.x,0,axis.y)
- body.velocity=movement*WALK_SPEED
- var prev=body.position
- body.move_and_slide()
- var distance=body.position.distance_to(prev)
- step_distance+=distance
- if step_distance>=.80:
-  step_distance=fmod(step_distance,.80)
-  step_player.stream=FOOT[step_serial%FOOT.size()]
-  step_serial+=1
-  step_player.play()
- # A few millimetres of gentle stride bob, never changes collision height.
- var target=EYE+.010*sin(step_distance*TAU/.8) if distance>.001 else EYE
- camera.position.y=lerpf(camera.position.y,target,minf(dt*12.,1.))
+ if not enabled or exiting or input_paused:
+  previous_position=current_position
+  return
+ previous_position=body.position
+ var axis:Vector2=controls.movement_axis()
+ body.velocity=FPS.horizontal_move(axis,yaw)*WALK_SPEED
+ if not axis.is_zero_approx():body.move_and_slide()
+ current_position=body.position
+ var distance:=Vector2(previous_position.x-current_position.x,previous_position.z-current_position.z).length()
+ if steps.advance(distance):
+  steps.play_recorded(step_player,FPS.FOOT_BANKS.wood,not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")))
  elapsed+=dt
  if int(elapsed)!=clock_tick:
   clock_tick=int(elapsed)
   art.update_clock(_clock_hour(),elapsed)
- hud.queue_redraw()
+
+func _process(dt:float)->void:
+ if not is_instance_valid(camera) or not is_instance_valid(body):return
+ if not body.position.is_equal_approx(current_position):
+  # Explicit scene anchor placement (arrival, or test/interaction focus)
+  # starts a fresh adjacent interpolation pair, never a camera teleport lag.
+  previous_position=body.position;current_position=body.position
+ var eye:=FPS.render_eye(previous_position,current_position,steps.total_distance,foot_bob,dt)
+ foot_bob=eye.w
+ camera.transform=Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch),Vector3(eye.x,eye.y,eye.z))
+ _refresh_context()
 
 func _apply_look()->void:
  body.rotation.y=yaw
- camera.rotation.x=pitch
+ previous_position=body.position
+ current_position=body.position
+ camera.transform=Transform3D(Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch),body.position+Vector3.UP*(EYE+foot_bob))
 
 func _look(delta:Vector2)->void:
- var sens=2.25/maxf(340.,size.y)
- yaw-=delta.x*sens
- pitch=clampf(pitch-delta.y*sens,-1.15,1.05)
- _apply_look()
+ var angles:=FPS.angles_after_drag(yaw,pitch,delta)
+ yaw=angles.x;pitch=angles.y
+ body.rotation.y=yaw
+ camera.basis=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,pitch)
 
-func _local_point(p:Vector2)->Vector2:
- return get_global_transform_with_canvas().affine_inverse()*p
+func _surface_input(event:InputEvent)->void:
+ if not is_instance_valid(camera) or exiting or not enabled or input_paused:return
+ var consumed:bool=controls.move_input(event,surface.size.x,true)
+ controls.sync_stick(pad,surface.position)
+ if not consumed:
+  consumed=controls.look_input(event,true,Callable(),_look,_door_tap)
+ if consumed:surface.accept_event()
+ _refresh_context()
 
-func _input(event:InputEvent)->void:
- if not is_instance_valid(camera) or exiting or not enabled:return
+func _door_tap(at:Vector2)->void:
+ if not exiting and enabled and _door_hit(at):_leave()
+
+func _unhandled_key_input(event:InputEvent)->void:
+ if not is_instance_valid(camera) or exiting or not enabled or input_paused:return
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:
-  interact()
-  return
- if event is InputEventScreenTouch:
-  var p=_local_point(event.position)
-  if event.pressed:
-   if p.x<size.x*.42 and p.y>size.y*.48 and pointer_move==-1:
-    pointer_move=event.index;stick_origin=p;stick_axis=Vector2.ZERO
-   elif pointer_look==-1:
-    pointer_look=event.index;look_origin=p;look_drift=0.
-  else:
-   if event.index==pointer_move:pointer_move=-1;stick_axis=Vector2.ZERO
-   elif event.index==pointer_look:
-    pointer_look=-1
-    if look_drift<9. and _door_hit(p):_leave()
-  hud.queue_redraw()
-  get_viewport().set_input_as_handled()
- elif event is InputEventScreenDrag:
-  if event.index==pointer_move:
-   stick_axis=(_local_point(event.position)-stick_origin)/maxf(43.,size.y*.105)
-   if stick_axis.length()>1.:stick_axis=stick_axis.normalized()
-  elif event.index==pointer_look:
-   look_drift+=event.relative.length()
-   _look(event.relative)
-  get_viewport().set_input_as_handled()
- elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-  var p=_local_point(event.position)
-  if event.pressed:
-   mouse_look=true;mouse_origin=p;mouse_drift=0.
-  elif mouse_look:
-   mouse_look=false
-   if event.button_index==MOUSE_BUTTON_LEFT and mouse_drift<8. and _door_hit(p):_leave()
- elif event is InputEventMouseMotion and mouse_look:
-  mouse_drift+=event.relative.length()
-  _look(event.relative)
+  if interact():get_viewport().set_input_as_handled()
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  input_paused=true
+  reset_input()
+ elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+  input_paused=false
+
+## The root pause HUD and future physical games use this same capture API.
+func set_input_enabled(value:bool)->void:
+ enabled=value
+ _refresh_context()
+
+func reset_input()->void:
+ controls.reset_all()
+ controls.sync_stick(pad,Vector2.ZERO)
+ if is_instance_valid(body):body.velocity=Vector3.ZERO
+ if is_instance_valid(step_player):step_player.stop()
+
+func _fit_hud()->void:
+ if not is_instance_valid(surface) or not is_instance_valid(reticle):return
+ FPS.position_reticle(reticle,surface.get_rect())
+ FPS.place_context(action,action_caption,surface.get_rect())
+ _refresh_context()
+
+func _refresh_context()->void:
+ if not is_instance_valid(action) or not is_instance_valid(surface):return
+ var available:=enabled and not exiting and not input_paused and _door_hit(surface.size*.5)
+ action.visible=available
+ action_caption.visible=available
+ reticle.visible=enabled and not exiting and not input_paused
 
 func _door_hit(screen:Vector2)->bool:
  if not is_instance_valid(camera) or not is_instance_valid(body):return false
  if body.position.distance_to(Vector3(Art.DOOR_CENTER.x,0,Art.DOOR_CENTER.z))>1.75:return false
  # The door is a real opening and this plane is its front interaction face.
- var p=screen*Vector2(viewport.size)/Vector2(maxf(size.x,1.),maxf(size.y,1.))
+ var p=screen*Vector2(viewport.size)/Vector2(maxf(surface.size.x,1.),maxf(surface.size.y,1.))
  var origin=camera.project_ray_origin(p)
  var ray=camera.project_ray_normal(p)
  if ray.z<=.02:return false
@@ -229,15 +261,15 @@ func _door_hit(screen:Vector2)->bool:
 
 ## Called by E and integration tests; exactly the same physical ray/door path.
 func interact()->bool:
- if exiting or not enabled or not _door_hit(size*.5):return false
+ if exiting or not enabled or input_paused or not _door_hit(surface.size*.5):return false
  _leave()
  return true
 
 func _leave()->void:
  if exiting:return
  exiting=true
- stick_axis=Vector2.ZERO
- body.velocity=Vector3.ZERO
+ reset_input()
+ _refresh_context()
  var p=AudioStreamPlayer3D.new()
  p.bus=&"SFX";p.stream=DOOR;p.volume_db=-14.
  p.position=Art.DOOR_CENTER;space.add_child(p);p.play()
@@ -246,22 +278,3 @@ func _leave()->void:
  door_tween.tween_interval(.12)
  door_tween.tween_callback(func():exit_requested.emit())
 
-func _draw_hud()->void:
- var c=hud.size*.5
- var color=Color(.95,.90,.76,.66)
- hud.draw_line(c-Vector2(4,0),c+Vector2(4,0),Color(.15,.16,.12,.65),2.4,true)
- hud.draw_line(c-Vector2(0,4),c+Vector2(0,4),Color(.15,.16,.12,.65),2.4,true)
- hud.draw_line(c-Vector2(3,0),c+Vector2(3,0),color,1.2,true)
- hud.draw_line(c-Vector2(0,3),c+Vector2(0,3),color,1.2,true)
- if pointer_move!=-1:
-  var r=maxf(43.,size.y*.105)
-  hud.draw_circle(stick_origin,r,Color(.08,.11,.08,.28))
-  hud.draw_arc(stick_origin,r,0.,TAU,40,color,1.3,true)
-  hud.draw_circle(stick_origin+stick_axis*r*.70,r*.28,Color(.92,.9,.76,.39))
- if _door_hit(c):
-  var caption="Выйти на смену"
-  var font=ThemeDB.fallback_font
-  var fs=19
-  var pos=c+Vector2(-font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x*.5,37)
-  hud.draw_string_outline(font,pos,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,4,Color(.12,.10,.08,.87))
-  hud.draw_string(font,pos,caption,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,Color("f2dfb6"))
