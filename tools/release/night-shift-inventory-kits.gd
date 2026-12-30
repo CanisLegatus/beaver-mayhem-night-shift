@@ -108,8 +108,6 @@ func _test()->void:
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and not t.view_in_motion),"card catalog mounted"):return
  if not ck(t.card_game_host.deck_supports(52) and not t.card_game_host.deck_supports(104) and t.card_game_host.deck_supports(36),"52 pack cannot start two pack solitaire"):return
  await capture("03_card_catalog")
- if "--kit-render-direct" in OS.get_cmdline_user_args():
-  print("NIGHTSHIFT_INVENTORY_KITS_OK ",checks," native direct production scene");quit(0);return
  t.close_guard_overlay()
  if not ck(not g.inventory.place_game_kit(deck,"multi") and t.take_table_kit("solo"),"same deck not both tables"):return
  if not ck(t._place_table_kit(id,"solo"),"replace same Fifteen"):return
