@@ -86,7 +86,12 @@ func _test()->void:
  check(is_instance_valid(table.card_library) and table.card_library.find_children("*","MeshInstance3D",true,false).size()==1,"authored real book shelf in scene")
  check(Context.checked_in(table),"paid check-in via original fixture")
  if graphics:table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
- await wait(.22)
+ # Context.checked_in sets a deterministic desk view for unrelated tests.
+ # Here actual seated input is required to expose the live kit-picker action.
+ walker._reset_motion(Vector3(.24,.032,-2.90));walker._set_outdoor(false);walker.active=true;walker.sit()
+ var seat_deadline:=Time.get_ticks_msec()+15000
+ while table.view_in_motion and Time.get_ticks_msec()<seat_deadline:await process_frame
+ await wait(.18);head.refresh()
  var deck:String=g.inventory.grant_game_kit("cards104")
  var multi_deck:String=g.inventory.grant_game_kit("cards52")
  var solo_slot:="guard:kit:%s:solo"%deck

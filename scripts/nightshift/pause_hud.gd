@@ -68,7 +68,10 @@ func _draw_pause_icon()->void:
   pause_button.draw_rect(bar,color)
 
 func _available()->bool:
- if get_tree().root.get_meta("nightshift_book_fullscreen",false)==true:return false
+ var marker:Variant=get_tree().root.get_meta("nightshift_book_fullscreen",false)
+ # BookFullscreen uses a positive integer ownership token; tests/older
+ # callers may use a boolean. Never compare unlike Variant types.
+ if (marker is bool and marker) or (marker is int and int(marker)>0):return false
  if not is_instance_valid(watch) or not watch.is_visible_in_tree() or watch.has_meta("guard_warming"):return false
  # Once the physical departure animation begins, don't capture a pause tap
  # while its one-shot completion is already queued for the next scene.

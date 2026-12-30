@@ -178,22 +178,29 @@ func _release(id:int,p:Vector2)->void:
  elif not _dragged and _start_on_book:
   book.choose_screen(_screen_point(p))
 func _gui_input(event:InputEvent)->void:
+ # Closing the reader can synchronously detach it from its host. Consume the
+ # recognised gesture while the viewport still exists, before calling it.
  if event is InputEventScreenTouch:
+  accept_event()
   if event.pressed:_press(event.index,event.position)
   else:_release(event.index,event.position)
- elif event is InputEventScreenDrag:_motion(event.index,event.position)
+ elif event is InputEventScreenDrag:
+  accept_event();_motion(event.index,event.position)
  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+  accept_event()
   if event.pressed:_press(-1,event.position)
   else:_release(-1,event.position)
- elif event is InputEventMouseMotion:_motion(-1,event.position)
- else:return
- accept_event()
+ elif event is InputEventMouseMotion:
+  accept_event();_motion(-1,event.position)
 func _unhandled_key_input(event:InputEvent)->void:
  if not event is InputEventKey or not event.pressed or event.echo:return
+ if event.keycode not in [KEY_PAGEUP,KEY_LEFT,KEY_PAGEDOWN,KEY_RIGHT,KEY_ENTER,KEY_ESCAPE]:return
+ # Escape must never propagate to root after closing the child: the same
+ # physical Back press would then leave the apartment or reopen the menu.
+ var vp:=get_viewport()
+ if is_instance_valid(vp):vp.set_input_as_handled()
  match event.keycode:
   KEY_PAGEUP,KEY_LEFT:request_turn(-1)
   KEY_PAGEDOWN,KEY_RIGHT:request_turn(1)
   KEY_ENTER:_open_or_close()
   KEY_ESCAPE:close_reader()
-  _:return
- get_viewport().set_input_as_handled()

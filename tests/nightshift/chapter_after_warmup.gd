@@ -196,6 +196,11 @@ func _headless_resume()->bool:
  var point:Vector2=hud.pause_button.get_global_rect().get_center()
  await touch(8,point,true);await touch(8,point,false)
  expect(not paused and not hud._available(),"fullscreen reader blocks actual raw pause touch")
+ root.set_meta("nightshift_book_fullscreen",17)
+ hud.pause_button.pressed.emit()
+ expect(not paused and not hud._available(),"positive actual BookFullscreen ownership token blocks GUI pause")
+ await touch(8,point,true);await touch(8,point,false)
+ expect(not paused and not hud._available(),"positive token blocks actual raw pause touch")
  root.remove_meta("nightshift_book_fullscreen");await frames(2)
  await tap(hud.pause_button);await tap(hud.menu_button)
  if not expect(game.mode=="menu" and not paused and not game.chapter_pending,"actual save/menu after seen title"):return false

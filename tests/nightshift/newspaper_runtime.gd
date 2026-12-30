@@ -144,5 +144,9 @@ func run()->void:
  await frames(4)
  ck(room.newspaper_issue.id=="ns.newspaper.2","day2 separate publication")
  if not await inspect(room,2):quit(1);return
+ await aim(room);await tap(room.action.get_global_rect().get_center());await frames(4)
+ ck(room.has_open_newspaper(),"second edition reopens physical reader")
+ g.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST);await frames(4)
+ ck(g.mode=="apartment" and not room.has_open_newspaper(),"Android Back on closed book returns to room only")
  print("NEWSPAPER CHECKS ",checks," FAIL ",fails)
  quit(0 if fails==0 else 1)
