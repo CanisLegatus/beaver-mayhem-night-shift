@@ -230,7 +230,10 @@ func cross_exit(instance)->bool:
  walk.toggle_gate()
  if not check(await wait_for(func():return walk.gate_open and walk.gate.rotation.y>1.10,4000),"actual gate opened"):return false
  walk.axis=Vector2(0.,-1.)
- return check(await wait_for(func():return instance.mode=="apartment",7000),"walking across physical exit returns home")
+ var moved:=await wait_for(func():return instance.mode=="apartment",7000)
+ if not moved and is_instance_valid(walk):
+  print("EXIT_DIAG pos=",walk.body.position," previous=",walk.previous_position," axis=",walk.axis," active=",walk.active," can_move=",walk._can_move()," input_paused=",walk.input_paused," gate_open=",walk.gate_open," for_exit=",walk.gate_opened_for_exit," crossed=",walk.has_crossed_exit()," angle=",walk.gate.rotation.y," yaw=",head.yaw," overlay=",t.guard_overlay_kind," supply=",t.supply.mode," view=",t.view_in_motion," asleep=",t._guard_asleep()," mode=",instance.mode)
+ return check(moved,"walking across physical exit returns home")
 
 func _probe()->void:
  root.size=Vector2i(1200,540)
