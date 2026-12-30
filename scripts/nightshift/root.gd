@@ -169,12 +169,14 @@ func _pause_shift()->void:
   for p:Node in table.find_children("*",type,true,false):
    if bool(p.get("playing")) and not bool(p.get("stream_paused")):
     p.set("stream_paused",true);manually_paused_audio.append(p)
+ get_tree().set_meta("nightshift_manual_pause",true)
  get_tree().paused=true
  pause_hud.set_paused(true)
 
 func _resume_shift()->void:
  if not is_instance_valid(pause_hud):return
  get_tree().paused=false
+ if get_tree().has_meta("nightshift_manual_pause"):get_tree().remove_meta("nightshift_manual_pause")
  for p:Node in manually_paused_audio:
   if is_instance_valid(p):p.set("stream_paused",false)
  manually_paused_audio.clear()
