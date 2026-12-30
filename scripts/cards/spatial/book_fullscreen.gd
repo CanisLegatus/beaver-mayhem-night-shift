@@ -35,9 +35,9 @@ func _ready()->void:
  var env:=WorldEnvironment.new();env.environment=Environment.new()
  env.environment.background_mode=Environment.BG_COLOR;env.environment.background_color=Color("#182329")
  env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.environment.ambient_light_color=Color("#fff9ee");env.environment.ambient_light_energy=.90
+ env.environment.ambient_light_color=Color("#fff9ee");env.environment.ambient_light_energy=.72
  world.add_child(env)
- for setting in [[Vector3(-18,-28,-15),Color("#fff5e3"),.60],[Vector3(10,25,0),Color("#eaf3ff"),.28]]:
+ for setting in [[Vector3(-18,-28,-15),Color("#fff5e3"),.30],[Vector3(10,25,0),Color("#eaf3ff"),.14]]:
   var light:=DirectionalLight3D.new();light.rotation_degrees=setting[0];light.light_color=setting[1];light.light_energy=setting[2];world.add_child(light)
  camera=Camera3D.new();camera.position=Vector3(0,0,1.30);camera.near=.04;camera.far=5.
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.keep_aspect=Camera3D.KEEP_HEIGHT
