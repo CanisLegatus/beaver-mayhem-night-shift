@@ -27,7 +27,7 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          for script in scripts/nightshift/apartment_geometry.gd scripts/nightshift/apartment.gd scripts/nightshift/victory_accent.gd scripts/nightshift/root.gd scripts/nightshift/campaign_hud.gd scripts/nightshift/day_title.gd tools/release/night-shift-campaign-route.gd; do
+          for script in scripts/nightshift/apartment_geometry.gd scripts/nightshift/apartment.gd scripts/nightshift/victory_accent.gd scripts/cards/shared/host.gd scripts/intellectual/shared/host.gd scripts/intellectual/shared/guard_venue.gd scripts/jobs/freecell_table.gd scripts/jobs/guard_free_look.gd scripts/nightshift/root.gd scripts/nightshift/campaign_hud.gd scripts/nightshift/day_title.gd tools/release/night-shift-campaign-route.gd; do
             godot --headless --check-only -s "$script"
           done
           timeout 90 godot --headless -s tools/release/night-shift-campaign-rules.gd 2>&1 | tee "$RUNNER_TEMP/rules.log"
