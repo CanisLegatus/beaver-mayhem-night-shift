@@ -1,0 +1,38 @@
+name: Night Shift | Publish verified 0.2.1 draft
+on:
+  push:
+    branches: ['qa/ns-021-publish']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Publish only the previously verified exact draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=CanisLegatus/beaver-mayhem-night-shift
+          expected=9dd2f13a2b56b50a15ae6cf1cddedadc173a3758
+          [[ "$GITHUB_REPOSITORY" == "$repo" ]]
+          [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" == "$expected" ]]
+          gh api "repos/$repo/actions/runs/52786041386/jobs" | jq -e '.jobs[] | select(.id==163386908800 and .conclusion=="success") | .steps[] | select(.name=="Real Android 16 PackageManager install and launcher smoke" and .conclusion=="success")' >/dev/null
+          gh api --paginate "repos/$repo/releases" | jq -ser 'flatten | [.[] | select(.draft and .name == "Beaver Mayhem: Night Shift v0.2.1 — Android hotfix")] | if length == 1 then .[0] else error("Expected exactly one existing draft") end' > draft.json
+          jq -e '.assets | length == 4' draft.json >/dev/null
+          jq -e '.assets | any(.name=="beaver-mayhem-night-shift-arm64.apk" and .size==380694852 and .digest=="sha256:25378806bed95b5958c4804c01819eb9239eca2f78520a42fc365a8bebbe1be9")' draft.json >/dev/null
+          jq -e '.assets | any(.name=="stockfish-19-source.tar.gz" and .digest=="sha256:baa1d6db9d438dd8f3276503ed273a815aa60ef3567b8b6b6079fb2955c8248b")' draft.json >/dev/null
+          jq -e '.assets | any(.name=="strategy-native-source.zip" and .digest=="sha256:7e8d4a436d76283246b41570f65db2555a12012988d8c0efa618af6e88c1bdce")' draft.json >/dev/null
+          jq -e '.assets | any(.name=="other-native-sources.zip" and .digest=="sha256:cd26303ec4de96cade3a2f6e033d66caacc99867b9aa8dfacdb2e1eaca7aa9a2")' draft.json >/dev/null
+          id="$(jq -er .id draft.json)"
+          jq --arg sha "$expected" --arg proof "https://github.com/$repo/actions/runs/52786041386" '{tag_name:"v0.2.1",target_commitish:$sha,draft:false,prerelease:false,make_latest:"true",body:(.body + "\n\nFinal signed APK: Android 16 PackageManager install and launcher smoke **passed**. Evidence: " + $proof)}' draft.json > publish.json
+          if gh api "repos/$repo/git/ref/tags/v0.2.1" > tag.json 2>/dev/null; then
+            [[ "$(jq -er .object.sha tag.json)" == "$expected" ]]
+          fi
+          gh api --method PATCH "repos/$repo/releases/$id" --input publish.json > released.json
+          jq -e '.draft==false and .tag_name=="v0.2.1" and (.assets | any(.name=="beaver-mayhem-night-shift-arm64.apk" and .digest=="sha256:25378806bed95b5958c4804c01819eb9239eca2f78520a42fc365a8bebbe1be9"))' released.json >/dev/null
+          [[ "$(gh api "repos/$repo/git/ref/tags/v0.2.1" --jq .object.sha)" == "$expected" ]]
+          jq -r '.html_url,.assets[]|if type=="object" then .browser_download_url else . end' released.json
+          curl -fsSLI --retry 2 --max-time 30 "https://github.com/$repo/releases/download/v0.2.1/beaver-mayhem-night-shift-arm64.apk" -o headers.txt -w 'PUBLIC_HTTP=%{http_code}\n'
