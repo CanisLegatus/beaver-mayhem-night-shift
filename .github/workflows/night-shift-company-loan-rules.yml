@@ -1,0 +1,30 @@
+name: Night Shift | company loan identity checks
+on:
+  push:
+    branches: ['qa/ns-company-loan-026']
+    paths: ['.github/workflows/night-shift-company-loan-rules.yml','tools/release/night-shift-company-loan-rules.gd']
+permissions:
+  contents: read
+jobs:
+  loan_rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot";mkdir -p "$work";cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot;chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Loan identity and own-kit isolation
+        run: |
+          set -euo pipefail
+          timeout 45 godot --headless -s tools/release/night-shift-company-loan-rules.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/loan-rules.log"
+          grep -Fxq 'NIGHT_SHIFT_COMPANY_LOAN_RULES_OK' "$RUNNER_TEMP/loan-rules.log"
+          if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/loan-rules.log";then exit 1;fi
