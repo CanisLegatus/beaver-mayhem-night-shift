@@ -271,7 +271,7 @@ func _pause_shift()->void:
    if is_instance_valid(table.card_game_host) and table.card_game_host.has_method("spatial_book_cancel"):table.card_game_host.spatial_book_cancel()
    table.card_spatial_pointer=-2;table.card_spatial_dragged=false
  elif mode=="apartment" and is_instance_valid(home_room):
-  if not home_room.is_visible_in_tree() or bool(home_room.get("exiting")):return
+  if not home_room.is_visible_in_tree() or home_room.get("exiting")==true:return
   owner=home_room
   # Clear held fingers, movement velocity and step state in the room's
   # shared FPS controller before entering the modal.
