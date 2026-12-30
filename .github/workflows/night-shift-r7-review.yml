@@ -1,0 +1,86 @@
+name: Night Shift | R7 real wide-screen material and lighting review
+on:
+  push:
+    branches: ['qa/ns-r7-visual-review']
+    paths: ['.github/workflows/night-shift-r7-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [logic, wide, benchmark]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Materialize reviewed 20-file overlay
+        run: |
+          set -euo pipefail
+          [[ "$(git merge-base HEAD 9dd2f13a2b56b50a15ae6cf1cddedadc173a3758)" == 9dd2f13a2b56b50a15ae6cf1cddedadc173a3758 ]]
+          cat qa-r7/payload-*.b64 | base64 -d > "$RUNNER_TEMP/r7.tar.gz"
+          printf '%s  %s\n' 8c54875cc63ce8b53227564f3b94fecc3e4ed68dee17d0edae828978db8602a2 "$RUNNER_TEMP/r7.tar.gz" | sha256sum -c
+          python3 - "$RUNNER_TEMP/r7.tar.gz" <<'PY'
+          import tarfile,pathlib,sys
+          with tarfile.open(sys.argv[1]) as t:
+              entries=t.getmembers()
+              assert len(entries)==20
+              for f in entries:
+                  p=pathlib.PurePosixPath(f.name)
+                  assert f.isfile() and not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests')
+              t.extractall('.',filter='data')
+          PY
+      - name: Checked Godot 4.7.2 and compatibility renderer
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/nightshift-art-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+          if [[ "${{ matrix.group }}" != logic ]]; then sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri; fi
+      - name: Import exact project
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"; mkdir -p "$out/captures" "$out/xdg"/{data,config,cache}
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+      - name: Wide viewport and lighting logic regression
+        if: matrix.group == 'logic'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache"
+          timeout 240 godot --headless --path . --script tests/nightshift/wide_guard_layout.gd -- --nightshift-test 2>&1 | tee "$out/layout.log"
+          timeout 240 godot --headless --path . --script tests/guard_dark_yard.gd 2>&1 | tee "$out/dark.log"
+          timeout 240 godot --headless --path . --script tests/nightshift/art_runtime_lighting.gd -- --nightshift-test wide 2>&1 | tee "$out/route.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
+      - name: Actual wide 20:9 gameplay route and capture
+        if: matrix.group == 'wide'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" LIBGL_ALWAYS_SOFTWARE=1
+          timeout 900 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1200x540 --path . --script tests/nightshift/art_runtime_lighting.gd -- --nightshift-test wide "capture=$out/captures" 2>&1 | tee "$out/route.log"
+      - name: Actual visual art benchmark
+        if: matrix.group == 'benchmark'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/r7-proof"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" LIBGL_ALWAYS_SOFTWARE=1 NIGHTSHIFT_ART_CAPTURE_DIR="$out/captures"
+          export NIGHTSHIFT_ART_CAPTURE_FILTER="01b-workshop-day,01c-workshop-reference-angle,02-front-day,03-front-night,03b-front-blackout,06-booth-exterior,07-interior-lit,08-interior-blackout,07c-interior-props"
+          timeout 600 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: r7-${{ matrix.group }}
+          path: |
+            ${{ runner.temp }}/r7-proof/*.log
+            ${{ runner.temp }}/r7-proof/captures
+          if-no-files-found: warn
+          retention-days: 7
