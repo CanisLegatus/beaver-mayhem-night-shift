@@ -41,6 +41,10 @@ func setup(owner_table):
  spill=OmniLight3D.new();spill.light_color=Color("#ffcc83");spill.omni_range=3.0;spill.shadow_enabled=false;t.camera.add_child(spill);spill.position=Vector3(0,.01,-.8);spill.hide()
  position=t.table_hit.position;size=t.table_hit.size
  model=PROP.instantiate();t.camera.add_child(model);model.hide()
+ # Cosmetic finish only; the character layer owns hands.
+ for part:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+  preload("res://scripts/nightshift/art/props/prop_surface.gd").coat(part,&"held_prop")
+ preload("res://scripts/nightshift/art/characters/keeper_paws.gd").dress_first_person(model)
  animator=model.get_node("Performance");animator.play("rest")
  trimlight=OmniLight3D.new();trimlight.light_color=Color("#ffe6c3");trimlight.light_energy=1.15
  trimlight.omni_range=1.5;trimlight.light_cull_mask=16;t.camera.add_child(trimlight)

@@ -1,4 +1,5 @@
 extends Node3D
+const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 ## Isolated lake set and its deliberately stylized bell trial.
 signal attempt_resolved(hit: bool)
 signal projectile_launched
@@ -547,8 +548,7 @@ func _sphere(size: Vector3, segments := 12, rings := 7) -> SphereMesh:
 
 
 func _box(parent: Node3D, size: Vector3, position_: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	var mesh := NightJoinery.block(size)
 	return _mesh(parent, mesh, position_, material)
 
 

@@ -1,4 +1,5 @@
 extends "res://scripts/chess/stage.gd"
+const NightPaint = preload("res://scripts/nightshift/art/materials/paint.gd")
 const SURFACE:=1.161
 const SPAN:=1.88
 const GO_COLS:="ABCDEFGHJKLMNOPQRST"
@@ -11,11 +12,11 @@ var stones:Dictionary={}
 var last_marker:MeshInstance3D
 
 func _room()->void:
- var plaster:=_material("#485553")
- var floor:=_material("#48342b")
+ var plaster:=NightPaint.get_material(&"painted_wood",2)
+ var floor:=NightPaint.get_material(&"old_wood",1)
  _box(self,Vector3(0,-.13,0),Vector3(9,.22,9),floor)
  for x in range(-10,11):
-  var plank:=_box(self,Vector3(float(x)*.40,0,0),Vector3(.391,.027,8.0),_material("#604837" if x%3==0 else "#553d31"))
+  var plank:=_box(self,Vector3(float(x)*.40,0,0),Vector3(.391,.027,8.0),NightPaint.get_material(&"old_wood",posmod(x,3)))
   if x%2==0:plank.position.z=.06
  _box(self,Vector3(0,1.78,-3.1),Vector3(8.7,3.56,.19),plaster)
  _box(self,Vector3(-3.8,1.7,-.3),Vector3(.19,3.4,5.7),plaster)
@@ -31,7 +32,7 @@ func _room()->void:
  for y in [1.24,2.10,2.94]:
   _box(self,Vector3(-1.9,y,-2.88),Vector3(1.65,.07,.10),darkwood)
  Craft.mount(self,"archive",Vector3(2.07,1.235,-2.77))
- _box(self,Vector3(0,.02,.1),Vector3(3.98,.024,3.40),_material("#552e31"))
+ _box(self,Vector3(0,.02,.1),Vector3(3.98,.024,3.40),NightPaint.get_material(&"fabric",1))
  var amber:=_material("#ffc776")
  amber.emission_enabled=true;amber.emission=Color("#ffb650")
  Craft.mount(self,"keepers_cabinet",Vector3(2.40,0,-2.58),Vector3(.92,1.,1.4))
@@ -44,11 +45,17 @@ func _room()->void:
  for z in [-1.50,1.70]:
   _box(self,Vector3(0,.038,z),Vector3(3.73,.008,.035),brass)
  Craft.mount(self,"go_joinery")
- _box(self,Vector3(0,TOP+.012,0),Vector3(2.12,.053,2.12),_material("#c99b61",.78))
+ _box(self,Vector3(0,TOP+.012,0),Vector3(2.12,.053,2.12),_goban_finish())
  Craft.mount(self,"go_stones",Vector3(0,1.121,0))
  board_root=Node3D.new();add_child(board_root)
  last_cue=_material("#ff9054")
  rebuild(9,true)
+
+func _goban_finish()->StandardMaterial3D:
+ var finish:=NightPaint.get_material(&"lacquered_wood").duplicate() as StandardMaterial3D
+ # Keep ink lines dark against a warm honey-coloured board.
+ finish.albedo_color=Color(1.38,1.22,1.03);finish.roughness=.85
+ return finish
 
 func rebuild(n:int,black:bool)->void:
  size_go=n

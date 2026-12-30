@@ -1,4 +1,5 @@
 extends Node3D
+const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 signal action_requested(action:Dictionary)
 const D=preload("res://scripts/intellectual/robot_domino/domino.gd")
 var game=""
@@ -77,7 +78,7 @@ func _mat(c:Color,metal:float=0.)->StandardMaterial3D:
 func _mesh(parent:Node3D,m:Mesh,pos:Vector3,c:Color,metal:float=0.)->MeshInstance3D:
 	var obj=MeshInstance3D.new();obj.mesh=m;obj.material_override=_mat(c,metal);parent.add_child(obj);obj.position=pos;return obj
 func _box(parent:Node3D,size:Vector3,pos:Vector3,c:Color,metal:float=0.)->MeshInstance3D:
-	var m=BoxMesh.new();m.size=size;return _mesh(parent,m,pos,c,metal)
+	var m=NightJoinery.block(size);return _mesh(parent,m,pos,c,metal)
 func _cyl(parent:Node3D,r:float,h:float,pos:Vector3,c:Color)->MeshInstance3D:
 	var m=CylinderMesh.new();m.top_radius=r;m.bottom_radius=r;m.height=h;m.radial_segments=24;return _mesh(parent,m,pos,c)
 func _label(parent:Node3D,text:String,pos:Vector3,px:int=45,color:Color=Color.WHITE)->Label3D:

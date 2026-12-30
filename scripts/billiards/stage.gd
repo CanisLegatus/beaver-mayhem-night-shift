@@ -1,4 +1,5 @@
 extends Node3D
+const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Presentation of true table positions only. This stage never advances or corrects the solver.
 const W := .875
@@ -27,8 +28,6 @@ var balls:= {}
 var ball_sleep:= {}
 var materials:= {}
 var sounds:= {}
-var wood:ImageTexture
-var felt:ImageTexture
 var balls_root:Node3D
 var yaw:=0.0
 var pitch:=-.27
@@ -54,25 +53,8 @@ func _ready() -> void:
  add_child(balls_root)
 
 func _textures() -> void:
- var noise:=FastNoiseLite.new()
- noise.seed=11
- noise.frequency=.063
- var grain:=Image.create(96,96,false,Image.FORMAT_RGBA8)
- var weave:=Image.create(32,32,false,Image.FORMAT_RGBA8)
- for y in 96:
-  for x in 96:
-   var n:=noise.get_noise_2d(float(x)*.20,float(y)*3.2)
-   var shade:=clampf(.91+.14*n+.036*sin(float(y)*1.5+5.0*n),.71,1.0)
-   grain.set_pixel(x,y,Color(shade,shade,shade))
- for y in 32:
-  for x in 32:
-   var shade:=clampf(.92+.047*sin(float(x)*2.1)*cos(float(y)*2.2)+noise.get_noise_2d(float(x)*8.,float(y)*8.)*.039,.81,1.)
-   weave.set_pixel(x,y,Color(shade,shade,shade))
- grain.generate_mipmaps();weave.generate_mipmaps()
- wood=ImageTexture.create_from_image(grain)
- felt=ImageTexture.create_from_image(weave)
  cloth_mat=_mat("1e614d","felt",0.,.88)
- cloth_mat.uv1_scale=Vector3(26,26,26)
+ cloth_mat.uv1_scale=Vector3(3.2,3.2,3.2)
 
 func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
  var k:="%s/%s/%s/%s"%[c,finish,metal,rough]
@@ -80,8 +62,8 @@ func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
   var m:=StandardMaterial3D.new()
   m.albedo_color=Color(c)
   m.metallic=metal;m.roughness=rough
-  if finish=="wood":m.albedo_texture=wood
-  if finish=="felt":m.albedo_texture=felt
+  if finish=="wood":m=NightJoinery.finish(&"lacquered_wood",Color(c).lightened(.42),rough)
+  elif finish=="felt":m=NightJoinery.finish(&"fabric",Color(c).lightened(.30),rough)
   if finish=="emit":
    m.emission_enabled=true;m.emission=Color(c);m.emission_energy_multiplier=.72
   materials[k]=m
@@ -94,7 +76,7 @@ func _mesh(parent:Node3D, shape:Mesh, pos:Vector3, mat:Material) -> MeshInstance
  return node
 
 func _box(p:Vector3,s:Vector3,c:String,finish:="",parent:Node3D=null) -> MeshInstance3D:
- var m:=BoxMesh.new();m.size=s
+ var m:=NightJoinery.block(s)
  return _mesh(self if parent==null else parent,m,p,_mat(c,finish))
 
 func _cyl(p:Vector3,r:float,h:float,c:String,parent:Node3D=null,top:=-1.,metal:=0.,rough:=.65) -> MeshInstance3D:

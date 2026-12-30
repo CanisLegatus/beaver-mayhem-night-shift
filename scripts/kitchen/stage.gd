@@ -1,4 +1,5 @@
 extends Node3D
+const NightPaint = preload("res://scripts/nightshift/art/materials/paint.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Single-room physical set. A tag on each collider is the rendering/gameplay seam.
 signal prop_impact(id:String,speed:float,spot:Vector3)
@@ -91,7 +92,9 @@ func _mat(c:String,metal:=0.0,rough:=.72)->StandardMaterial3D:
   m.metallic=metal*.65;m.roughness=rough if metal<.1 else lerpf(.55,.29,metal)
   m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
   if c in ["79543a","845d40","966c48","734e38","8f6548","9b6946","b89162","9e6d49","594032","624432","995b3d"]:
-   m.albedo_texture=_wood_grain()
+   var wood:=NightPaint.get_material(&"lacquered_wood",0)
+   m.albedo_texture=wood.albedo_texture;m.normal_enabled=true;m.normal_texture=wood.normal_texture;m.normal_scale=.16
+   m.albedo_color=Color(c).lightened(.62)
   materials[k]=m
  return materials[k]
 

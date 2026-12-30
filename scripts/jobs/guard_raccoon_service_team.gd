@@ -66,8 +66,8 @@ var queued_pulses:Array[Dictionary]=[]
 var recent_pulse:Array[float]=[-100.,-100.,-100.,-100.,-100.]
 var max_pulse_lag:=0.
 var planned_pulses:=0
-var flash_texture:GradientTexture2D
-var smoke_texture:GradientTexture2D
+var flash_texture:Texture2D
+var smoke_texture:Texture2D
 var flash_lamp:OmniLight3D
 var beacon_a:OmniLight3D
 var beacon_b:OmniLight3D
@@ -78,8 +78,8 @@ func setup(owner_table,vehicle:Node3D)->void:
   van_door=van.find_child("DriverDoor",true,false) as Node3D
   _mark_van()
  flash_lamp=OmniLight3D.new();flash_lamp.name="ComedyFlashLighting";flash_lamp.light_color=Color("#ffd18e");flash_lamp.omni_range=3.0;flash_lamp.shadow_enabled=false;add_child(flash_lamp);flash_lamp.hide()
- flash_texture=_gradient([Color(1.,.98,.65,1.),Color(1.,.54,.12,.92),Color(1.,.18,.025,0.)])
- smoke_texture=_gradient([Color(.73,.71,.65,.78),Color(.66,.65,.60,.48),Color(.66,.65,.60,0.)])
+ flash_texture=preload("res://assets/nightshift/art/lighting/impact_spark.png")
+ smoke_texture=preload("res://assets/nightshift/art/lighting/brush_puff.png")
  for i in CREW_COUNT:_actor(i)
  for i in 15:
   var voice:=AudioStreamPlayer3D.new();voice.name="ResponseFoley%d"%i;voice.unit_size=5.0 if i>=13 else 3.0;voice.max_distance=38.;voice.bus=&"SFX";add_child(voice);players.append(voice)

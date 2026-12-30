@@ -236,7 +236,7 @@ func _mesh_one(mesh:MeshInstance3D,movable:=false)->void:
   if bounds.end.x< -8.4 or bounds.position.x>8.4 or bounds.end.z< -19.3 or bounds.position.z>6.1:return
  # create_trimesh_shape already returns null for empty and non-triangle
  # meshes. Do not copy every triangle to GDScript just to ask if any exist.
- var shape:=mesh.mesh.create_trimesh_shape()
+ var shape:=preload("res://scripts/nightshift/art/props/prop_collision.gd").shape_for(mesh)
  if not shape:return
  shape.backface_collision=true
  var solid:PhysicsBody3D=AnimatableBody3D.new() if movable else StaticBody3D.new()

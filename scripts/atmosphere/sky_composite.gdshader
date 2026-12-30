@@ -96,6 +96,10 @@ void fragment() {
  }
  light*=smoothstep(-2.,.02,altitude);
  vec3 mapped=vec3(1.)-exp(-light*mix(11.0,7.0,dark));
+ float twilight=1.-smoothstep(-6.,2.,s_elev);
+ float horizon=1.-smoothstep(0.,.68,h);
+ vec3 dusk_veil=mix(vec3(.006,.010,.038),vec3(.019,.046,.108),horizon);
+ mapped+=twilight*dusk_veil*(1.-.45*background.a)*smoothstep(-2.,.02,altitude);
  // Compatibility draws in sRGB. Forward+/Mobile blend linear HDR.
  if (OUTPUT_IS_SRGB) {
   vec3 x=sqrt(mapped), y=sqrt(x), z=sqrt(y);

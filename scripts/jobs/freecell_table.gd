@@ -286,6 +286,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
     cozy.mark_room(supply.props.get(name))
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
   _setup_flashlight()
+  preload("res://scripts/nightshift/art/environment/environment_art.gd").mount(self)
   # The wall provides player collision. Tiny panel hardware is not a walking
   # obstacle and must not add dense bevel/label trimeshes to the aisle.
   breaker_bank=GuardBreakerBank.new();booth.add_child(breaker_bank);breaker_bank.setup(self,power_grid)
@@ -369,7 +370,7 @@ func close_guard_overlay()->bool:
 func _make_guard_overlay(kind:String,at:Rect2,tint:Color)->void:
  guard_overlay=Panel.new();guard_overlay.name="Guard"+kind.capitalize()
  guard_overlay.mouse_filter=MOUSE_FILTER_STOP
- var style:=StyleBoxFlat.new();style.bg_color=Color("#17241e")
+ var style:=StyleBoxFlat.new();style.bg_color=Color("#172944")
  style.border_color=tint;style.set_border_width_all(1);style.set_corner_radius_all(16)
  style.shadow_color=Color(0,0,0,.4);style.shadow_size=14;style.shadow_offset=Vector2(0,3)
  guard_overlay.add_theme_stylebox_override("panel",style)
@@ -432,6 +433,9 @@ func _prepare_guard_receipt()->void:
  if is_instance_valid(guard_receipt_panel):return
  _make_guard_overlay("receipt",Rect2(210,38,540,464),GOLD)
  guard_receipt_panel=guard_overlay
+ # Brass ticket rule: completely non-interactive, never alters the payslip data or touch targets.
+ var rule:=ColorRect.new();rule.mouse_filter=MOUSE_FILTER_IGNORE;rule.color=Color("#b99057")
+ rule.position=Vector2(24,49);rule.size=Vector2(492,2);guard_receipt_panel.add_child(rule)
  _guard_overlay_label("РАСЧЁТ ЗА СМЕНУ",Rect2(24,12,492,36),26,GOLD)
  guard_receipt_note=_guard_overlay_label(Payroll.receipt(night),Rect2(24,54,492,340),17,PAPER)
  guard_receipt_note.vertical_alignment=VERTICAL_ALIGNMENT_TOP
@@ -615,7 +619,8 @@ func _build_scene()->void:
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
-  lamp.omni_range=1.35;lamp.light_color=Color("#ffb76d");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
+  lamp.omni_range=1.35;lamp.light_color=Color("#ffb454");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
+  preload("res://scripts/nightshift/art/lighting/dust.gd").attach(lamp)
   # Use a private copy of the bundled font to avoid changing other UI.
   card_font=ThemeDB.fallback_font.duplicate() as FontFile
   if card_font:
@@ -678,8 +683,8 @@ func _button(words:String,rect:Rect2,callback:Callable,on_press:=false)->Button:
  if on_press:b.action_mode=BaseButton.ACTION_MODE_BUTTON_PRESS
  b.add_theme_font_size_override("font_size",16);b.add_theme_color_override("font_color",PAPER)
  for st in ["normal","hover","pressed","disabled"]:
-  var box:=StyleBoxFlat.new();box.bg_color=Color("#263b2c") if st=="normal" else Color("#345840") if st in ["hover","pressed"] else Color("#202b21")
-  box.border_color=Color("#56704f");box.set_border_width_all(1);box.set_corner_radius_all(7)
+  var box:=StyleBoxFlat.new();box.bg_color=Color("#254756") if st=="normal" else Color("#315D65") if st in ["hover","pressed"] else Color("#202e3e")
+  box.border_color=Color("#648788");box.set_border_width_all(1);box.set_corner_radius_all(7)
   b.add_theme_stylebox_override(st,box)
  b.pressed.connect(callback)
  b.gui_input.connect(func(event):
@@ -1861,6 +1866,8 @@ func _process(dt:float)->void:
    receipt_sent=true;_command("morning")
 
 
+var _pane_rain:float=-1.
+
 func _refresh_environment()->void:
  var transition:float=yard.darkness(night.seconds)
  var toward:Vector3=sky.update_sky(night.seconds,GuardNight.duration(night),int(night.get("clock_profile",0)))
@@ -1873,6 +1880,8 @@ func _refresh_environment()->void:
  var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
  sky.apply_cloud_cover(rain,weather.flash,cloud_class,float(posmod(int(night.seed),101)))
  _apply_sky_exposure(transition,rain,cloud_class,outage)
+ if is_instance_valid(cozy) and cozy.glass and not is_equal_approx(_pane_rain,rain):
+  cozy.glass.set_shader_parameter("rain_strength",rain);_pane_rain=rain
  local_darkness=maxf(transition,rain*.38);_apply_booth_light()
 
 # Use the same cloud formation for sky opacity, the direct beam and diffuse ground
@@ -1880,13 +1889,13 @@ func _refresh_environment()->void:
 func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:bool)->void:
  var transmittance:float=sky.direct_transmittance(formation,rain)
  var cloud_shade:=1.-transmittance
- sunlight.light_color=sky.surface_light.lerp(Color("#9eb0c4"),cloud_shade*.36)
+ sunlight.light_color=sky.surface_light.lerp(Color("#a5c1df"),cloud_shade*.36)
  var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
  var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
  sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
- ambient.environment.background_color=Color("#7e7670").lerp(Color("#09131f"),transition)
- var sky_fill:=Color("#b3c9b0").lerp(Color("#a8b8ce"),cloud_shade*.82)
- ambient.environment.ambient_light_color=sky_fill.lerp(Color("#768ca8"),transition)
+ ambient.environment.background_color=Color("#7e7670").lerp(Color("#172a4a"),transition)
+ var sky_fill:=Color("#e4dac4").lerp(Color("#b2c7d8"),cloud_shade*.82)
+ ambient.environment.ambient_light_color=sky_fill.lerp(Color("#5376a9"),transition)
  ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.008,transition)
  ambient.environment.fog_enabled=true
  ambient.environment.fog_sky_affect=0.
@@ -1897,7 +1906,7 @@ func _setup_flashlight()->void:
  if not is_instance_valid(supply):return
  flashlight=SpotLight3D.new();flashlight.name="GuardHandFlashlight"
  flashlight.position=Vector3(.195,-.160,-.450)
- flashlight.light_color=Color("#fff4d8");flashlight.light_energy=2.4
+ flashlight.light_color=Color("#ffe6b4");flashlight.light_energy=2.4
  flashlight.spot_range=18.;flashlight.spot_angle=24.;flashlight.spot_attenuation=1.1
  flashlight.shadow_enabled=true
  camera.add_child(flashlight);flashlight.hide()
@@ -1905,6 +1914,7 @@ func _setup_flashlight()->void:
  if ResourceLoader.exists(path):
   flashlight_model=(load(path) as PackedScene).instantiate()
   camera.add_child(flashlight_model);flashlight_model.position=Vector3(.195,-.165,-.35);flashlight_model.rotation.x=-.055;flashlight_model.hide()
+  flashlight_model.add_child(preload("res://assets/nightshift/art/characters/flashlight_paw.glb").instantiate())
  flashlight_button=_button("Фонарь",GuardRadial.FLASHLIGHT,toggle_flashlight)
  flashlight_button.name="GuardFlashlight"
  flashlight_charge=GuardRadial.flashlight_circle(flashlight_button)

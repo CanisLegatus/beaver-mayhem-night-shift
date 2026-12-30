@@ -36,8 +36,8 @@ var _number_shader:Shader
 var _wood_shader:Shader
 var _wood_color:Texture2D
 var _wood_normal:Texture2D
-const WOOD_COLOR="res://assets/jobs/guard/keeper-furnishings-r11_wood.png"
-const WOOD_NORMAL="res://assets/jobs/guard/keeper-furnishings-r11_wood_normal.png"
+const WOOD_COLOR="res://assets/nightshift/art/materials/lacquered_wood_color.png"
+const WOOD_NORMAL="res://assets/nightshift/art/materials/lacquered_wood_normal.png"
 var _layout_key=""
 var _destinations:Dictionary={}
 var _tweens:Dictionary={}
@@ -80,13 +80,13 @@ func _material(kind:String,color:Color)->Material:
 				else if(n.z>n.y)uv=model_pos.xy*4.+vec2(.5);
 				float l=.5;vec3 sample_n=vec3(0.,0.,1.);
 				if(has_grain){vec3 rgb=texture(grain,uv).rgb;l=dot(rgb,vec3(.299,.587,.114));sample_n=texture(bump,uv).xyz*2.-1.;}
-				ALBEDO=tone.rgb*clamp(.38+.85*l,.38,.91);
+				ALBEDO=tone.rgb*clamp(.57+.75*l,.52,1.0);
 				ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);
 				// Face projection uses the already transformed local wood axes.
 				vec3 perturb=vx*sample_n.x+vz*sample_n.y;
 				if(n.x>n.y&&n.x>n.z)perturb=vz*sample_n.x+vy*sample_n.y;
 				else if(n.z>n.y)perturb=vx*sample_n.x+vy*sample_n.y;
-				NORMAL=normalize(NORMAL+.14*(perturb-NORMAL*dot(NORMAL,perturb)));
+				NORMAL=normalize(NORMAL+.085*(perturb-NORMAL*dot(NORMAL,perturb)));
 			}"""
 		var m=ShaderMaterial.new();m.shader=_wood_shader;m.set_shader_parameter("tone",color)
 		m.set_shader_parameter("has_grain",_wood_color!=null and _wood_normal!=null)
@@ -170,14 +170,14 @@ func _number(parent:Node3D,num:int,cell:float,_y:float):
 			else if(n.z>n.y)uv=model_pos.xy*4.+vec2(.5)+stamp*.113;
 			float l=.5;vec3 sample_n=vec3(0.,0.,1.);
 			if(has_grain){vec3 rgb=texture(grain,uv).rgb;l=dot(rgb,vec3(.299,.587,.114));sample_n=texture(bump,uv).xyz*2.-1.;}
-			vec3 wood=tone.rgb*clamp(.38+.85*l,.38,.91);
+			vec3 wood=tone.rgb*clamp(.57+.75*l,.52,1.0);
 			float letter=texture(ink,(stamp+local)/5.).a*smoothstep(.35,.8,model_normal.y);
 			ALBEDO=mix(wood,vec3(.11,.065,.028),letter);
 			ROUGHNESS=mix(clamp(.53+.24*(1.-l),.52,.79),.88,letter);
 			vec3 perturb=vx*sample_n.x+vz*sample_n.y;
 			if(n.x>n.y&&n.x>n.z)perturb=vz*sample_n.x+vy*sample_n.y;
 			else if(n.z>n.y)perturb=vx*sample_n.x+vy*sample_n.y;
-			NORMAL=normalize(NORMAL+.14*(perturb-NORMAL*dot(NORMAL,perturb)));
+			NORMAL=normalize(NORMAL+.085*(perturb-NORMAL*dot(NORMAL,perturb)));
 		}"""
 	var mat=ShaderMaterial.new();mat.shader=_number_shader;mat.set_shader_parameter("ink",_number_texture)
 	mat.set_shader_parameter("stamp",Vector2((num-1)%5,(num-1)/5));mat.set_shader_parameter("width",cell)

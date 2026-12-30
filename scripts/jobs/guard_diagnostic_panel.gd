@@ -31,6 +31,8 @@ func _mesh(parent:Node3D,shape:Mesh,at:Vector3)->MeshInstance3D:
  var n:=MeshInstance3D.new();n.mesh=shape;n.position=at
  n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(n)
+ if shape==BODY or shape==LID:
+  preload("res://scripts/nightshift/art/props/prop_surface.gd").coat(n, &"panel")
  return n
 
 func hit_key(camera:Camera3D,at:Vector2)->int:

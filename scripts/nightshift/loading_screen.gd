@@ -5,9 +5,9 @@ const ART: Texture2D = preload("res://assets/jobs/guard/guard-loading-r30.webp")
 const ART_SHADER: Shader = preload("res://scripts/jobs/guard_loading_art_r30.gdshader")
 const HEAVY: Font = preload("res://assets/ui/front_menu/menu-bold.ttf")
 const READING: Font = preload("res://assets/ui/front_menu/menu-text.ttf")
-const GOLD := Color("#e8bc78")
-const PAPER := Color("#f4e3c3")
-const DIM := Color("#b9bcae")
+const GOLD := Color("#efb765")
+const PAPER := Color("#f1dfb6")
+const DIM := Color("#b4c6c6")
 var completed:=0
 var total:=0
 var detail:="Подготовка ночной вахты"
@@ -57,7 +57,7 @@ func _ready() -> void:
  mouse_force_pass_scroll_events=false
  z_index=100
  var clean := ColorRect.new()
- clean.color=Color("#121b1c")
+ clean.color=Color("#172944")
  clean.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(clean)
  clean.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -73,7 +73,7 @@ func _ready() -> void:
  add_child(_art)
  _art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _footer=ColorRect.new()
- _footer.color=Color(0.055,0.07,0.07,0.88)
+ _footer.color=Color(0.045,0.081,0.13,0.9)
  _footer.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(_footer)
  _header=_label("BEAVER MAYHEM  /  NIGHT SHIFT",16,GOLD,HEAVY)
@@ -91,7 +91,7 @@ func _ready() -> void:
  _bar.show_percentage=false
  _bar.mouse_filter=MOUSE_FILTER_IGNORE
  var background:=StyleBoxFlat.new()
- background.bg_color=Color("#303c39")
+ background.bg_color=Color("#315369")
  background.set_corner_radius_all(3)
  var fill:=StyleBoxFlat.new()
  fill.bg_color=GOLD

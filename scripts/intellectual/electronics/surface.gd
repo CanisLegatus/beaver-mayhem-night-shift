@@ -80,7 +80,7 @@ func setup(id:String,var_id:String,dim:Vector2,cam:Camera3D)->void:
   if ResourceLoader.exists(path):_recorded_switches.append(load(path))
  sound.volume_db=-18.
 func _materials()->void:
- var colors={"wood":"4d3927","rim":"65513c","pcb":"204b42","silk":"d4cfab","chip":"222a2b","brass":"b58b45","socket":"463e2b","key":"21353c","active":"79582f","paper":"d4c393","ink":"26383c","panel":"172829","0":"6c7d7a","1":"339951","X":"b36a2d","Z":"62558a","red":"b64e42","grid":"36564a","wire0":"385365","wire1":"419657","wireX":"b86c32","wireZ":"72608e","rail":"9b9583","steel":"535c58","belt":"ac916a"}
+ var colors={"wood":"4d3927","rim":"a97b45","pcb":"204b42","silk":"d4cfab","chip":"223748","brass":"c59038","socket":"463e2b","key":"255369","active":"79582f","paper":"d4c393","ink":"26383c","panel":"253956","0":"6c7d7a","1":"339951","X":"b36a2d","Z":"62558a","red":"b64e42","grid":"36564a","wire0":"385365","wire1":"419657","wireX":"b86c32","wireZ":"72608e","rail":"9b9583","steel":"535c58","belt":"ac916a"}
  for k in colors:
   var m=StandardMaterial3D.new();m.albedo_color=Color("#"+colors[k]);m.roughness=.82
   if k=="brass" or k=="rail" or k=="steel":m.metallic=.52;m.roughness=.48

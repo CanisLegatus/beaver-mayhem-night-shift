@@ -62,6 +62,12 @@ static func _vertex(st:SurfaceTool,v:Vector3,normal:Vector3,w:float,d:float)->vo
 static func material(color:Color,rough:=.65,metal:=0.,texture:="")->StandardMaterial3D:
 	var m=StandardMaterial3D.new();m.albedo_color=color;m.roughness=rough;m.metallic=metal
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
+	if texture.ends_with("wood.webp"):
+		var finish=preload("res://scripts/nightshift/art/materials/paint.gd").get_material(&"lacquered_wood")
+		m.albedo_texture=finish.albedo_texture;m.albedo_color=color.lightened(.46)
+		m.normal_enabled=true;m.normal_texture=finish.normal_texture;m.normal_scale=.17
+		m.uv1_triplanar=true;m.uv1_scale=Vector3(1.45,1.45,1.45)
+		return m
 	if texture!="" and ResourceLoader.exists(texture):
 		m.albedo_texture=load(texture);m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if texture.ends_with("wood.webp") and ResourceLoader.exists("res://assets/intellectual/logic/wood_normal.webp"):

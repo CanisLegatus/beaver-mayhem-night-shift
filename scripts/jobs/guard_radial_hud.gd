@@ -2,9 +2,9 @@ extends RefCounted
 ## Compact first-person touch cluster. Match the rest of the guard palette,
 ## with original painted artwork and without full-screen plates.
 const PAPER:=Color("#fff6d8")
-const INK:=Color("#172422")
-const GOLD:=Color("#e4c283")
-const TEAL:=Color("#98ded1")
+const INK:=Color("#1b3042")
+const GOLD:=Color("#e9bd72")
+const TEAL:=Color("#99d4c9")
 # 960x540 safe logical frame, independently scaled by the job panel.
 # Shared dominant attack/action location and a surrounding right-thumb arc.
 const ACTION:=Rect2(850,426,86,86)
@@ -37,8 +37,9 @@ static func _tex(key:String,_color:Color)->Texture2D:
 
 static func _circle_style(ink:Color,rim:Color,radius:int)->StyleBoxFlat:
  var s:=StyleBoxFlat.new()
- s.bg_color=ink
+ s.bg_color=ink.lerp(Color("#233b4a",ink.a),.38)
  s.border_color=rim;s.set_border_width_all(2);s.set_corner_radius_all(radius)
+ s.border_width_bottom=3;s.shadow_offset=Vector2(0,1)
  s.shadow_color=Color(0,0,0,.26);s.shadow_size=3
  return s
 

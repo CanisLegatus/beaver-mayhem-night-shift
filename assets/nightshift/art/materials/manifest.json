@@ -1,0 +1,140 @@
+{
+  "painted_wood": {
+    "family": "board",
+    "roughness": 0.78,
+    "metallic": 0.0,
+    "normal_strength": 0.22
+  },
+  "old_wood": {
+    "family": "grain",
+    "roughness": 0.83,
+    "metallic": 0,
+    "normal_strength": 0.26
+  },
+  "lacquered_wood": {
+    "family": "grain",
+    "roughness": 0.45,
+    "metallic": 0,
+    "normal_strength": 0.16
+  },
+  "painted_metal": {
+    "family": "enamel",
+    "roughness": 0.59,
+    "metallic": 0.1,
+    "normal_strength": 0.1
+  },
+  "steel": {
+    "family": "metal",
+    "roughness": 0.38,
+    "metallic": 0.83,
+    "normal_strength": 0.08
+  },
+  "brass": {
+    "family": "metal",
+    "roughness": 0.43,
+    "metallic": 0.78,
+    "normal_strength": 0.08
+  },
+  "copper": {
+    "family": "metal",
+    "roughness": 0.44,
+    "metallic": 0.76,
+    "normal_strength": 0.08
+  },
+  "rusted_metal": {
+    "family": "oxide",
+    "roughness": 0.82,
+    "metallic": 0.38,
+    "normal_strength": 0.2
+  },
+  "concrete": {
+    "family": "stone",
+    "roughness": 0.88,
+    "metallic": 0,
+    "normal_strength": 0.22
+  },
+  "asphalt": {
+    "family": "stone",
+    "roughness": 0.92,
+    "metallic": 0,
+    "normal_strength": 0.18
+  },
+  "brick": {
+    "family": "clay",
+    "roughness": 0.87,
+    "metallic": 0,
+    "normal_strength": 0.21
+  },
+  "rubber": {
+    "family": "rubber",
+    "roughness": 0.88,
+    "metallic": 0,
+    "normal_strength": 0.13
+  },
+  "leather": {
+    "family": "hide",
+    "roughness": 0.66,
+    "metallic": 0,
+    "normal_strength": 0.19
+  },
+  "fabric": {
+    "family": "weave",
+    "roughness": 0.96,
+    "metallic": 0,
+    "normal_strength": 0.17
+  },
+  "glass": {
+    "family": "glaze",
+    "roughness": 0.19,
+    "metallic": 0.02,
+    "normal_strength": 0.025
+  },
+  "ceramic": {
+    "family": "glaze",
+    "roughness": 0.34,
+    "metallic": 0,
+    "normal_strength": 0.055
+  },
+  "plastic": {
+    "family": "resin",
+    "roughness": 0.51,
+    "metallic": 0,
+    "normal_strength": 0.06
+  },
+  "paper": {
+    "family": "fiber",
+    "roughness": 0.93,
+    "metallic": 0,
+    "normal_strength": 0.08
+  },
+  "cardboard": {
+    "family": "fiber",
+    "roughness": 0.93,
+    "metallic": 0,
+    "normal_strength": 0.14
+  },
+  "soil": {
+    "family": "clay",
+    "roughness": 0.98,
+    "metallic": 0,
+    "normal_strength": 0.22
+  },
+  "foliage": {
+    "family": "leaf",
+    "roughness": 0.77,
+    "metallic": 0,
+    "normal_strength": 0.13
+  },
+  "fur": {
+    "family": "locks",
+    "roughness": 0.94,
+    "metallic": 0,
+    "normal_strength": 0.18
+  },
+  "water": {
+    "family": "wave",
+    "roughness": 0.15,
+    "metallic": 0.04,
+    "normal_strength": 0.05
+  }
+}

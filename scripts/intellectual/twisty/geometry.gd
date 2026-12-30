@@ -7,17 +7,13 @@ static func material(color:Color,metallic:=0.,rough:=.46)->StandardMaterial3D:
 static var _plastic:StandardMaterial3D
 static func plastic()->StandardMaterial3D:
 	if _plastic!=null:return _plastic
-	var img:=Image.create(64,64,false,Image.FORMAT_RGBA8)
-	var noise:=FastNoiseLite.new();noise.seed=44581;noise.frequency=.125;noise.fractal_octaves=2
-	for y in 64:
-		for x in 64:
-			var r:=.40+noise.get_noise_2d(x,y)*.035
-			img.set_pixel(x,y,Color(r,r,r,1.))
-	img.generate_mipmaps()
-	_plastic=material(Color.WHITE,0.,1.);_plastic.vertex_color_use_as_albedo=true
-	_plastic.roughness_texture=ImageTexture.create_from_image(img)
-	_plastic.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
-	_plastic.metallic_specular=.48
+	# Satin toy lacquer: microsurface finish comes from material response.
+	# Nothing to generate on opening, especially for 7x7 sets.
+	_plastic=material(Color.WHITE,0.,.49);_plastic.vertex_color_use_as_albedo=true
+	_plastic.metallic_specular=.35
+	_plastic.clearcoat_enabled=true
+	_plastic.clearcoat=.13
+	_plastic.clearcoat_roughness=.58
 	_plastic.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	return _plastic
 

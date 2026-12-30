@@ -1,4 +1,5 @@
 extends Node3D
+const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Local 3D presentation; authoritative moves and positions arrive as UCI + FEN.
 const TOP := 1.12
@@ -61,7 +62,7 @@ func _mesh(parent:Node3D, model:Mesh, p:Vector3, mat:Material)->MeshInstance3D:
  return n
 
 func _box(parent:Node3D,p:Vector3,dim:Vector3,mat:Material)->MeshInstance3D:
- var box:=BoxMesh.new();box.size=dim
+ var box:=NightJoinery.block(dim)
  return _mesh(parent,box,p,mat)
 
 func _lathe(parent:Node3D,p:Vector3,height:float,bottom:float,top:float,mat:Material)->MeshInstance3D:
@@ -84,11 +85,11 @@ func _lamp(p:Vector3,towards:Vector3,tint:Color,energy:float,angle:float)->void:
 
 func setup(color:String="white")->void:
  white_side=color!="black"
- lightwood=_material("#bc9160")
- darkwood=_material("#402620")
- brass=_material("#c19750",.3,.5)
- ivory=_material("#ede0c1",.29)
- obsidian=_material("#212d30",.28)
+ lightwood=NightJoinery.finish(&"lacquered_wood",Color("#ffe0ba"),.82)
+ darkwood=NightJoinery.finish(&"old_wood",Color("#b58470"),.86)
+ brass=NightJoinery.finish(&"brass",Color("#f1dcbe"),.76)
+ ivory=_material("#f0d7a4",.41)
+ obsidian=_material("#273b4a",.40)
  var world:=WorldEnvironment.new()
  var env:=Environment.new()
  env.background_mode=Environment.BG_COLOR;env.background_color=Color("#151522")
@@ -125,7 +126,7 @@ func set_side(color:String)->void:
   rank_labels[i].text=str(8-i if white_side else i+1)
 
 func _room()->void:
- var plaster:=_material("#485553")
+ var plaster:=_material("#315967")
  var floor:=_material("#48342b")
  _box(self,Vector3(0,-.13,0),Vector3(9,.22,9),floor)
  for x in range(-10,11):

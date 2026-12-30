@@ -1,4 +1,5 @@
 extends Node3D
+const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 ## Board and pieces use world coordinates. Display-only boards never own rules.
 signal action_requested(action:Dictionary)
 signal commands_requested(actions:Array)
@@ -78,7 +79,7 @@ func _mat(c:Color)->StandardMaterial3D:
 	if _materials.has(c): return _materials[c]
 	var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=.86;m.cull_mode=BaseMaterial3D.CULL_DISABLED;_materials[c]=m;return m
 func _block(parent:Node3D,p:Vector3,s:Vector3,c:Color)->MeshInstance3D:
-	var mesh:=BoxMesh.new();mesh.size=s
+	var mesh:=NightJoinery.block(s)
 	var node:=MeshInstance3D.new();node.mesh=mesh;node.material_override=_mat(c);parent.add_child(node);node.position=p;return node
 func _line(parent:Node3D,a:Vector3,b:Vector3,c:Color)->void:
 	# Printed/engraved ink sits on board surface rather than thick floating rails.

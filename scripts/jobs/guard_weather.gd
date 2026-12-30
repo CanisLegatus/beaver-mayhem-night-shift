@@ -2,6 +2,7 @@ extends Node3D
 ## Entire weather state is a projection of the durable shift seed and clock.
 ## One batched streak draw, at most eight depth-tested puddles and one
 ## shadowless local lightning light. Nothing in the city scene is updated.
+const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
 const SPEED_OF_SOUND:=343. # m/s at 20 C; NOAA thunder travel reference.
 const REFERENCE_STRIKE_RANGE:=212.66 # metres; preserves original warning/raids timing.
 const THUNDER_TRAVEL:=REFERENCE_STRIKE_RANGE/SPEED_OF_SOUND
@@ -30,6 +31,8 @@ var wind_profile:Dictionary={}
 var last_drop_state:=Vector2(INF,INF)
 var last_splash_state:=Vector2(INF,INF)
 var last_wet_state:=Vector4(INF,INF,INF,INF)
+var last_surface_damp := 0.0
+var last_lamp_mask := -1
 var visual_sample:=0.
 var last_motion_sample:=-1.
 # The displayed drops sample the optically prominent diameter range, not all
@@ -131,7 +134,9 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  state=n
  guard_yard_surface=not quarry
  plan=forecast(int(n.get("seed",0)),Watch.duration(n))
- if guard_yard_surface:set_process(false)
+ if guard_yard_surface:
+  set_process(false)
+  Paint.set_wetness(0.0) # an earlier wet shift must not seep into a clear new shift
  if plan.kind=="clear":return
  wind_profile=wind_for_seed(int(n.get("seed",0)),plan.kind=="storm")
  rain_mat=ShaderMaterial.new();rain_mat.shader=RAIN_SHADER
@@ -211,14 +216,22 @@ func observe(seconds:float)->void:
    splash_mat.set_shader_parameter("flash",flash)
    last_splash_state=rf
  var damp:=smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
- if guard_yard_surface and get_parent().has_method("set_yard_conditions"):get_parent().set_yard_conditions(damp,rain)
+ if guard_yard_surface and get_parent().has_method("set_yard_conditions"):
+  get_parent().set_yard_conditions(damp,rain)
+  last_surface_damp=damp
+  Paint.set_wetness(damp)
  wet.visible=damp>.01
  if wet.visible:
   if guard_yard_surface:
    # The second broad material is permanently hidden in the guard yard;
    # actual pavement already receives dampness via set_yard_conditions.
    wet_mat.set_shader_parameter("watch_seconds",seconds)
-   var power:float=get_parent().practical_dial if get_parent().power_available else 0.
+   var yard=get_parent()
+   var mask:int=int(yard.breaker_mask)&127 if yard.power_available else 0
+   if mask!=last_lamp_mask:
+    wet_mat.set_shader_parameter("lamp_mask",mask)
+    last_lamp_mask=mask
+   var power:float=1. if mask!=0 else 0.
    var frame:=Vector4(damp,rain,flash,power)
    if frame!=last_wet_state:
     wet_mat.set_shader_parameter("wetness",damp)
@@ -250,12 +263,13 @@ func begin_render_warmup()->Dictionary:
  if guard_yard_surface and yard.has_method("set_yard_conditions"):
   saved["yard"]=[yard.last_wetness,yard.rain_strength]
   yard.set_yard_conditions(.8,rain_sample)
+  Paint.set_wetness(.8)
  _warm_uniforms(saved.params,rain_mat,{"watch_seconds":sample_time,"rain_amount":rain_sample,"flash":pulse,
   "wind_velocity":Vector2(flow.x,flow.y),"wind_displacement":Vector2(flow.z,flow.w)})
  _warm_uniforms(saved.params,splash_mat,{"time_seconds":sample_time,"rain_amount":rain_sample,"flash":pulse})
  for m:ShaderMaterial in [wet_mat,wet.get_child(0).material_override]:
   _warm_uniforms(saved.params,m,{"watch_seconds":sample_time,"wetness":.8,"rain_amount":rain_sample,"flash":pulse})
-  if guard_yard_surface:_warm_uniforms(saved.params,m,{"lamp_power":1.})
+  if guard_yard_surface:_warm_uniforms(saved.params,m,{"lamp_power":1.,"lamp_mask":127})
  drops.show();wet.show();splash.show()
  lightning.visible=pulse>0.;lightning.light_energy=pulse*1.10
  return saved
@@ -274,3 +288,4 @@ func end_render_warmup(saved:Dictionary)->void:
   var yard=get_parent()
   yard.set_yard_conditions(maxf(0.,float(saved.yard[0])),float(saved.yard[1]))
   yard.last_wetness=saved.yard[0]
+  Paint.set_wetness(last_surface_damp)

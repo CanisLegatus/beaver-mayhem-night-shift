@@ -6,6 +6,7 @@ uniform float rain_amount;
 uniform float flash;
 uniform bool broad_wetness=false;
 uniform float lamp_power=0.;
+uniform int lamp_mask=0;
 varying float patch_id;
 varying vec3 world_pos;
 void vertex(){patch_id=float(INSTANCE_ID);world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
@@ -28,16 +29,18 @@ void fragment(){
  float edge=1.-smoothstep(.72,.96,shore/flood);
  float ripple=sin(21.*length((p-vec2(.12,-.14))*vec2(.8,1.5))-watch_seconds*15.+patch_id);
  // Underlying actual pavement stays readable; no opaque ink patches.
- ALBEDO=mix(vec3(.24,.25,.25),vec3(.30,.32,.34),rain_amount*.30);
+ ALBEDO=mix(vec3(.16,.23,.31),vec3(.24,.34,.43),rain_amount*.30);
  ROUGHNESS=clamp(.15+.12*rain_amount+.025*ripple*rain_amount,.10,.38);
  METALLIC=.02;SPECULAR=.72;
- float g=lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(2.36,3.35,-9.55),.94);
- g+=lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(5.18,2.31,-18.43),.60);
- g+=lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(-7.21,3.70,-19.58),.68);
- g+=lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(7.21,3.70,-19.58),.68);
- g+=lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(-6.37,2.41,.135),.65);
- g+=lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(6.37,2.41,-1.005),.65);
- EMISSION=vec3(1.,.64,.35)*g*lamp_power*wetness*(.8+.2*ripple*rain_amount);
+ float g=((lamp_mask & 1) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(2.36,3.35,-9.55),.94) : 0.);
+ g+=((lamp_mask & 4) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(5.18,2.31,-18.43),.60) : 0.);
+ g+=((lamp_mask & 2) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(-7.21,3.70,-19.58),.68) : 0.);
+ g+=((lamp_mask & 8) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(7.21,3.70,-19.58),.68) : 0.);
+ g+=((lamp_mask & 16) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(-6.37,2.41,.135),.65) : 0.);
+ g+=((lamp_mask & 32) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(6.37,2.41,-1.005),.65) : 0.);
+ // The independently switched service door practical is also visible from the rear court.
+ g+=((lamp_mask & 64) != 0 ? lamp_reflect(world_pos,CAMERA_POSITION_WORLD,vec3(0.,2.025,-.71),.35) : 0.);
+ EMISSION=vec3(1.,.57,.23)*g*lamp_power*wetness*(.8+.2*ripple*rain_amount);
  ALPHA=edge*wetness*(.24+.36*clamp(g*lamp_power,0.,1.));
  NORMAL_MAP=vec3(.5+.045*ripple*rain_amount,.5+.025*cos(ripple*3.)*rain_amount,1.);
  NORMAL_MAP_DEPTH=.25;

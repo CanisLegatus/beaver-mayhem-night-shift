@@ -10,11 +10,11 @@ const HEAVY: Font = preload("res://assets/ui/front_menu/menu-bold.ttf")
 const READING: Font = preload("res://assets/ui/front_menu/menu-text.ttf")
 const GUARD_ART: Texture2D = preload("res://assets/jobs/guard/guard-loading-r30.webp")
 const OPTIONAL_MENU_ART := "res://assets/ui/nightshift/menu-backdrop.webp"
-const PAPER := Color("#f4e3c3")
-const AMBER := Color("#e9b470")
-const DIM := Color("#ada99a")
-const INK := Color("#1b1916")
-const TEAL := Color("#94beb6")
+const PAPER := Color("#f1dfb6")
+const AMBER := Color("#efb765")
+const DIM := Color("#b4c6c6")
+const INK := Color("#172944")
+const TEAL := Color("#93cebf")
 const PREFS_PATH := "user://night_shift_menu.cfg"
 var save_available := false
 var save_summary := ""
@@ -80,7 +80,7 @@ func _ready() -> void:
  process_mode = Node.PROCESS_MODE_ALWAYS
  _load_preferences()
  var background := ColorRect.new()
- background.color = Color("#151715")
+ background.color = Color("#15273b")
  background.mouse_filter = Control.MOUSE_FILTER_IGNORE
  add_child(background)
  background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -99,7 +99,7 @@ func _ready() -> void:
  _shade = TextureRect.new()
  var gradient := Gradient.new()
  gradient.offsets = PackedFloat32Array([0.0,0.64,1.0])
- gradient.colors = PackedColorArray([Color("#151715"), Color(0.06,0.07,0.06,0.94), Color(0.06,0.07,0.06,0.0)])
+ gradient.colors = PackedColorArray([Color("#15273b"), Color(0.073,0.135,0.19,0.94), Color(0.07,0.13,0.19,0.0)])
  var texture := GradientTexture2D.new()
  texture.gradient = gradient
  texture.width = 256
@@ -176,7 +176,11 @@ func _box(fill: Color, line: Color, radius: int = 4) -> StyleBoxFlat:
  style.bg_color = fill
  style.border_color = line
  style.set_border_width_all(1)
- style.set_corner_radius_all(radius)
+ style.set_corner_radius_all(maxi(5,radius))
+ style.border_width_bottom=3
+ style.shadow_color=Color(0.025,0.047,0.068,.3)
+ style.shadow_offset=Vector2(0,2)
+ style.shadow_size=2
  style.content_margin_left = 14
  style.content_margin_right = 14
  style.content_margin_top = 8

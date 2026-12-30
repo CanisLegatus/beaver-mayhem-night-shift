@@ -67,6 +67,7 @@ void fragment() {
 
 	// Gradient only in the integrated footer; the middle artwork is not
 	// dimmed, independently of the current in-game weather or power.
-	rgb *= 1.0 - .88*smoothstep(.76,1.0,UV.y);
+	float ledger=smoothstep(.74,1.0,UV.y);
+ rgb=mix(rgb,vec3(.055,.105,.17),ledger*.90);
 	COLOR=vec4(clamp(rgb,0.0,1.0),1.0);
 }

@@ -155,7 +155,7 @@ func _build():
 	_slots.clear();_surfaces.clear();_ink_meshes.clear();_left_parts.clear();_moving=false;_closed=false;_inspection=false;_velocity=Vector2.ZERO
 	_orbit=Node3D.new();add_child(_orbit)
 	_model=Node3D.new();_orbit.add_child(_model)
-	var colors:Array=LEGACY_BINDINGS.get(book_id,["#69342b","#e0bc79"])
+	var colors:Array=LEGACY_BINDINGS.get(book_id,["#315D65","#E8CA8D"])
 	var leather=Color(str(_legacy_style.get("leather",colors[0])))
 	var gold=Color(str(_legacy_style.get("accent",colors[1])))
 	var x=extent.x*.5;var z=extent.y;var thickness=z*.064
@@ -205,7 +205,7 @@ func _build():
 			var rib=CylinderMesh.new();rib.top_radius=thickness*.445;rib.bottom_radius=rib.top_radius;rib.height=.003;rib.radial_segments=24
 			var m=MeshInstance3D.new();m.mesh=rib;m.material_override=_mat(gold.darkened(.15));_model.add_child(m);m.rotation.x=PI*.5;m.position=Vector3(0,thickness*.42,z*at)
 	_cover_hinge.hide()
-	_ribbon=_block(_model,Vector3(.013,.0015,z*.13),Vector3(x*.86,thickness+.003,-z*.43),Color("#982e29"))
+	_ribbon=_block(_model,Vector3(.013,.0015,z*.13),Vector3(x*.86,thickness+.003,-z*.43),Color("#b85b3c"))
 	var audio_path="res://assets/audio/sfx/page.ogg"
 	if ResourceLoader.exists(audio_path):
 		var stream=load(audio_path)

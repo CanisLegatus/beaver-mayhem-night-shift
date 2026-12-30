@@ -1,0 +1,286 @@
+"""Rebuild Night Shift's painterly joinery and yard kit in original Godot metre-space.
+Source only; generated GLBs ship. Run from repository root with numpy/scipy installed.
+"""
+from pathlib import Path
+import json, struct, itertools, math
+from collections import defaultdict
+import numpy as np
+from scipy.spatial import ConvexHull
+ROOT=Path('assets/nightshift/art/environment');ROOT.mkdir(parents=True,exist_ok=True)
+rng=np.random.default_rng(42)
+# Chamfered faces, true planar mitres and eight corner facets. One hull computed offline.
+v=np.array([np.array(p)*s for p in set(itertools.permutations([1.,.80,.80])) for s in itertools.product([-1,1],repeat=3)])
+h=ConvexHull(v); faces=[]
+for ids,e in zip(h.simplices,h.equations):
+ a,b,c=v[ids]
+ if np.dot(np.cross(b-a,c-a),e[:3])<0:ids=ids[[0,2,1]]
+ faces.append((ids,e[:3]))
+pal={'teal':('315e66',.68,.04),'enamel':('395b69',.47,.34),'blue':('274857',.51,.35),'ivory':('cbb688',.69,.06),'iron':('384450',.54,.50),'wood':('925735',.78,.03),'stone':('777d80',.87,.02),'paver':('606c72',.77,.04),'roof':('40586a',.58,.22),'brick':('a46248',.88,.0),'brass':('b88b4a',.41,.63),'dark':('394149',.81,.08)}
+def lin(a):return ((a+.055)/1.055)**2.4
+class Sector:
+ def __init__(self):self.geo=defaultdict(list)
+ def box(self,p,size,r,mat,roll=0,yaw=0,tone=1):
+  size=np.array(size);r=min(r,min(size)*.48)
+  pts=np.sign(v)*(size/2-(abs(v)<.95)*r)
+  cr,sr=np.cos(roll),np.sin(roll);cy,sy=np.cos(yaw),np.sin(yaw)
+  R=np.array([[cy,-sy*sr,sy*cr],[0,cr,sr],[-sy,-cy*sr,cy*cr]]) # horizontal pitch is around x
+  pts=pts@R.T+np.array(p)
+  for ids,n in faces:
+   n=n@R.T
+   # Matte wear around mitres/edges, continuous gradient per piece rather than per triangle.
+   chamfer=0.1 if sum(abs(n)>.01)>1 else 0
+   self.poly(pts[ids],n,mat,tone+chamfer)
+ def poly(self,pts,n,mat,tone):
+  n=np.array(n); pts=np.array(pts);k=np.argmax(abs(n)); axes=[[2,1],[0,2],[0,1]][k]
+  for p in pts:
+   c=np.clip((.87+.04*np.sin(np.dot(p,[.44,.72,.26]))+.04*min(1.7,max(-1,p[1]))) *tone,.6,1.25)
+   self.geo[mat].append((p,n,p[axes],min(1,c)))
+ def panel(self,p,length,height,normal='x',m='teal',tilt=0):
+  # Boards have mass, seams, individual tint and a controlled stagger of plank ends.
+  x,y,z=p; row=0; step=.195
+  while row*step<height-.05:
+   hh=min(step,height-row*step); yr=y+(row*step)+hh*.5
+   a=-length/2; stops=[-length/2+length*(.31 if row%3==0 else .58 if row%3==1 else .79),length/2]
+   for b in stops:
+    if normal=='x':at=(x,yr,z+(a+b)*.5);dims=(.065,hh-.007,b-a-.009)
+    else:at=(x+(a+b)*.5,yr,z);dims=(b-a-.009,hh-.007,.065)
+    self.box(at,dims,.009,m,tone=rng.uniform(.89,1.07));a=b
+   row+=1
+ def export(self,name):
+  blob=bytearray();j={'asset':{'version':'2.0','generator':'Night Shift joinery workshop'},'buffers':[{}],'bufferViews':[],'accessors':[],'meshes':[],'nodes':[],'scenes':[{'nodes':[]}],'scene':0,'materials':[]}
+  def acc(val,dtype,ctype,typ):
+   a=np.ascontiguousarray(val,dtype=dtype);off=len(blob);blob.extend(a.tobytes());blob.extend(b'\0'*(-len(blob)%4))
+   ix=len(j['bufferViews']);j['bufferViews'].append(dict(buffer=0,byteOffset=off,byteLength=a.nbytes))
+   d=dict(bufferView=ix,componentType=ctype,count=len(a),type=typ)
+   if typ=='VEC3':d.update(min=a.min(axis=0).tolist(),max=a.max(axis=0).tolist())
+   j['accessors'].append(d);return len(j['accessors'])-1
+  for mat,verts in self.geo.items():
+   P,N,U,C=zip(*verts)
+   # Indexed normals preserve flat faces, keep geometry compact.
+   dat=np.round(np.column_stack((P,N,U,C)),5);dat,ind=np.unique(dat,axis=0,return_inverse=True)
+   c0,r,m=pal[mat];c=lin(np.array(bytes.fromhex(c0).hex() and list(bytes.fromhex(c0)))/255)
+   j['materials'].append({'name':'NightShift '+mat,'pbrMetallicRoughness':{'baseColorFactor':[*c,1],'roughnessFactor':r,'metallicFactor':m}})
+   attr=dict(POSITION=acc(dat[:,:3],'<f4',5126,'VEC3'),NORMAL=acc(dat[:,3:6],'<f4',5126,'VEC3'),TEXCOORD_0=acc(dat[:,6:8],'<f4',5126,'VEC2'),COLOR_0=acc(np.tile(dat[:,8,None],(1,3)),'<f4',5126,'VEC3'))
+   i=len(j['meshes']);j['meshes'].append(dict(name=name+' '+mat,primitives=[dict(attributes=attr,indices=acc(ind,'<u2' if len(dat)<65536 else '<u4',5123 if len(dat)<65536 else 5125,'SCALAR'),material=i)]));j['nodes'].append(dict(name=name+' '+mat,mesh=i));j['scenes'][0]['nodes'].append(i)
+  j['buffers'][0]['byteLength']=len(blob);x=json.dumps(j,separators=(',',':')).encode();x+=b' '*(-len(x)%4)
+  f=ROOT/(name+'.glb');f.write_bytes(struct.pack('<III',0x46546c67,2,28+len(x)+len(blob))+struct.pack('<I4s',len(x),b'JSON')+x+struct.pack('<I4s',len(blob),b'BIN\0')+blob);print(f,len(blob),sum(len(q) for q in self.geo.values())//3)
+def bolts(s,x,y,z,yaw=0):
+ s.box((x,y,z),(.036,.039,.037),.013,'brass',yaw=yaw)
+def pier(s,x,z):
+ s.box((x,.16,z),(.31,.33,.31),.028,'stone')
+ s.box((x,1.10,z),(.185,1.86,.185),.016,'blue')
+ for y in [.29,1.70]:s.box((x,y,z),(.211,.075,.211),.01,'iron')
+ s.box((x,1.99,z),(.255,.10,.255),.025,'enamel')
+ s.box((x,2.053,z),(.207,.05,.207),.018,'enamel')
+def fence(s,x,z0,z1):
+ d=1 if x<0 else -1
+ for z in np.linspace(z0,z1,max(2,round(abs(z1-z0)/2.05)+1)):pier(s,x,z)
+ for y in (.40,1.67):
+  s.box((x+.064*d,y,(z0+z1)/2),(.07,.105,z1-z0),.012,'blue')
+def tiles(s,x,z,w,l,yt=.067):
+ # Staggered cast pavers, interrupted joints, low curb with separate raised arrises.
+ rows=math.ceil(l/.83);cols=math.ceil(w/.91)
+ for iz in range(rows):
+  a=-w/2; step=w/cols
+  for b in list(np.arange(a+step*(.5 if iz%2 else 1), w/2-.01,step))+[w/2]:
+   if b<=a:continue
+   s.box((x+(a+b)*.5,yt-.018,z-l/2+(iz+.5)*l/rows),(b-a-.014,.036,l/rows-.015),.012,'paver',tone=rng.uniform(.86,1.12));a=b
+def roofedge(s,x,z0,z1):
+ for z in np.linspace(z0,z1,8):
+  s.box((x,2.32,z),(.23,.18,.12),.018,'wood')
+  s.box((x,2.245,z),(.15,.16,.13),.016,'teal')
+for side in [-1,1]:
+ s=Sector();fence(s,side*8.01,-16.88,3.04 if side>0 else 5.55)
+ for a,b in [(-7.75,-2.36),(2.36,7.75)]:
+  if np.sign(a)!=side:continue
+  for x in np.linspace(a,b,4):pier(s,x,5.63)
+  for y in [.4,1.67]:s.box(((a+b)/2,y,5.569),(b-a,.105,.07),.011,'blue')
+ # The access route around both sides, not across the vehicle or pedestrian gates.
+ tiles(s,side*3.71,-4.58,1.54,4.87,.122)
+ s.export('perimeter_'+('west' if side<0 else 'east'))
+s=Sector()
+# The bike is world x≈-5.8 and looks toward west. A continuous clapboard bay frames the bench.
+s.panel((-6.51,.13,-.018),3.144,2.40,'x')
+s.panel((-6.51,.13,2.262),1.416,1.26,'x') # stop below the original garage windows
+for z in [-1.62,.45,1.555]:
+ s.box((-6.455,1.36,z),(.105,2.52,.115),.012,'teal')
+ for y in [.31,1.22,2.27]:bolts(s,-6.394,y,z)
+s.box((-6.48,.154,.69),(.18,.28,4.68),.018,'stone')
+s.box((-6.46,2.56,.69),(.245,.144,4.74),.017,'wood')
+s.box((-6.44,2.658,.69),(.43,.078,4.86),.018,'enamel')
+tiles(s,-5.24,.75,2.37,5.38,.092)
+for k in range(8):
+ z=-1.85+k*.675;s.box((-4.03,.115,z),(.138,.145,.658),.020,'stone',tone=rng.uniform(.9,1.06))
+s.export('workshop_bay')
+s=Sector()
+# Cladding segments are individually bounded by the existing openings, never spanning moving leaves.
+for z,door,win in [(-4.51,(-2.44,-1.56),(-.95,.95)),(-.82,(-.49,.56),None)]:
+ cuts=sorted([(-2.72,-2.72),(2.72,2.72),door]+([win] if win else []))
+ for (_,a),(b,_) in zip(cuts,cuts[1:]):
+  if b>a+.10:
+   if win and a<1.53 and b>2.05:
+    # Preserve the real vent opening in the front elevation instead of burying the louvres.
+    for l,r in [(a,1.53),(2.05,b)]:s.panel(((l+r)*.5,.16,z),r-l,2.17,'z')
+    s.panel((1.79,.16,z),.52,1.57,'z');s.panel((1.79,2.075,z),.52,.255,'z')
+   else:s.panel(((a+b)/2,.16,z),b-a,2.17,'z')
+ a,b=door;s.panel(((a+b)/2,2.14,z),b-a,.20,'z')
+ if win:
+  a,b=win;s.panel(((a+b)/2,.16,z),b-a,.89,'z');s.panel(((a+b)/2,2.01,z),b-a,.32,'z')
+  # Cut stone sill with real lip and a warm, weathered timber drip.
+  s.box((0,1.098,z-.058),(2.02,.087,.17),.014,'ivory')
+ for x in [door[0]-.035,door[1]+.035]:
+  s.box((x,1.07,z),(.076,2.11,.116),.009,'ivory')
+ s.box(((door[0]+door[1])/2,2.14,z),(door[1]-door[0]+.18,.108,.13),.013,'ivory')
+ for x in [-2.73,2.73]:
+  s.box((x,1.24,z),(.135,2.46,.136),.015,'teal')
+for x in [-2.755,2.755]:
+ # Old side windows kept open. Skin toe, frieze, sill and exposed corners only.
+ s.box((x,.154,-2.67),(.109,.246,3.56),.016,'stone')
+ s.box((x,2.255,-2.67),(.09,.18,3.67),.010,'teal')
+ roofedge(s,x,-4.56,-.74)
+s.export('lodge_joinery')
+def member(s,a,b,w,h,r,mat):
+ a,b=np.array(a),np.array(b);d=b-a;length=np.linalg.norm(d)
+ s.box((a+b)*.5,(w,h,length),r,mat,yaw=math.atan2(d[0],d[2]),roll=math.asin(d[1]/length))
+s=Sector()
+# Folded standing seams and ridge mitres sit on the existing R11 dual-pitch roof.
+for z in np.linspace(-4.72,-.62,9):
+ for sign in (-1,1):
+  member(s,(0,3.686,z),(sign*2.91,2.573,z),.052,.049,.008,'roof')
+for i in range(7):
+ z=-4.80+(i+.5)*4.26/7
+ s.box((0,3.702,z),(.165,.09,4.26/7-.009),.029,'enamel')
+# Deep bargeboards, cornice and two brackets beneath the weather side.
+for z in [-4.805,-.535]:
+ for sign in (-1,1):
+  member(s,(0,3.635,z),(sign*2.91,2.521,z),.131,.144,.012,'teal')
+  member(s,(0,3.683,z),(sign*2.94,2.557,z),.154,.043,.008,'enamel')
+ for x in [-2.31,-.85,.85,2.31]:
+  s.box((x,2.426,z),(.115,.211,.157),.015,'wood')
+# Window shutter ears and sill kept away from operational glazing.
+for x in [-.415,.415]:
+ s.box((x,3.016,-4.547),(.085,.633,.096),.012,'ivory')
+s.box((0,2.695,-4.56),(.98,.085,.19),.018,'wood')
+s.export('lodge_roofwork')
+s=Sector()
+# Front boundary never bridges the playable staff gate or the blind return.
+for a,b in [(-7.93,4.31),(5.89,7.93)]:
+ for x in np.linspace(a,b,round((b-a)/2.3)+1):
+  pier(s,x,-18.635)
+ for y in [.365,1.738]:
+  s.box(((a+b)/2,y,-18.60),(b-a,.09,.07),.016,'blue')
+# Cast drain beside the central sack pad; recessed joints in an otherwise open surface.
+for i in range(8):
+ x=-2.56+i*.69
+ s.box((x,.056,-13.1),(.678,.023,.24),.009,'stone')
+ for j in range(5):s.box((x+(j-2)*.108,.066,-13.1),(.066,.012,.159),.005,'iron')
+s.export('front_ironwork')
+s=Sector()
+# Opposing workshop skylines are outside the street/sidewalk and not in the shop windows.
+for x,roofy in [(-11.9,3.57),(11.3,4.48)]:
+ for i in range(4):
+  xx=x+(i-1.5)*.81;z=-27.32
+  s.box((xx,roofy+.14,z),(.45,.43,.65),.027,'brick',tone=.90+i*.029)
+  s.box((xx,roofy+.38,z),(.52,.059,.71),.014,'stone')
+  for j in [-1,1]:
+   s.box((xx+j*.156,roofy+.57,z),(.054,.33,.075),.012,'iron')
+  s.box((xx,roofy+.75,z),(.58,.095,.73),.035,'enamel')
+# Tall corner pilasters wrap the real garages, not freestanding in the van lane.
+for sign,x,z0,z1,top in [(-1,-6.50,-1.11,4.27,3.11),(1,6.60,-4.06,2.80,3.54)]:
+ for z in [z0+.05,z1-.05]:
+  s.box((x,.21,z),(.20,.42,.25),.025,'stone')
+  s.box((x,top*.50+.13,z),(.15,top-.24,.17),.018,'teal')
+  s.box((x,top-.06,z),(.22,.125,.23),.019,'blue')
+ s.box((x,top+.015,(z0+z1)/2),(.235,.162,z1-z0+.13),.022,'roof')
+s.export('district_roofline')
+# Joinery moves with the original physics-authoritative hinge, never as an independent leaf.
+for name,w,y0,y1,zout,zin in [('front_door_leaf',.765,.045,2.053,-.111,.055),('rear_door_leaf',.594,.006,1.773,.059,-.042)]:
+ s=Sector(); xm=w*.5
+ for y in (y0+.17,(y0+y1)/2+.13,y1-.16):
+  s.box((xm,y,zout),(w-.055,.092,.032),.012,'teal')
+ for x in [.047,w-.047]:
+  s.box((x,(y0+y1)/2,zout),(.064,y1-y0-.036,.034),.011,'teal')
+ # Recessed lower and upper field; no plate crosses the handle or latch.
+ for y,h in [(y0+.45,.41),(y1-.48,.41)]:
+  for x in [w*.23,w*.51,w*.78]:
+   s.box((x,y,zout*.97),(.20*w,h,.022),.008,'wood',tone=rng.uniform(.96,1.04))
+ # Hinge-side iron straps with flared tips; relief only, original collision is unchanged.
+ for y in [y0+.28,y1-.27]:
+  s.box((w*.20,y,zin),(w*.38,.070,.027),.011,'iron')
+  for x in [.036,w*.32]:bolts(s,x,y,zin+math.copysign(.012,zin))
+ s.export(name)
+for side in [-1,1]:
+ s=Sector()
+ # Each sash's actual clear pane is 747 × 530 mm; metalwork fits the existing frame.
+ for x in [side*.024,side*.803]:
+  s.box((x,0,-.021),(.036,.592,.023),.006,'ivory')
+ for y in [-.291,.291]:
+  s.box((side*.413,y,-.021),(.78,.029,.023),.005,'teal')
+ for y in [-.22,.22]:
+  s.box((side*.033,y,-.028),(.057,.062,.025),.006,'brass')
+ s.export('sash_'+('left' if side>0 else 'right'))
+for sign in [1,-1]:
+ s=Sector()
+ for y in [.31,1.70]:
+  s.box((-.075,y,sign*.59),(.025,.076,1.15),.009,'blue')
+ for z in [.10,.40,.77,1.12]:
+  for y in [.31,1.70]:bolts(s,-.091,y,sign*z)
+ member(s,(-.075,.45,sign*.13),(-.075,1.59,sign*1.10),.038,.052,.007,'enamel')
+ s.export('vehicle_leaf_'+('north' if sign==1 else 'south'))
+s=Sector()
+for y in [.27,1.75]:
+ s.box((-.605,y,-.057),(1.15,.095,.037),.013,'blue')
+ for x in [-1.12,-.86,-.37,-.093]:bolts(s,x,y,-.078)
+# Pressed metal corner plates and gate latch rosette, riveted in place.
+for x in [-1.13,-.09]:
+ for y in [.34,1.68]:s.box((x,y,-.069),(.113,.125,.027),.016,'enamel')
+s.export('staff_leaf')
+s=Sector()
+# Boarded side elevations stop clear of the service trim and existing downpipes.
+for side in [-1,1]:
+ x=side*2.744
+ for j in range(10):
+  y=.30+.192*j
+  for a,b in [(-4.42,-3.56),(-3.55,-2.62),(-2.61,-1.81),(-1.80,-.915)]:
+   if side<0 and j in [5,6] and a< -2.72<b:continue # pipe collar
+   s.box((x,y,(a+b)*.5),(.032,.175,b-a),.008,'teal',tone=rng.uniform(.90,1.067))
+ for cz in [-4.315,-.98]:
+  s.box((side*2.77,1.24,cz),(.086,2.24,.14),.014,'teal')
+ for j in range(6):
+  z=-4.25+j*.61
+  s.box((side*2.769,.079,z),(.120,.168,.595),.014,'stone',tone=rng.uniform(.96,1.04))
+s.export('lodge_flanks')
+s=Sector()
+# Depot canopy: cantilevers are fastened to real building, no posts in player/van circulation.
+for x,zmin,zmax,level,sgn in [(-6.48,-1.12,2.05,2.74,1),(6.60,-3.26,-.64,2.86,-1)]:
+ for z in np.linspace(zmin+.09,zmax-.09,4):
+  member(s,(x,level-.39,z),(x+sgn*.55,level-.04,z),.055,.066,.009,'iron')
+  s.box((x+sgn*.285,level-.03,z),(.61,.064,.076),.009,'blue')
+ for k in range(5):
+  cz=zmin+(k+.5)*(zmax-zmin)/5
+  s.box((x+sgn*.29,level+.026,cz),(.69,.047,(zmax-zmin)/5-.006),.008,'roof',tone=rng.uniform(.92,1.05))
+ s.box((x+sgn*.625,level-.003,(zmin+zmax)/2),(.07,.091,zmax-zmin+.10),.018,'enamel')
+s.export('depot_canopies')
+s=Sector()
+# Shallow visible bevelled upper slab faces, not a second walking floor or a costly solid per slab.
+def slab(s,x,z,w,l,yt,c,chipped):
+ b=min(.035,w*.07,l*.07)
+ ring=[(-w/2+b,-l/2),(w/2-b,-l/2),(w/2,-l/2+b),(w/2,l/2-b),(w/2-b,l/2),(-w/2+b,l/2),(-w/2,l/2-b),(-w/2,-l/2+b)]
+ if chipped:ring[3]=(ring[3][0],ring[3][1]-.072);ring[4]=(ring[4][0]-.081,ring[4][1])
+ q=np.array([[x+dx,yt,z+dz] for dx,dz in ring])[::-1]
+ r=q.copy();r[:,0]=x+(r[:,0]-x)*(1+.012/w);r[:,2]=z+(r[:,2]-z)*(1+.012/l);r[:,1]-=.008
+ for k in range(1,7):s.poly(q[[0,k,k+1]],(0,1,0),'paver',c)
+ for k in range(8):
+  j=(k+1)%8
+  for a,bb,cc in [(q[k],r[k],q[j]),(q[j],r[k],r[j])]:
+   n=np.cross(bb-a,cc-a);n/=np.linalg.norm(n);s.poly([a,bb,cc],n,'stone',c)
+ if not chipped:return
+ # Tapered mineral fissure branches. Laid on the same slab, not hovering decals.
+ for a,bb in [((w*.47,l*.26),(w*.25,l*.04)),((w*.25,l*.04),(w*.16,-l*.02)),((w*.16,-l*.02),(w*.034,-l*.20)),((w*.16,-l*.02),(-w*.03,l*.03))]:
+  a=np.array([x+a[0],yt+.0005,z+a[1]]);bb=np.array([x+bb[0],yt+.0005,z+bb[1]]);d=bb-a;off=np.array([-d[2],0,d[0]])/np.linalg.norm(d)*.006
+  s.poly([a+off,bb+off*.65,a-off],(0,1,0),'dark',.9);s.poly([a-off,bb+off*.65,bb-off*.65],(0,1,0),'dark',.9)
+# Real sack footprint/ground never overlaid (z=-10..-11). Preserve driveway and markings.
+for ax,az,nx,nz,w,l,level in [(-3.33,-16.98,4,4,1.10,.88,.042),(1.22,-9.43,3,3,1.06,.87,.047),(-3.21,.34,4,3,.97,.88,.075)]:
+ for i,j in itertools.product(range(nx),range(nz)):
+  slab(s,ax+i*w,az+j*l,w-.019,l-.018,level,rng.uniform(.90,1.07),(i*7+j)%9==2)
+s.export('courtyard_slabs')

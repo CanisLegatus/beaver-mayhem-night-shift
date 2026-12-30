@@ -28,10 +28,18 @@ func _centered(box:Rect2,s:String,px:int,y:float):
 		var width=f.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
 		draw_string(f,Vector2(box.position.x+(box.size.x-width)*.5,y),line,HORIZONTAL_ALIGNMENT_LEFT,-1,px,foil)
 		y+=px*1.22
+const GRAIN:Texture2D=preload("res://assets/nightshift/art/materials/leather_color.png")
 func _draw():
 	draw_rect(Rect2(0,0,W,H),leather)
 	for box in [FRONT,BACK,SPINE]:
 		draw_rect(box,leather)
+		# Painterly grain baked into this volume's one-shot printed UV atlas.
+		draw_texture_rect(GRAIN,box,false,Color(1.,.96,.89,.24))
+		for sx in [0,1]:
+			for sy in [0,1]:
+				var signx=1. if sx==0 else -1.;var signy=1. if sy==0 else -1.
+				var at=box.position+Vector2(15 if sx==0 else box.size.x-15,15 if sy==0 else box.size.y-15)
+				draw_polyline(PackedVector2Array([at+Vector2(0,20*signy),at,at+Vector2(signx*20,0)]),foil.darkened(.16),2,true)
 		draw_rect(box.grow(-8),foil.darkened(.25),false,2.)
 		for j in 17:
 			var y=box.position.y+13+j*maxf(2.,box.size.y/20.)

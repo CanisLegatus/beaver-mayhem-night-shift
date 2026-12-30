@@ -1,6 +1,7 @@
 extends Node3D
 ## Physical collection, canonical item ownership stays in Store. This class
 ## does not instantiate gameplay state or replace missing inventory.
+const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
 const Registry=preload("res://scripts/intellectual/shared/registry.gd")
 const Store=preload("res://scripts/intellectual/shared/store.gd")
 const CABINET=preload("res://assets/intellectual/shared/intellectual_cabinet.glb")
@@ -22,6 +23,7 @@ func setup(store:Dictionary,location:String)->void:
 		_model=CABINET.instantiate() as Node3D
 		_model.name="PhysicalIntellectualCollection"
 		add_child(_model)
+		_finish(_model)
 		for row:Dictionary in Registry.rows():
 			var id:String=row.id
 			var box:=_model.find_child("Case_"+id,true,false) as Node3D
@@ -59,3 +61,14 @@ func targets()->Dictionary:
 func anchor_for(key:String)->String:
 	var id:=_game(key)
 	return ANCHOR_PREFIX+id if not Registry.row(id).is_empty() else ""
+
+
+# Keep printed sleeves, the 21 identifying colours, case nodes and their targets intact.
+func _finish(cab:Node3D)->void:
+	var types:Dictionary={"Aged oiled timber, end grain":&"old_wood","Hand-rubbed cabinet walnut":&"lacquered_wood","Patinated brass corners":&"brass","Blackened steel mount":&"steel","Dusty olive felt lining":&"fabric","Dark case backing, rubbed":&"leather"}
+	for part:MeshInstance3D in cab.find_children("*","MeshInstance3D",true,false):
+		if not part.mesh:continue
+		for i in part.mesh.get_surface_count():
+			var source:=part.mesh.surface_get_material(i)
+			if source and types.has(source.resource_name):
+				part.set_surface_override_material(i,Paint.get_material(types[source.resource_name],1))

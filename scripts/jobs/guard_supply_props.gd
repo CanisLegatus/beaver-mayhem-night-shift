@@ -295,19 +295,11 @@ func _mark_room(root:Node)->void:
  for child:Node in root.get_children():_mark_room(child)
 
 func _warm_cabinet(root:Node3D)->void:
- var finish:=StandardMaterial3D.new()
- finish.resource_name="Oiled antique oak"
- finish.albedo_color=Color.WHITE
- finish.albedo_texture=load(ART+"oak-r11-color.png")
- finish.normal_enabled=true;finish.normal_texture=load(ART+"rear_door_paint_normal.png")
- finish.normal_scale=.26;finish.roughness=.85
- finish.roughness_texture=load(ART+"rear_door_paint_rough.png")
- finish.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
- finish.uv1_triplanar=true;finish.uv1_scale=Vector3.ONE*.78
- finish.uv1_triplanar_sharpness=6.
- finish.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
- var recessed:=finish.duplicate() as StandardMaterial3D
- recessed.albedo_texture=load(ART+"oak-r11-recess.png")
+ # Source art already carries printed legends and recessed detail. Never reinstate
+ # the old photographic R11 oak scan over the new finish.
+ var _paint=preload("res://scripts/nightshift/art/materials/paint.gd")
+ var finish:StandardMaterial3D=_paint.get_material(&"lacquered_wood",1,false)
+ var recessed:StandardMaterial3D=_paint.get_material(&"painted_wood",2,false)
  for part:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   for surface in part.mesh.get_surface_count():
    var source:=part.get_active_material(surface)

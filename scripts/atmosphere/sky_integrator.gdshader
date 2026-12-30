@@ -29,9 +29,9 @@ float cloud_density_at(vec3 p,float height,vec2 wind,float footprint) {
  vec3 uv=vec3((p.x-wind.x-v*tower*1000.)/s,v*.71+.12,(p.z-wind.y)/s)+origin;
  float humidity=texture(cloud_density,uv).r;
  float detail=humidity;
- if (cloud_steps>=10) detail=texture(cloud_density,uv*2.7+vec3(.11,.29,.43)).r;
+ if (cloud_steps>=10) detail=texture(cloud_density,uv*vec3(2.16,1.34,2.38)+vec3(.11,.29,.43)).r;
  float threshold=mix(.575,.41,style_layer+tower*.86)-.12*cloud_cover+.13*abs(v-.42);
- float liquid=smoothstep(threshold,threshold+.14,humidity+mix(.21,0.,footprint)*(detail-humidity));
+ float liquid=smoothstep(threshold,threshold+.17,humidity+mix(.15,0.,footprint)*(detail-humidity));
  return liquid*profile*mix(.0042,.012,cloud_cover)*smoothstep(0.,1.,formation);
 }
 float shell_distance(float h,float radius,float dy) {
@@ -86,7 +86,8 @@ void fragment() {
   // converge to midpoint quadrature: no dither/grain on thick gray stratus.
   vec3 jitter_ray=ray*1.76+vec3(.244,.105,.197);
   float jitter=texture(cloud_density,jitter_ray).r-.5;
-  float phase=.5+jitter*.9*(1.-smoothstep(1.05,2.1,formation));
+  // Twilight shadow bands are broad painted masses, not subtexel stipple.
+  float phase=.5+jitter*.72*smoothstep(-3.,14.,s_elev)*(1.-smoothstep(1.05,2.1,formation));
   float footprint=smoothstep(220.,775.,ds);
   for (int i=0;i<10;i++) {
    if (i>=cloud_steps) break;
@@ -103,6 +104,12 @@ void fragment() {
     // Entrainment and vertical variance make remote aerosol tint less uniform.
     vec3 neutral_fill=sky_fill+(.017+.014*height)*(1.-cloud_cover)*lit*vec3(.68,.82,1.);
     vec3 grazing=beam*lit*(.014+.30*self_shadow+.15*forward*self_shadow);
+    // Broad warm shoulders and blue-violet undersides are optical scattering,
+    // never a texture baked with the yard lamps. No extra ray/texture lookup.
+    float shoulder=smoothstep(.22,.82,self_shadow);
+    float late=1.-smoothstep(4.,24.,s_elev);
+    neutral_fill*=mix(vec3(.85,.94,1.16),vec3(.76,.88,1.25),late);
+    grazing*=mix(vec3(.91,.97,1.09),mix(vec3(1.05,1.015,.95),vec3(1.13,.955,.81),late),shoulder);
     vec3 lighting=(neutral_fill+grazing)*mix(1.,.51,cloud_cover);
     emitted+=trans*opacity*lighting;
     trans*=1.-opacity;

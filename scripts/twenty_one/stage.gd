@@ -1,4 +1,5 @@
 extends Node3D
+const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 const Rules=preload("res://scripts/twenty_one/rules.gd")
 const FELT_Y:=1.11
@@ -25,7 +26,7 @@ func _mesh(parent:Node3D,mesh:Mesh,p:Vector3,mat:Material)->MeshInstance3D:
  return n
 
 func _box(parent:Node3D,p:Vector3,dim:Vector3,mat:Material)->MeshInstance3D:
- var m:=BoxMesh.new();m.size=dim
+ var m:=NightJoinery.block(dim)
  return _mesh(parent,m,p,mat)
 
 func _cyl(parent:Node3D,p:Vector3,h:float,r:float,mat:Material,upper:=-1.0)->MeshInstance3D:
@@ -43,12 +44,12 @@ func _label(parent:Node3D,value:String,p:Vector3,scale_px:float,ink:Color,flat:=
  return n
 
 func setup()->void:
- art.wood=_mat("#351923")
- art.burl=_mat("#63302c")
- art.gold=_mat("#c6a05f",.63)
- art.felt=_mat("#46182c")
+ art.wood=NightJoinery.finish(&"old_wood",Color("#8c8388"))
+ art.burl=NightJoinery.finish(&"lacquered_wood",Color("#e4c3a9"))
+ art.gold=NightJoinery.finish(&"brass",Color.WHITE)
+ art.felt=NightJoinery.finish(&"fabric",Color("#80a8a4"),.93)
  art.shadow=_mat("#181527")
- art.velvet=_mat("#65243f")
+ art.velvet=NightJoinery.finish(&"fabric",Color("#c88580"),.91)
  art.cream=_mat("#f6e6c8")
  art.back=_mat("#343062")
  art.milk=_mat("#e3d9bf",0,.1)
@@ -56,9 +57,9 @@ func setup()->void:
  var env:=WorldEnvironment.new()
  env.environment=Environment.new()
  env.environment.background_mode=Environment.BG_COLOR
- env.environment.background_color=Color("#1f1526")
+ env.environment.background_color=Color("#18283d")
  env.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
- env.environment.ambient_light_color=Color("#d2a2b7")
+ env.environment.ambient_light_color=Color("#9db2c9")
  env.environment.ambient_light_energy=.52
  add_child(env)
  _salon()

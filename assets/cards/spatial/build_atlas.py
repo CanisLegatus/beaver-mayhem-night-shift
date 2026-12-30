@@ -8,7 +8,7 @@ W=192;H=256;SIZE=2048;PAD=6
 atlas=Image.new('RGB',(SIZE,SIZE),(229,218,191))
 f='/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
 s='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
-dark=(36,40,38);red=(143,36,39);green=(32,70,56);gold=(186,141,72)
+dark=(27,43,59);red=(148,46,43);green=(36,78,83);gold=(203,153,83)
 def font(size,path=f):return ImageFont.truetype(path,size)
 def pip(d,x,y,sz,suit,col):
  d.text((x,y),suit,font=font(sz,s),fill=col,anchor='mm')
@@ -41,7 +41,8 @@ for i in range(53):
  tile=Image.new('RGB',(180,244));px=tile.load()
  for y in range(244):
   for x in range(180):
-   n=rng.uniform(-2.2,2.2)+min(x,y,179-x,243-y,26)*.12
+   edge=min(x,y,179-x,243-y,18)/18.
+   n=(1-edge)*-5+math.sin(x*.021+y*.009)*1.8+rng.uniform(-.45,.45)
    px[x,y]=(round(238+n),round(226+n),round(200+n))
  d=ImageDraw.Draw(tile)
  if i==52:
@@ -55,14 +56,20 @@ for i in range(53):
    d.ellipse((68,y-22,112,y+22),fill=green,outline=gold,width=2)
    d.polygon([(90,y-16),(104,y),(90,y+16),(76,y)],outline=gold,width=2)
   d.rounded_rectangle((54,104,126,140),radius=9,fill=green,outline=gold,width=2)
+  # Die-stamped brass night-watch lantern. Clear, broad silhouette at phone scale.
+  d.rounded_rectangle((64,94,116,146),radius=15,fill=dark,outline=gold,width=3)
+  d.arc((82,98,98,115),180,360,fill=gold,width=3)
+  d.polygon([(76,115),(81,110),(99,110),(104,115),(100,133),(80,133)],outline=gold,width=3)
+  d.polygon([(88,129),(85,125),(90,115),(94,123),(94,128)],fill=(246,192,103))
+  d.line((79,136,101,136),fill=gold,width=3)
   # symmetric interlaced dam motif
-  d.line((65,126,74,114,83,130,96,114,106,130,115,118),fill=gold,width=2)
+  d.arc((42,96,136,149),10,70,fill=gold,width=2);d.arc((42,96,136,149),190,250,fill=gold,width=2)
  else:
   r=i%13+1;su=suits[i//13];col=red if i//13 in (1,3) else dark
   d.rounded_rectangle((3,3,176,240),radius=8,outline=(196,175,141),width=1)
   def corner():
    c=Image.new('RGBA',(180,244));q=ImageDraw.Draw(c)
-   q.text((23,20),ranks[r-1],font=font(32),fill=col,anchor='mm')
+   q.text((23,20),ranks[r-1],font=font(35),fill=col,anchor='mm')
    pip(q,23,48,29,su,col)
    return c
   c=corner();tile.paste(c,(0,0),c);rev=c.rotate(180);tile.paste(rev,(0,0),rev)
