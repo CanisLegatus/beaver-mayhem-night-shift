@@ -75,15 +75,20 @@ func _test()->void:
   if not expect(await wait_for(func():return game.mode=="menu" and is_instance_valid(game.menu)),id+" closes to public title"):quit(1);return
   await frames(4)
  if not await click("NewShift"):quit(1);return
- if not expect(await wait_for(func():return game.mode=="shift" and is_instance_valid(game.table)), "actual shift mounted"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),30000),"actual apartment before shift"):quit(1);return
+ var apt=game.home_room
+ await shot("04-apartment")
+ apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
+ await physics_frame
+ if not expect(apt.interact(),"physical apartment door dispatch"):quit(1);return
+ if not expect(await wait_for(func():return is_instance_valid(game.table),60000),"actual watch mounted for warmup"):quit(1);return
  var table:Control=game.table
- # Software GL does not demonstrate GPU warmup. Keep real warmup controller
- # and frame work; suppress 3D rendering during warmup as existing visual
- # regression does. Restore real rendering before every gameplay capture.
+ # This public screenshot fixture skips costly software 3D draws during the
+ # real warm-state sequence only. Final chapter QA renders every pass.
  if DisplayServer.get_name()!="headless" and table.has_meta("guard_warming"):
   await shot("04-guard-loading")
   table.viewport.disable_3d=true
- if not expect(await wait_for(func():return not table.has_meta("guard_warming"),240000),"shift warmup finished"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="shift" and not table.has_meta("guard_warming"),240000),"shift warmup and title finished"):quit(1);return
  table.viewport.disable_3d=false
  table.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  expect(table.checkin_waiting(),"actual arrival (before checkin)")
@@ -97,7 +102,7 @@ func _test()->void:
  table.toggle_guard_breaker("breaker_7");table.toggle_guard_breaker("breaker_8")
  await create_timer(.5).timeout
  await shot("06-guard-desk")
- expect(game.intellectual_store().instances.size()==21,"21 physical cabinet records")
+ expect(game.intellectual_store().instances.size()==1 and game.campaign_loan_record().get("location")=="company" and not is_instance_valid(table.intellectual_venue.cabinet),"only actual daily issue exists; no free cabinet")
  game.queue_free()
  await frames(10)
  await create_timer(.2).timeout

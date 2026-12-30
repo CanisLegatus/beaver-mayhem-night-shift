@@ -297,6 +297,10 @@ func _probe()->void:
  instance.show_menu()
  if not check(instance.menu._new.visible and not instance.inventory.game_kit(abandoned).is_empty(),"abandoned watch still preserved by menu"):return
  instance.menu._new.pressed.emit()
+ if not check(is_instance_valid(instance.menu.find_child("ConfirmNewShift",true,false)) and not instance.inventory.game_kit(abandoned).is_empty(),"real restart dialog cannot revoke loan before confirmation"):return
+ instance.menu.find_child("Back",true,false).pressed.emit()
+ if not check(instance.mode=="menu" and not instance.shift.is_empty() and not instance.inventory.game_kit(abandoned).is_empty() and own_ok(instance),"cancel preserves same loan and private games"):return
+ instance.menu._new.pressed.emit()
  instance.menu.find_child("ConfirmNewShift",true,false).pressed.emit()
  if not check(await wait_for(func():return instance.mode=="apartment",10000),"confirmed new watch starts apartment"):return
  if not check(instance.inventory.game_kit(abandoned).is_empty() and own_ok(instance),"new shift discards only abandoned company loan"):return
