@@ -65,6 +65,7 @@ func silence()->void:
  gain=0.0;cue=&""
 
 func _process(_dt:float)->void:
+ if get_tree().paused and get_tree().has_meta("nightshift_manual_pause"):return
  if not _audible():silence()
 
 func _attenuation()->float:
