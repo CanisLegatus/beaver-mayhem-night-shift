@@ -12,6 +12,7 @@ var lamp:OmniLight3D
 var street_lamp:OmniLight3D
 var sack_spot:SpotLight3D
 var workshop_spots:Array[SpotLight3D]=[]
+var west_apron_bounce:OmniLight3D
 var workshop_glass:StandardMaterial3D
 var workshop_lens_materials:Array[StandardMaterial3D]=[]
 var front_lens_materials:Array[StandardMaterial3D]=[]
@@ -367,7 +368,19 @@ func register_rear_lights(props:Node)->void:
   fixture.add_child(light)
   light.name="WorkshopWarmPool";light.light_color=Color("#ffb86b");light.spot_range=7.1;light.spot_angle=79.;light.spot_attenuation=.68;light.light_specular=.17
   light.shadow_enabled=false
-  var direction:=Vector3(-side*.52,-1.,.31);light.basis=Basis.looking_at(direction)
+  var direction:=Vector3(-side*.52,-1.,.31)
+  if side<0:
+   # Caged fixture illuminates the bench, bicycle and wall as well as paving.
+   # A neutral, shadowless local bounce represents return light off the apron;
+   # it has the same physical breaker and cannot reveal the rest of the yard.
+   direction=Vector3(.88,-.43,.64)
+   light.spot_angle=82.;light.spot_attenuation=.40
+   west_apron_bounce=OmniLight3D.new();west_apron_bounce.name="WorkshopLocalApronBounce"
+   west_apron_bounce.position=Vector3(1.58,-1.56,1.83)
+   west_apron_bounce.light_color=Color("#e9d8bd");west_apron_bounce.omni_range=3.35;west_apron_bounce.omni_attenuation=1.35
+   west_apron_bounce.light_specular=.05;west_apron_bounce.shadow_enabled=false
+   fixture.add_child(west_apron_bounce)
+  light.basis=Basis.looking_at(direction)
   workshop_spots.append(light)
   if side<0:
    # The shift fixture can be assembled before the root enters SceneTree.
@@ -444,7 +457,8 @@ func _refresh_yard_lights()->void:
  _set_practical(sack_spot,_circuit(0),2.85)
  _set_practical(street_lamp,_circuit(3),2.15)
  for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),4.1 if i==0 else 3.1)
- for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),2.65 if i==0 else 3.65)
+ for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),6.8 if i==0 else 3.65)
+ _set_practical(west_apron_bounce,_circuit(4),1.25)
  for i in front_lens_materials.size():
   var energy:=2.15 if _circuit(i) else 0.
   if front_lens_materials[i].emission_energy_multiplier!=energy:front_lens_materials[i].emission_energy_multiplier=energy
