@@ -156,10 +156,15 @@ func _test()->void:
  if not ck(await wait_for(func():return walk.active and t.solo_parked()),"actual solitaire stand keeps card board"):return
  # Shared multiplayer on Zhuchka's sideboard: use a real turn owned by human.
  var multi=CardSession.new()
- var found:=false
- for seed in 64:
-  if multi.start("whist","classic",seed,{"mode":"random"},CardStats.allocate(g.card_games.statistics)) and multi.active_seat()==0:found=true;break
- if not ck(found,"real Whist session with human turn"):return
+ if not ck(multi.start("whist","classic",99,{"mode":"random"},CardStats.allocate(g.card_games.statistics)),"valid Whist session"):return
+ # Whist opens with the player after the dealer (seat 1 for the first
+ # deal, independent of seed). Take actual legal AI moves to reach seat 0.
+ for i in 3:
+  var seat:int=multi.active_seat()
+  if seat==0:break
+  var actions:Array=multi.provider.call("legal_actions",multi.data.state,seat)
+  if not ck(not actions.is_empty() and multi.apply_worker(actions[0],int(multi.data.revision),seat),"actual legal Whist opponent move"):return
+ if not ck(multi.active_seat()==0,"real Whist session with human turn"):return
  g.card_games.slots["guard:multi"]={"session":multi.data,"escrow":0,"settled":false}
  t.open_card_games("multi")
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion,12000),"physical sideboard mounted"):return
