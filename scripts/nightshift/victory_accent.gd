@@ -17,8 +17,8 @@ static func show_for(owner:Node,subtitle:String="",headline:String="ПОБЕДА
  if is_instance_valid(old):canvas.remove_child(old);old.queue_free()
  var effect:Control=load("res://scripts/nightshift/victory_accent.gd").new()
  effect.name="VictoryAccent"
- effect.title=headline
- effect.detail=subtitle
+ effect.set("title",headline)
+ effect.set("detail",subtitle)
  canvas.add_child(effect)
  effect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  if OS.has_feature("android"):Input.vibrate_handheld(60,.40)

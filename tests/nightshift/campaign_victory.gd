@@ -61,7 +61,7 @@ func _run()->void:
  deadline=Time.get_ticks_msec()+12000
  while h.busy() and Time.get_ticks_msec()<deadline:await process_frame
  if not ck(h.record.state.status=="won" and h.record.recorded and wins.size()==1 and wins[0][0]=="fifteen" and wins[0][2]==15,"single real Fifteen victory and prize"):quit(1);return
- var accent:=t.get_node_or_null("VictoryAccent")
+ var accent=t.get_node_or_null("VictoryAccent")
  if not ck(is_instance_valid(accent) and accent.mouse_filter==Control.MOUSE_FILTER_IGNORE,"non-blocking animated accent"):quit(1);return
  accent.age=.65;accent.queue_redraw()
  if graphics:
@@ -85,7 +85,10 @@ func _run()->void:
  ck(not CardStats.human_won({"state":{"status":"lost"},"human_seat":0}),"loss not victory")
  # Zero-stake Durak retains replay and never invokes money transfer.
  var night={"seconds":0.0,"finished":false};var wallet=[100,0]
- var stake=Stakes.new();stake.setup(night,func():return wallet[0],func(delta:int):wallet[1]+=1;wallet[0]+=delta;return true,true)
+ var stake=Stakes.new()
+ var change:=func(delta:int):
+  wallet[1]+=1;wallet[0]+=delta;return true
+ stake.setup(night,func():return wallet[0],change,true)
  ck(not stake.begin(5,42) and stake.begin(0,42),"practice forbids real stake, starts zero")
  var rules=DurakRules.new();ck(stake.restore(rules) and wallet==[100,0] and stake.amount()==0,"practice state persists without wallet transaction")
  print("NIGHTSHIFT_VICTORY_TEST ", "OK" if failures==0 else "FAIL", " count=",wins.size())

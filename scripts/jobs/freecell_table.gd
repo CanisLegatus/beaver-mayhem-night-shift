@@ -1327,8 +1327,10 @@ func _new_deal()->void:
   _make_guard_overlay("deal",Rect2(267,117,426,308),GOLD)
   _guard_overlay_label("НОВЫЙ РАСКЛАД",Rect2(20,12,386,42),24,GOLD)
   var labels:=["Обычный · FreeCell (4 ячейки)","Сложный · FreeCell (3 ячейки)","Эксперт · по одной масти"]
+  var paying:bool=not night.has("campaign") or int(night.get("campaign",{}).get("day",0))==2
   for i in labels.size():
-   _guard_overlay_button("%s   +$%d"%[labels[i],Payroll.PRIZES[i]],Rect2(20,60+62*i,386,54),_pick_guard_deal.bind(i))
+   var label:String=labels[i]+("   +$%d"%Payroll.PRIZES[i] if paying else "   без премии")
+   _guard_overlay_button(label,Rect2(20,60+62*i,386,54),_pick_guard_deal.bind(i))
   _guard_overlay_button("Другие пасьянсы",Rect2(20,246,216,44),func():close_guard_overlay();open_card_games("solo"))
   _guard_overlay_button("Отмена",Rect2(247,246,159,44),close_guard_overlay)
   _refresh_watch()
