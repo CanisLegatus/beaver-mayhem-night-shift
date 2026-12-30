@@ -1,6 +1,7 @@
 extends Control
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
+const Campaign=preload("res://scripts/nightshift/campaign.gd")
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
 const GuardPayroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
@@ -18,6 +19,7 @@ var mode:="menu"
 var money:=250
 var serial:=0
 var completed:=0
+var campaign_day:=1
 var shift:Dictionary={}
 var guard_stock:Dictionary=GuardSupply.fresh()
 var card_games:Dictionary=CardStore.fresh()
@@ -44,6 +46,8 @@ var profile_id:=""
 var saving_allowed:=true
 var guard_manual:Control
 var pause_hud:Control
+var campaign_hud:Control
+var day_intro:Control
 var manually_paused_audio:Array[Node]=[]
 var manual_bookmark:=0
 class LocalVenue extends Control:
@@ -60,6 +64,7 @@ func _ready()->void:
  jigota_charge.restore(jigota_charge.expires_at if jigota_charge.expires_at>0. else null)
  show_menu()
 func _process(dt:float)->void:
+ if mode=="shift" and not shift.is_empty() and Campaign.advance(shift.night):_autosave()
  if mode=="shift" or mode=="hub" or is_instance_valid(activity):
   save_elapsed+=dt
   if save_elapsed>=10.0:save_elapsed=0.;_autosave()
@@ -77,6 +82,8 @@ func _handle_back()->void:
   if table.has_meta("guard_warming"):return
   if is_instance_valid(guard_manual):guard_manual.close_reader();return
   _guard_action("back");return
+ if mode in ["apartment","intro"]:
+  show_menu();save_local();return
  if mode=="reading" and is_instance_valid(activity):activity.close_reader();return
  if mode=="library":_close_library();return
  if is_instance_valid(activity) and activity.has_method("cancel"):activity.cancel();return
@@ -98,6 +105,8 @@ func _clear_menu()->void:
 func show_menu()->void:
  if is_instance_valid(activity):return
  _clear_pause_hud()
+ _clear_campaign_hud()
+ _dispose(day_intro);day_intro=null
  current_request+=1
  if is_instance_valid(active_loader):end_loading(active_loader)
  _dispose(home_room);home_room=null;_dispose(library);library=null
@@ -105,7 +114,7 @@ func show_menu()->void:
   _capture_shift();_dispose(table);table=null
  _clear_menu();mode="menu";sound.set_menu(true)
  menu=load("res://scripts/nightshift/front_menu.gd").new()
- menu.configure(not shift.is_empty(),"Кошелёк $%d · Смен %d"%[money,completed])
+ menu.configure(not shift.is_empty(),"Кошелёк $%d · Смен %d · День %d"%[money,completed,campaign_day])
  var games:Array=[{"id":"chess","label":"Шахматы"},{"id":"go","label":"Го"},{"id":"billiards","label":"Бильярд"},{"id":"twenty_one","label":"21 / Очко"},{"id":"jigota","label":"Джигота"},{"id":"kitchen","label":"Кухня"},{"id":"library","label":"Библиотека"}]
  if ResourceLoader.exists(ROOMS.backgammon):games.insert(4,{"id":"backgammon","label":"Нарды"})
  menu.configure_games(games)
@@ -126,17 +135,78 @@ func guard_audio_available(owner:Control)->bool:
  return mode=="shift" and is_instance_valid(table) and table==owner and is_instance_valid(sound) and not bool(sound.get("muted"))
 func start_shift()->void:
  # The menu confirms discarding any saved watch before emitting start_requested.
- # Keep the independent account, stock, game/book data and completed shifts.
+ # Keep the independent account, stock, game/book data and campaign day.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity):return
+ shift={}
+ save_local();_show_apartment("evening")
+func _show_apartment(phase:String)->void:
+ var source:=load("res://scripts/nightshift/apartment.gd") as Script
+ if source==null:return
+ _clear_pause_hud();_clear_campaign_hud();_clear_menu()
+ _dispose(day_intro);day_intro=null
+ _dispose(home_room);home_room=null;mode="apartment";sound.set_menu(false)
+ home_room=source.new()
+ home_room.configure(campaign_day,low_quality,phase)
+ home_room.exit_requested.connect(_depart_apartment,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
+ add_child(home_room)
+
+func _depart_apartment()->void:
+ if mode!="apartment" or not is_instance_valid(home_room):return
+ var title_script:=load("res://scripts/nightshift/day_title.gd") as Script
+ if title_script==null:return
  serial+=1
- var seed:=randi_range(1,0x7ffffffe);shift=Night.create_shift(posmod(seed,10000),seed)
- save_local();_mount_shift()
+ var seed:=randi_range(1,0x7ffffffe)
+ shift=Night.create_shift(posmod(seed,10000),seed)
+ shift.night[Campaign.KEY]=Campaign.create(campaign_day)
+ save_local()
+ _dispose(home_room);home_room=null;mode="intro"
+ day_intro=title_script.new()
+ day_intro.setup(campaign_day,Campaign.title(campaign_day))
+ day_intro.finished.connect(_finish_day_intro,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
+ add_child(day_intro)
+
+func _finish_day_intro()->void:
+ if mode!="intro" or shift.is_empty():return
+ _dispose(day_intro);day_intro=null
+ _mount_shift()
+
+# Public adapter used by the physical telephone, mission HUD and authentic
+# game-completion signals. No direct cash is added here: the payroll ledger
+# pays a single settlement at the terminal.
+func campaign_status()->Dictionary:
+ return Campaign.status(shift.night) if mode=="shift" and not shift.is_empty() else {}
+
+func campaign_answer_phone()->bool:
+ if mode!="shift" or shift.is_empty() or not Campaign.answer(shift.night):return false
+ _autosave()
+ return true
+
+func campaign_report()->bool:
+ if mode!="shift" or shift.is_empty() or not Campaign.report(shift.night):return false
+ _autosave()
+ return true
+
+func campaign_allows_game(game_id:String)->bool:
+ return mode!="shift" or shift.is_empty() or Campaign.allows_game(shift.night,game_id)
+
+func campaign_allows_wagers()->bool:
+ return mode!="shift" or shift.is_empty() or Campaign.current(shift.night).is_empty()
+
+func campaign_record_win(game_id:String,token:String,reward:int)->int:
+ if mode!="shift" or shift.is_empty():return 0
+ var amount:=Campaign.record_win(shift.night,game_id,token,reward)
+ if amount>0:_autosave()
+ return amount
+
+func _clear_campaign_hud()->void:
+ _dispose(campaign_hud);campaign_hud=null
+
 func start_new_game()->void:
  # Only the confirmed menu action invokes this. Join any older autosave
  # before resetting, so a stale worker cannot overwrite the new profile.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity) or is_instance_valid(active_loader):return
  _finish_save_worker()
- money=250;serial=0;completed=0;shift={}
+ money=250;serial=0;completed=0;campaign_day=1;shift={}
  guard_stock=GuardSupply.fresh();card_games=CardStore.fresh();inventory=Inventory.new()
  jigota_charge=Charge.new();jigota_charge.refill();jigota_previous_maze=""
  manual_bookmark=0;kitchen_sim=null;save_elapsed=0.
@@ -152,7 +222,7 @@ func continue_shift()->void:
  _mount_shift()
 func _mount_shift()->void:
  if is_instance_valid(table) or is_instance_valid(activity):return
- _clear_menu();_dispose(home_room);home_room=null;mode="shift";sound.set_menu(false)
+ _clear_menu();_dispose(day_intro);day_intro=null;_dispose(home_room);home_room=null;mode="shift";sound.set_menu(false)
  var source:Script=load("res://scripts/jobs/freecell_table.gd")
  table=source.new();add_child(table)
  var exact_night:Dictionary=shift.night
@@ -160,6 +230,7 @@ func _mount_shift()->void:
   if mode!="shift" or not is_instance_valid(table) or shift.is_empty() or not is_same(shift.night,exact_night) or exact_night.finished or money+delta<0:return false
   money+=delta;return true])
  table.supply_stock=guard_stock;table.card_games=card_games;table.bind_book_inventory(self)
+ if table.has_signal("game_victory"):table.connect("game_victory",campaign_record_win)
  table.setup(shift,_guard_action,low_quality)
  table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _fit_shift_frame()
@@ -169,6 +240,10 @@ func _mount_shift()->void:
  pause_hud.resume_requested.connect(_resume_shift)
  pause_hud.menu_requested.connect(_pause_to_menu)
  add_child(pause_hud)
+ if not Campaign.current(shift.night).is_empty():
+  var hud_script:=load("res://scripts/nightshift/campaign_hud.gd") as Script
+  if hud_script!=null:
+   campaign_hud=hud_script.new();campaign_hud.setup(self,table);add_child(campaign_hud)
  if not shift.night.finished:
   var warm=load("res://scripts/jobs/guard_shift_warm.gd").new();table.add_child(warm);warm.start(table)
 func _pause_shift()->void:
@@ -228,7 +303,7 @@ func _guard_action(command:String)->void:
   "exit_shift":
    if n[GuardPayroll.KEY].checkout!="receipt" or not table.can_leave_shift():return
    if not is_instance_valid(table.head_look.walk) or not table.head_look.walk.has_crossed_exit():return
-   _capture_shift();shift={};_dispose(table);table=null;save_local();show_menu()
+   _capture_shift();_clear_pause_hud();_clear_campaign_hud();shift={};_dispose(table);table=null;save_local();_show_apartment("dawn")
   "back":
    if table.close_guard_overlay():return
    _capture_shift();show_menu();save_local()
@@ -241,7 +316,7 @@ func _checkout()->void:
  if not CheckIn.finish(n.checkin):return
  ledger.withheld=debt+pest;ledger.pest_withheld=pest;guard_stock.pest_debt=int(guard_stock.get("pest_debt",0))-pest;guard_stock.debt-=debt
  ledger.checkout="dialing";ledger.delay=float(1+posmod(hash([n.seed,"guard-checkout-ring-v1"]),10))
- money+=Night.pay(shift);completed+=1;_capture_shift();save_local()
+ money+=Night.pay(shift);completed+=1;campaign_day=Campaign.next_day(n,campaign_day);_capture_shift();save_local()
 func _open_guard_manual()->void:
  if not is_instance_valid(table) or is_instance_valid(guard_manual):return
  var pages:Array=load("res://scripts/jobs/guides/routes.gd").pages("guard").duplicate()
@@ -326,7 +401,7 @@ func end_loading(screen:Control)->void:
  if active_loader==screen:active_loader=null
  _dispose(screen)
 func snapshot()->Dictionary:
- return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
+ return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
 # Autosave does not perform I/O in the active shift. The main thread takes a
 # pure Variant snapshot; the worker owns only immutable data and path strings.
 # At explicit checkpoints join the worker before writing the newest version.
@@ -365,12 +440,14 @@ func restore_local()->void:
  var saved_profile:=str(data.get("profile_id",""))
  profile_id=saved_profile if saved_profile.length()==32 and saved_profile.is_valid_hex_number(false) else ""
  money=clampi(int(data.get("money",250)),0,100000000);serial=maxi(0,int(data.get("serial",0)));completed=clampi(int(data.get("completed",0)),0,serial)
+ campaign_day=Campaign.day(int(data.get("campaign_day",1)))
  guard_stock=GuardSupply.restore(data.get("guard_stock"));card_games=CardStore.restore(data.get("card_games"));inventory.restore(data.get("inventory",{}) if data.get("inventory") is Dictionary else {})
  jigota_charge.restore(data.get("jigota_charge"));jigota_previous_maze=str(data.get("jigota_previous_maze",""));manual_bookmark=maxi(0,int(data.get("manual_bookmark",0)))
  if data.get("kitchen") is Dictionary and not data.kitchen.is_empty():
   kitchen_sim=load("res://scripts/kitchen/simulation.gd").new();kitchen_sim.restore_save(data.kitchen)
  var saved:Variant=data.get("shift")
  if saved is Dictionary and not saved.is_empty() and Freecell.valid(saved) and Night.valid(saved.get("night"),true) and GuardPayroll.valid_deal(saved):
+  if saved.night.has(Campaign.KEY) and not Campaign.valid(saved.night[Campaign.KEY]):saved.night.erase(Campaign.KEY)
   saved.night.delivery=GuardSupply.restore_order(saved.night.get("delivery"),guard_stock,float(saved.night.seconds));shift=saved
 func book_take(id:String)->bool:return inventory.take_card_book(id)
 func book_owned(id:String)->bool:return inventory.owns_card_book(id)

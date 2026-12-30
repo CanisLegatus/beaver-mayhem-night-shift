@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
@@ -625,6 +626,7 @@ func _end(message:String,result:String="draw")->void:
  end_text.text=message+"\n"+money_result;end_card.visible=not history_panel.visible;promotion.hide()
  _refresh_history()
  _stop_engine()
+ if result=="win":VictoryAccent.show_for(self,"ШАХМАТЫ · +$%d"%amount)
 
 func _engine_failed(reason:String)->void:
  var returned:=_settle("void")

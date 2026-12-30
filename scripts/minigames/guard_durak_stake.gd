@@ -9,27 +9,29 @@ const AWAY_SECONDS := 7.0
 var watch: Dictionary
 var balance: Callable
 var change: Callable
+var practice:=false
 
-func setup(night: Dictionary, read: Callable, write: Callable) -> void:
+func setup(night: Dictionary, read: Callable, write: Callable, without_stake:=false) -> void:
 	watch = night
 	balance = read
 	change = write
+	practice = without_stake
 
 func available(amount: int) -> bool:
-	return amount in AMOUNTS and not watch.get("finished", false) and int(balance.call()) >= amount
+	return (amount==0 if practice else amount in AMOUNTS) and not watch.get("finished", false) and int(balance.call()) >= amount
 
 func begin(amount: int, seed: int) -> bool:
 	var previous: Variant = watch.get(KEY)
 	if previous is Dictionary and previous.get("verdict") == "live":
 		return false
-	if not available(amount) or not bool(change.call(-amount)):
+	if not available(amount) or (amount>0 and not bool(change.call(-amount))):
 		return false
 	watch[KEY] = {"amount": amount, "seed": seed, "log": [], "verdict": "live", "away": -1.0, "checked": false}
 	return true
 
 func restore(rules) -> bool:
 	var data: Variant = watch.get(KEY)
-	if not data is Dictionary or data.get("amount") not in AMOUNTS or not data.get("seed") is int or not data.get("log") is Array or data.log.size() > MAX_MOVES:
+	if not data is Dictionary or data.get("amount") not in (AMOUNTS+[0]) or not data.get("seed") is int or not data.get("log") is Array or data.log.size() > MAX_MOVES:
 		watch.erase(KEY)
 		return false
 	rules.begin(data.seed)

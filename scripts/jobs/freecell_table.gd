@@ -1,9 +1,12 @@
 extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
+## One authenticated, settled transition per game; consumed by the campaign root.
+signal game_victory(game:String,token:String,prize:int)
 signal guard_power_changed(available:bool)
 const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
 const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const CHECKIN_ART=preload("res://assets/jobs/mining/check-in-terminal.glb")
 const CHECKIN_ORIGIN:=Vector3(-1.60,1.16,-4.29)
 const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(0.,.125,.11)
@@ -449,6 +452,7 @@ func _show_guard_receipt()->void:
  _prepare_guard_receipt()
  guard_overlay=guard_receipt_panel;guard_overlay_kind="receipt"
  var words:=Payroll.receipt(night)
+ guard_receipt_note.add_theme_font_size_override("font_size",15 if night.has("campaign") else 17)
  if guard_receipt_note.text!=words:guard_receipt_note.text=words
  move_child(guard_overlay,get_child_count()-1)
  guard_overlay.show()
@@ -961,12 +965,16 @@ func _activate(pos:Vector2i)->void:
    _set_notice("Ход принят.",AQUA)
    if state.done:
     if night.is_empty():
-     busy=true;_set_notice("Все четыре масти на месте. Смена закрыта!",GOLD);_command("win")
+     busy=true;VictoryAccent.show_for(self,"СОЛИТЕР","ПАСЬЯНС СОБРАН");_set_notice("Все четыре масти на месте. Смена закрыта!",GOLD);_command("win")
     else:
      if night.has(Payroll.KEY):
       var reward:=Payroll.book_deal(night,int(state.get("level",0)))
-      _set_notice("Пасьянс собран · +$%d к зарплате. Доступен новый расклад."%reward,GOLD)
-     else:_set_notice("Пасьянс собран. 100% сохранены — можно раздать ещё.",GOLD)
+      game_victory.emit("freecell","legacy:%d"%int(night[Payroll.KEY].deal),reward)
+      VictoryAccent.show_for(self,"СОЛИТЕР · "+("ПРЕМИЯ $%d"%reward if reward>0 else "БЕЗ ПРЕМИИ"),"ПАСЬЯНС СОБРАН")
+      _set_notice(("Пасьянс собран · +$%d к зарплате."%reward if reward>0 else "Пасьянс собран.")+" Доступен новый расклад.",GOLD)
+     else:
+      VictoryAccent.show_for(self,"СОЛИТЕР","ПАСЬЯНС СОБРАН")
+      _set_notice("Пасьянс собран. 100% сохранены — можно раздать ещё.",GOLD)
      _refresh_watch()
    return
   _set_notice(result.reason,Color("#ffcba1"))
@@ -1319,8 +1327,10 @@ func _new_deal()->void:
   _make_guard_overlay("deal",Rect2(267,117,426,308),GOLD)
   _guard_overlay_label("НОВЫЙ РАСКЛАД",Rect2(20,12,386,42),24,GOLD)
   var labels:=["Обычный · FreeCell (4 ячейки)","Сложный · FreeCell (3 ячейки)","Эксперт · по одной масти"]
+  var paying:bool=not night.has("campaign") or int(night.get("campaign",{}).get("day",0))==2
   for i in labels.size():
-   _guard_overlay_button("%s   +$%d"%[labels[i],Payroll.PRIZES[i]],Rect2(20,60+62*i,386,54),_pick_guard_deal.bind(i))
+   var label:String=labels[i]+("   +$%d"%Payroll.PRIZES[i] if paying else "   без премии")
+   _guard_overlay_button(label,Rect2(20,60+62*i,386,54),_pick_guard_deal.bind(i))
   _guard_overlay_button("Другие пасьянсы",Rect2(20,246,216,44),func():close_guard_overlay();open_card_games("solo"))
   _guard_overlay_button("Отмена",Rect2(247,246,159,44),close_guard_overlay)
   _refresh_watch()
@@ -1555,7 +1565,7 @@ func prepare_durak_panel()->void:
   durak_panel.bind_wallet(night,durak_wallet[0],func(delta:int)->bool:
    if not bool(durak_wallet[1].call(delta)):return false
    Payroll.note_wallet(night,"durak",delta)
-   return true)
+   return true,not campaign_allows_wagers())
  durak_panel.suspicious_paw.connect(func():
   if is_instance_valid(cozy.dog) and cozy.dog.has_method("look_at_target"):
    cozy.dog.call("look_at_target",zhuchka_link.gaze_marks[&"cards"]))
@@ -1564,6 +1574,10 @@ func prepare_durak_panel()->void:
  durak_panel.closed.connect(_durak_view_closed)
  durak_panel.round_started.connect(_durak_sync_round)
  durak_panel.action_committed.connect(_durak_sync_action)
+ durak_panel.action_committed.connect(func(_dog:bool,_action:StringName,_slot:int,_advantage:bool,result:StringName,_waiting:bool):
+  if result==&"win":
+   game_victory.emit("durak","durak:%s"%str(night.get("durak_stake",{}).get("seed",0)),0)
+   VictoryAccent.show_for(self,"ДУРАК · ЖУЧКА ТРЕБУЕТ РЕВАНШ"))
 
 func open_durak_from_stand()->void:
  if _checkin_required() or night.finished or _guard_asleep():return
@@ -2045,6 +2059,9 @@ func _flashlight_tick(dt:float)->void:
 func bind_book_inventory(board:Node)->void:
  card_book_board=board
 
+func campaign_allows_wagers()->bool:
+ return not is_instance_valid(card_book_board) or not card_book_board.has_method("campaign_allows_wagers") or bool(card_book_board.campaign_allows_wagers())
+
 func open_card_games(kind:String)->void:
  if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  if kind!="library" and _checkin_required():return
@@ -2077,6 +2094,7 @@ func open_card_games(kind:String)->void:
    Payroll.note_wallet(night,"cards_cash",delta)
    return true]
  card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ card_game_host.allow_wagers=campaign_allows_wagers()
  card_game_host.keep_spatial_on_close=kind=="solo"
  if is_instance_valid(card_book_board):card_game_host.set_book_take(Callable(card_book_board,"book_take"),Callable(card_book_board,"book_owned"),Callable(card_book_board,"book_reading"),Callable(card_book_board,"book_write_reading"))
  var extents:=_mount_cards_spatial(kind)
@@ -2089,6 +2107,7 @@ func open_card_games(kind:String)->void:
  card_game_host.legacy_durak_requested.connect(func():close_guard_overlay();open_durak_from_stand())
  card_game_host.solo_win.connect(func(_game:String,_variant:String,_mode:String,_id:int):
   if night.has(Payroll.KEY) and not night.finished:Payroll.note_wallet(night,"extra_cards",1))
+ card_game_host.victory.connect(func(game:String,token:String,prize:int):game_victory.emit(game,token,prize))
  _refresh_watch()
 
 # Shared world presentation: the original desk felt and the real side-board

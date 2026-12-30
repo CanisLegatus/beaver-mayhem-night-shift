@@ -450,6 +450,43 @@ func _pick_prop()->String:
    best=key;best_score=err
  return best
 
+# Campaign calls share the real rotary phone with the original supply and
+# checkout calls. Never create an independent tap target or accept a remote call.
+func _campaign_phone_status()->Dictionary:
+ var host:Variant=t.get("card_book_board")
+ if not is_instance_valid(host) or not host.has_method("campaign_status"):return {}
+ var state:Variant=host.call("campaign_status")
+ return state if state is Dictionary else {}
+
+func _campaign_phone_reachable()->bool:
+ if tool!="phone" or not is_instance_valid(t.supply) or not is_instance_valid(t.supply.props):return false
+ var phone:Node3D=t.supply.props.phone
+ if not is_instance_valid(phone) or not is_instance_valid(t.camera):return false
+ if is_instance_valid(walk) and walk.active:
+  if walk.outdoor:return false
+  var offset:Vector3=phone.global_position-walk.body.global_position
+  if Vector2(offset.x,offset.z).length_squared()>1.25*1.25:return false
+ return t.camera.global_position.distance_squared_to(phone.global_position)<=4.
+
+func _campaign_phone_action()->bool:
+ var state:=_campaign_phone_status()
+ if not bool(state.get("active",false)):return false
+ # During a short phone conversation the receiver is already occupied.
+ if t.has_meta("campaign_phone_busy"):return true
+ var incoming:=str(state.get("phase",""))=="ringing"
+ var reporting:=bool(state.get("due_report",false))
+ if not incoming and not reporting:return false
+ if not _campaign_phone_reachable():return true
+ var host:Variant=t.get("card_book_board")
+ var action:="campaign_answer_phone" if incoming else "campaign_report"
+ if host.has_method(action) and bool(host.call(action)):
+  # Lock the shared receiver immediately: a second tap between the HUD's
+  # updates cannot skip the assignment and report on the same handset.
+  t.set_meta("campaign_phone_pending","answer" if incoming else "report")
+  t.set_meta("campaign_phone_busy",true)
+  refresh()
+ return true
+
 func _activate()->void:
  if t.tea.phase=="sip":return
  if t.view_in_motion or t._guard_asleep():return
@@ -489,6 +526,7 @@ func _activate()->void:
   t.open_card_games("library");return
  if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
   t.answer_shift_phone();return
+ if tool=="phone" and _campaign_phone_action():return
  if t.night.finished:
   if tool=="door" and is_instance_valid(walk) and walk.active:walk.toggle_door()
   return
@@ -519,6 +557,10 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if tool=="phone" and secondary.text=="Заказать":
+  if t.view_in_motion or t._guard_asleep() or t.night.finished or t.has_meta("campaign_phone_busy") or not _campaign_phone_reachable():return
+  if is_instance_valid(walk) and walk.active:walk.suspend()
+  _remember();t.supply.show_mode("phone");return
  if tool.begins_with("int_slot_") and secondary.text=="Учебник" and is_instance_valid(t.intellectual_venue):
   t.intellectual_venue.open_slot_book(tool);return
  if secondary.text=="Разложить игру" and is_instance_valid(t.intellectual_venue):
@@ -660,6 +702,14 @@ func refresh()->void:
  # the empty part of the view. This is decided before check-in overrides.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":
   alternate="Встать"
+ if active and tool=="phone":
+  var state:=_campaign_phone_status()
+  if t.has_meta("campaign_phone_busy"):
+   caption="Телефон занят";alternate=null
+  elif str(state.get("phase",""))=="ringing":
+   caption="Снять трубку";alternate=null
+  elif bool(state.get("due_report",false)):
+   caption="Отзвониться";alternate="Заказать"
  if waiting:
   if not tool.begins_with("int_slot_"):alternate=null
   if tool in NO_CHECKIN_CONTEXT or (tool=="dog" and not moving):caption="Начните смену!"
