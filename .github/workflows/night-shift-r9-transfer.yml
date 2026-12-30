@@ -1,0 +1,182 @@
+name: Night Shift | materialize verified R9 and release 0.2.2
+on:
+  push:
+    branches: ['qa/ns-r9-release-transfer']
+    paths: ['.github/workflows/night-shift-r9-transfer.yml']
+permissions:
+  contents: write
+  actions: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+          fetch-depth: 70
+      - name: Materialize reviewed 20-file overlay
+        run: |
+          set -euo pipefail
+          [[ "$(git merge-base HEAD 9dd2f13a2b56b50a15ae6cf1cddedadc173a3758)" == 9dd2f13a2b56b50a15ae6cf1cddedadc173a3758 ]]
+          cat qa-r7/payload-*.b64 | base64 -d > "$RUNNER_TEMP/r7.tar.gz"
+          printf '%s  %s\n' 8c54875cc63ce8b53227564f3b94fecc3e4ed68dee17d0edae828978db8602a2 "$RUNNER_TEMP/r7.tar.gz" | sha256sum -c
+          python3 - "$RUNNER_TEMP/r7.tar.gz" <<'PY'
+          import tarfile,pathlib,sys
+          with tarfile.open(sys.argv[1]) as t:
+              entries=t.getmembers()
+              assert len(entries)==20
+              for f in entries:
+                  p=pathlib.PurePosixPath(f.name)
+                  assert f.isfile() and not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests')
+              t.extractall('.',filter='data')
+          PY
+      - name: Apply exact frozen geometry and original collision shapes
+        run: |
+          set -euo pipefail
+          cat qa-r7/geometry-[0-9][0-9].b64 | base64 -d > "$RUNNER_TEMP/geom.tar"
+          printf '%s  %s\n' 65f874e5d6b599a351854f60dd392f106dbb47cbe2fe60e3a70aece87ec727b6 "$RUNNER_TEMP/geom.tar" | sha256sum -c
+          cat qa-r7/geometry-fix-*.b64 | base64 -d > "$RUNNER_TEMP/geom-fix.tar"
+          printf '%s  %s\n' fe6ce507676e2c5bfbe9bba37c80db577858aa5e5f55a4f891091391d0679d0b "$RUNNER_TEMP/geom-fix.tar" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/geom" "$RUNNER_TEMP/geom-fix"
+          python3 - "$RUNNER_TEMP/geom.tar" "$RUNNER_TEMP/geom" "$RUNNER_TEMP/geom-fix.tar" "$RUNNER_TEMP/geom-fix" <<'PY'
+          import tarfile,pathlib,sys,json,subprocess,hashlib,os,tempfile
+          out=pathlib.Path(sys.argv[2])
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          with tarfile.open(sys.argv[1]) as t:
+              entries=t.getmembers()
+              for e in entries:
+                  assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                  assert e.isfile() or e.isdir()
+              t.extractall(out,filter='data')
+          m=json.loads((out/'manifest.json').read_text())
+          assert m['expected_sha']=='9dd2f13a2b56b50a15ae6cf1cddedadc173a3758' and len(m['files'])==25
+          fix=pathlib.Path(sys.argv[4])
+          with tarfile.open(sys.argv[3]) as t:
+              for e in t.getmembers():
+                  assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                  assert e.isfile() or e.isdir()
+              t.extractall(fix,filter='data')
+          fm=json.loads((fix/'manifest.json').read_text())
+          corrected={'assets/jobs/guard/keeper-tea-counter-r11.glb','assets/jobs/guard/supply/cabinet-r11.glb'}
+          assert fm['expected_sha']==m['expected_sha'] and {r['path'] for r in fm['files']}==corrected
+          rows=[(r,out) for r in m['files'] if r['path'] not in corrected]+[(r,fix) for r in fm['files']]
+          assert len(rows)==25
+          for r,origin in rows:
+              p=pathlib.Path(r['path']); assert not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests','tools','docs')
+              source=origin/r['blob']; assert sha(source)==r['blob_sha256']
+              if r['original_sha256']: assert p.is_file() and sha(p)==r['original_sha256'],str(p)
+              else: assert not p.exists(),str(p)
+              p.parent.mkdir(parents=True,exist_ok=True)
+              fd,name=tempfile.mkstemp(dir=p.parent);os.close(fd);tmp=pathlib.Path(name)
+              cmd=['zstd','-q','-d','-f']
+              if r['codec']=='zstd-delta':cmd+=['--patch-from='+str(p)]
+              else:assert r['codec']=='zstd'
+              subprocess.run(cmd+[str(source),'-o',str(tmp)],check=True)
+              assert tmp.stat().st_size==r['size'] and sha(tmp)==r['sha256']
+              tmp.chmod(0o755 if r['mode']=='100755' else 0o644);os.replace(tmp,p)
+          print('Verified and applied all 25 geometry changes')
+          PY
+      - name: Apply exact R8 surface, lighting, models and district overlay
+        run: |
+          set -euo pipefail
+          [[ "$(git merge-base HEAD 868493cb93d7602f060a87f1d42b22b669d52bc0)" == 868493cb93d7602f060a87f1d42b22b669d52bc0 ]]
+          cat qa-r8/payload-*.b64 | base64 -d > "$RUNNER_TEMP/r8.tar"
+          cat qa-r8/supp-*.b64 | base64 -d > "$RUNNER_TEMP/r8-supp.tar"
+          printf '%s  %s\n' 3d0bfe1f76f6b1d5dab42049296ba49b5c096115c0006675338cb6e2aac3361b "$RUNNER_TEMP/r8.tar" 898d076af080df01f57c8f3727e6dd2a4d6e7538570f86995f1ba1a09f1d72a2 "$RUNNER_TEMP/r8-supp.tar" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/r8" "$RUNNER_TEMP/r8-supp"
+          python3 - "$RUNNER_TEMP/r8.tar" "$RUNNER_TEMP/r8" "$RUNNER_TEMP/r8-supp.tar" "$RUNNER_TEMP/r8-supp" <<'PY'
+          import tarfile,pathlib,sys,json,subprocess,hashlib,os,tempfile
+          def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+          seen=set()
+          for archive,loc,count in [(sys.argv[1],sys.argv[2],48),(sys.argv[3],sys.argv[4],8)]:
+              out=pathlib.Path(loc)
+              with tarfile.open(archive) as t:
+                  for e in t.getmembers():
+                      assert e.name in ('manifest.json','blobs') or e.name.startswith('blobs/') and len(pathlib.PurePosixPath(e.name).parts)==2
+                      assert e.isfile() or e.isdir()
+                  t.extractall(out,filter='data')
+              m=json.loads((out/'manifest.json').read_text())
+              assert m['expected_sha']=='868493cb93d7602f060a87f1d42b22b669d52bc0' and len(m['files'])==count
+              for r in m['files']:
+                  p=pathlib.Path(r['path']); assert not p.is_absolute() and '..' not in p.parts and p.parts[0] in ('assets','scripts','tests','tools','docs') and str(p) not in seen
+                  seen.add(str(p))
+                  source=out/r['blob']; assert sha(source)==r['blob_sha256']
+                  if r['original_sha256']: assert p.is_file() and sha(p)==r['original_sha256'],str(p)
+                  else: assert not p.exists(),str(p)
+                  p.parent.mkdir(parents=True,exist_ok=True)
+                  fd,name=tempfile.mkstemp(dir=p.parent);os.close(fd);tmp=pathlib.Path(name)
+                  cmd=['zstd','-q','-d','-f']
+                  if r['codec']=='zstd-delta':cmd+=['--patch-from='+str(p)]
+                  else:assert r['codec']=='zstd'
+                  subprocess.run(cmd+[str(source),'-o',str(tmp)],check=True)
+                  assert tmp.stat().st_size==r['size'] and sha(tmp)==r['sha256']
+                  tmp.chmod(0o755 if r['mode']=='100755' else 0o644);os.replace(tmp,p)
+          print('Verified and applied all',len(seen),'R8 files')
+          PY
+      - name: Apply exact R9 reflected water correction and real standing view
+        run: |
+          set -euo pipefail
+          [[ "$(git merge-base HEAD c35c9540e0ff662e8ccebb410e01265ede0eaad9)" == c35c9540e0ff662e8ccebb410e01265ede0eaad9 ]]
+          printf '%s  %s\n' 74eec7242a7b9ca6930abcd90675c489a9d21b48e13c92c1f4b233b0d884d7bb tests/nightshift/art_capture.gd 96fe6b8af12e1b5d0c9f3be1071294094a905cef10d41561a2eeb52f383015e1 scripts/jobs/guard_wet_ground_r11.gdshader | sha256sum -c
+          patch --batch -p1 -i qa-r9/art_capture.gd.patch
+          patch --batch -p1 -i qa-r9/guard_wet_ground_r11.gdshader.patch
+          printf '%s  %s\n' 0fa8b9b7d05d9259b951b2b98cee350f8fdc719bd540934312959b5ac493cba8 tests/nightshift/art_capture.gd a9669cb658e311e3974ca798ec96a6b6f23ec6dcd1e1718ba4a1ead6151abf0e scripts/jobs/guard_wet_ground_r11.gdshader | sha256sum -c
+      - name: Commit only reviewed runtime and QA files to main
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == CanisLegatus/beaver-mayhem-night-shift ]]
+          [[ "$GITHUB_REF" == refs/heads/qa/ns-r9-release-transfer ]]
+          git fetch origin refs/heads/main
+          [[ "$(git rev-parse FETCH_HEAD)" == 6345fa6c5c8132809e95f7586ab11252f28ecf21 ]]
+          work="$RUNNER_TEMP/ns-main"
+          git worktree add --detach "$work" 6345fa6c5c8132809e95f7586ab11252f28ecf21
+          python3 - "$work" "$RUNNER_TEMP" <<'PY'
+          import json,tarfile,pathlib,subprocess,re,shutil,sys,hashlib
+          src=pathlib.Path.cwd()
+          dest=pathlib.Path(sys.argv[1])
+          temp=pathlib.Path(sys.argv[2])
+          paths=set()
+          with tarfile.open(temp/'r7.tar.gz') as t:
+              paths.update(r.name for r in t.getmembers())
+          for bundle in ('geom','geom-fix','r8','r8-supp'):
+              paths.update(r['path'] for r in json.loads((temp/bundle/'manifest.json').read_text())['files'])
+          paths.update(('tests/nightshift/art_capture.gd','scripts/jobs/guard_wet_ground_r11.gdshader','tests/guard_free_look.gd'))
+          assert 50 <= len(paths) <= 104,len(paths)
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          for f in sorted(paths):
+              rel=pathlib.PurePosixPath(f)
+              assert not rel.is_absolute() and '..' not in rel.parts and rel.parts[0] in ('assets','scripts','tests','tools','docs'),f
+              p=src/f; q=dest/f
+              assert p.is_file() and not p.is_symlink(),f
+              q.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copy2(p,q)
+              assert sha(p)==sha(q)
+          project=dest/'project.godot'
+          s=project.read_text()
+          s,n=re.subn(r'^config/version="0\.2\.1"$','config/version="0.2.2"',s,flags=re.M)
+          assert n==1;project.write_text(s)
+          preset=dest/'export_presets.cfg'
+          s=preset.read_text()
+          s,n=re.subn(r'^version/code=3$','version/code=4',s,flags=re.M)
+          assert n==1;preset.write_text(s)
+          request=dest/'tools/release/release-request.json'
+          assert json.loads(request.read_text())=={'version':'0.2.1','tag':'v0.2.1','android_code':3,'publish':True}
+          request.write_text(json.dumps({'version':'0.2.2','tag':'v0.2.2','android_code':4,'publish':True},separators=(',',':'))+'\n')
+          paths.update(('project.godot','export_presets.cfg','tools/release/release-request.json'))
+          subprocess.run(['git','-C',str(dest),'add','-f','--',*sorted(paths)],check=True)
+          changed=set(subprocess.check_output(['git','-C',str(dest),'diff','--cached','--name-only','-z']).decode().strip('\0').split('\0'))
+          assert changed <= paths and {'project.godot','export_presets.cfg','tools/release/release-request.json'} <= changed
+          print('Reviewed files:',len(paths),'changed:',len(changed))
+          PY
+          git -C "$work" diff --cached --stat
+          git -C "$work" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Night Shift 0.2.2: corrected wide viewport, lighting and stylized visual R7-R9'
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == 6345fa6c5c8132809e95f7586ab11252f28ecf21 ]]
+          git -C "$work" push origin HEAD:refs/heads/main
+          git -C "$work" rev-parse HEAD
+      - name: Dispatch automatic signed quick release on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run night-shift-android-smoke.yml --repo "$GITHUB_REPOSITORY" --ref main -f publish=true -f unsigned_handoff=false -f quick_release=true
