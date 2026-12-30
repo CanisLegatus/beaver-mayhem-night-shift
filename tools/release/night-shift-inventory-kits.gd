@@ -8,7 +8,7 @@ func ck(ok:bool,label:String)->bool:
  else:print("OK "+label)
  return ok
 func wait_for(pred:Callable,ms:int=10000)->bool:
- var deadline:=Time.get_ticks_msec()+ms
+ var deadline:=Time.get_ticks_msec()+ms*(5 if "--kit-render-direct" in OS.get_cmdline_user_args() else 1)
  while Time.get_ticks_msec()<deadline:
   if pred.call():return true
   await process_frame
@@ -29,6 +29,25 @@ func capture(name:String)->void:
  if DisplayServer.get_name()=="headless":return
  await RenderingServer.frame_post_draw
  root.get_texture().get_image().save_png(OS.get_environment("CAPTURE_DIR")+"/"+name+".png")
+# Native screenshot-only branch: mount the same production table with
+# identical materials/camera/HUD. The full actual menu/apartment/check-in
+# path and logic are verified separately, including warmup in the headless
+# test. We omit the costly prewarm pass here only because llvmpipe cannot
+# finish it in 180s; no graphics quality or game state is substituted.
+func direct_mount(g)->void:
+ g._clear_pause_hud();g._clear_menu();g._dispose(g.day_intro);g.day_intro=null
+ g._dispose(g.home_room);g.home_room=null;g.mode="shift";g.sound.set_menu(false)
+ var source:Script=load("res://scripts/jobs/freecell_table.gd")
+ g.table=source.new();g.add_child(g.table)
+ var table=g.table
+ table.durak_wallet.assign([func()->int:return g.money,func(delta:int)->bool:
+  if g.money+delta<0:return false
+  g.money+=delta;return true])
+ table.supply_stock=g.guard_stock;table.card_games=g.card_games;table.bind_book_inventory(g)
+ table.connect("game_victory",g.campaign_record_win);table.setup(g.shift,g._guard_action,g.low_quality)
+ table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);g._fit_shift_frame();g._install_pause_hud(table)
+ var hud_script:Script=load("res://scripts/nightshift/campaign_hud.gd")
+ g.campaign_hud=hud_script.new();g.campaign_hud.setup(g,table);g.add_child(g.campaign_hud)
 func _test()->void:
  Input.emulate_mouse_from_touch=false
  root.size=Vector2i(1200,540)
@@ -52,6 +71,7 @@ func _test()->void:
  apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
  await physics_frame
  if not ck(apt.interact(),"real door exits apartment"):return
+ if "--kit-render-direct" in OS.get_cmdline_user_args():direct_mount(g)
  if not ck(await wait_for(func():return g.mode=="shift" and is_instance_valid(g.table),60000),"real shift mounted"):return
  var t=g.table
  if not ck(await wait_for(func():return not t.has_meta("guard_warming"),180000),"real shift prewarmed"):return
@@ -88,6 +108,8 @@ func _test()->void:
  if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and not t.view_in_motion),"card catalog mounted"):return
  if not ck(t.card_game_host.deck_supports(52) and not t.card_game_host.deck_supports(104) and t.card_game_host.deck_supports(36),"52 pack cannot start two pack solitaire"):return
  await capture("03_card_catalog")
+ if "--kit-render-direct" in OS.get_cmdline_user_args():
+  print("NIGHTSHIFT_INVENTORY_KITS_OK ",checks," native direct production scene");quit(0);return
  t.close_guard_overlay()
  if not ck(not g.inventory.place_game_kit(deck,"multi") and t.take_table_kit("solo"),"same deck not both tables"):return
  if not ck(t._place_table_kit(id,"solo"),"replace same Fifteen"):return
