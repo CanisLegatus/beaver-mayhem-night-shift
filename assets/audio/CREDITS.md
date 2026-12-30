@@ -160,3 +160,8 @@ The cabinet, drawers and rotary-dial mechanical accent reuse in-project Kenney C
 - Bryan C. Smith, [Common Raccoon, iNaturalist #377963674](https://www.inaturalist.org/observations/377963674), sound 2055778, CC BY 4.0. Four edited short chitter/vocalization clips.
 - John Schmidt (“John”), [Common Raccoon, iNaturalist #234473075](https://www.inaturalist.org/observations/234473075), sound 1155835, CC BY 4.0. One edited vocalization clip.
 - Edits include trim, mono conversion, EQ, noise reduction, level and fades. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+
+## Night Shift main menu (v0.2.3)
+
+- **Ruskerdax — Moil**. [Original author's upload](https://opengameart.org/content/moil), [CC0 1.0 Public Domain Dedication](https://creativecommons.org/publicdomain/zero/1.0/). Slow dark jazz with Rhodes piano, bass, drums and baritone sax. Original MP3 SHA-256 `d496edafbca02a2a84ae1150e11b2e4d46b8a15e2ee081a676d1ae3ce996dc25`; converted to stereo 44.1 kHz Ogg Vorbis, no added audio.
