@@ -12,6 +12,9 @@ var host:Node
 var anchor:Node3D
 var parked_host:Node
 var parked_anchor:Node3D
+var multi_host:Node
+var multi_anchor:Node3D
+var active_table:="solo"
 var held_id:=""
 var pending_practice_id:=""
 var _target_cache:Dictionary={}
@@ -49,38 +52,27 @@ var book_gesture_origin:="outside"
 var book_controls:Array[Control]=[]
 func setup(table,store:Dictionary)->void:
  t=table;data=store
- Store.ensure_collection(data,"guard")
- if is_instance_valid(t.card_book_board):
-  var selected:String=t.card_book_board.intellectual_selected()
-  if data.instances.has(selected) and data.instances[selected].location=="inventory":held_id=selected
- var resource="res://scripts/intellectual/shared/cabinet.gd"
- if ResourceLoader.exists(resource):
-  cabinet=load(resource).new()
-  t.space.add_child(cabinet)
-  cabinet.position=Vector3(2.60,.82,-3.75)
-  cabinet.rotation.y=-PI*.5
-  cabinet.setup(data,"guard")
-  t.cozy.mark_room(cabinet)
- var on_desk:=Store.at(data,"guard","workbench")
- if not on_desk.is_empty():
-  if has_carry() and held_id!=String(on_desk.id):pending_practice_id=held_id
-  held_id=String(on_desk.id)
-  _restore_parked.call_deferred()
-func _restore_parked()->void:
- var r:=Store.at(data,"guard","workbench")
- if r.is_empty() or is_instance_valid(parked_host) or is_instance_valid(host):return
+ _restore_parked.call_deferred("solo")
+ _restore_parked.call_deferred("multi")
+func _restore_parked(kind:String="solo")->void:
+ var r:=Store.at(data,"guard","workbench" if kind=="solo" else "multi")
+ if r.is_empty() or is_instance_valid(host) and host.instance_id==r.id:return
+ if kind=="solo" and is_instance_valid(parked_host) or kind=="multi" and is_instance_valid(multi_host):return
  var row:=Registry.row(r.game)
  var size:=Vector2(float(row.extent[0]),float(row.extent[1]))
- size*=minf(1.,minf(1.8/size.x,.78/size.y))
- parked_anchor=Node3D.new();parked_anchor.name="ParkedIntellectualBoard";t.space.add_child(parked_anchor);parked_anchor.position=Vector3(0,.808,-3.865)
- _hide_old_cards()
- parked_host=Host.new();parked_host.setup(data,String(r.id),parked_anchor,t.camera,size)
- parked_host.set_focus(false);add_child(parked_host)
- var saved_host:=parked_host
+ size*=minf(1.,minf((1.8 if kind=="solo" else .62)/size.x,.78/size.y))
+ var world_anchor:=Node3D.new();world_anchor.name="ParkedIntellectualBoard";t.space.add_child(world_anchor)
+ world_anchor.position=Vector3(0,.808,-3.865) if kind=="solo" else Vector3(1.65,.448,-2.25)
+ if kind=="solo":_hide_old_cards()
+ var saved_host:=Host.new();saved_host.setup(data,String(r.id),world_anchor,t.camera,size)
+ saved_host.set_focus(false);add_child(saved_host)
+ if kind=="solo":parked_anchor=world_anchor;parked_host=saved_host
+ else:multi_anchor=world_anchor;multi_host=saved_host
  saved_host.ready_for_play.connect(func():
   if is_instance_valid(saved_host) and is_instance_valid(saved_host.surface):
    t.cozy.mark_room(saved_host.surface)
    if host==saved_host:_reframe_table.call_deferred())
+
 func _hide_old_cards()->void:
  if _board_hidden:return
  _board_was_visible=t.board_space.visible;_board_hidden=true
@@ -88,65 +80,37 @@ func _hide_old_cards()->void:
 func _restore_old_cards()->void:
  if not _board_hidden:return
  t.board_space.visible=_board_was_visible;_board_hidden=false
-func _clear_parked()->void:
- if is_instance_valid(parked_host):parked_host.suspend();parked_host.queue_free()
- if is_instance_valid(parked_anchor):parked_anchor.queue_free()
- parked_host=null;parked_anchor=null
- _restore_old_cards()
-func targets()->Dictionary:
- if not is_instance_valid(cabinet):return {}
- if not _targets_dirty:return _target_cache
- _target_cache={}
- var source:Dictionary=cabinet.targets()
- for key:String in source:
-  if not cabinet.instance_for(key).is_empty() or can_return_at(key):_target_cache[key]=source[key]
- _targets_dirty=false
- return _target_cache
-func can_return_at(key:String)->bool:
- if not has_carry() or not is_instance_valid(cabinet):return false
- return key=="int_slot_"+String(_record(held_id).game) and cabinet.instance_for(key).is_empty()
+func _clear_parked(kind:String="solo")->void:
+ var old:Node=parked_host if kind=="solo" else multi_host
+ var node:Node3D=parked_anchor if kind=="solo" else multi_anchor
+ if is_instance_valid(old):old.suspend();old.queue_free()
+ if is_instance_valid(node):node.hide();node.queue_free()
+ if kind=="solo":
+  parked_host=null;parked_anchor=null
+  _restore_old_cards()
+ else:multi_host=null;multi_anchor=null
+func targets()->Dictionary:return {}
+func can_return_at(_key:String)->bool:return false
+
 func _record(id:String)->Dictionary:return data.get("instances",{}).get(id,{})
-func title_for(key:String)->String:
- if not is_instance_valid(cabinet):return ""
- var r:=_record(cabinet.instance_for(key))
- return String(Registry.row(String(r.get("game",""))).get("title",""))
+func title_for(_key:String)->String:return ""
 func has_carry()->bool:return not held_id.is_empty() and not _record(held_id).is_empty()
-func held_ready()->bool:
- return has_carry() and String(Registry.row(_record(held_id).game).get("placement",""))=="held"
-func select_slot(key:String)->bool:
- if not is_instance_valid(cabinet):return false
- var id:String=cabinet.instance_for(key)
+func held_ready()->bool:return false
+func select_slot(_key:String)->bool:return false
+func return_to_cabinet()->bool:return false
+func open_kit(id:String,kind:String)->bool:
  var r:=_record(id)
- if r.is_empty():return false
- if has_carry() and _record(held_id).get("location","")!="inventory":return false
- if not Store.move(data,id,"inventory",""):return false
- held_id=id;cabinet.refresh();_targets_dirty=true
- if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(id)
- t._set_notice("Взято: "+String(Registry.row(r.game).title),t.AQUA)
- if Registry.row(r.game).placement=="held":return open_carried()
- t._set_notice("Подойдите к рабочему столу, чтобы разложить игру.",t.AQUA)
- return true
-func return_to_cabinet()->bool:
- if not has_carry():return false
- var r:=_record(held_id)
- if not Store.move(data,held_id,"guard","cabinet:"+r.game):
-  if not Store.move(data,held_id,"inventory",""):return false
- _clear_parked()
- held_id="";_targets_dirty=true
- if not pending_practice_id.is_empty() and _record(pending_practice_id).get("location","")=="inventory":held_id=pending_practice_id
- pending_practice_id=""
- if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(held_id)
- if is_instance_valid(cabinet):cabinet.refresh()
- return true
+ if r.is_empty() or r.location!="guard" or r.anchor!=("workbench" if kind=="solo" else "multi"):return false
+ held_id=id;active_table=kind
+ return open_carried()
+
 func open_carried()->bool:
  if not has_carry() or t.checkin_waiting() or t.night.finished or t._guard_asleep() or t.guard_overlay_open() or t.salt.aimed or t.view_in_motion:return false
  var r:=_record(held_id)
  var row:=Registry.row(r.game)
  var is_held:bool=row.placement=="held"
  if not is_held:
-  if not t.is_at_table():return false
-  if r.location!="guard" or r.anchor!="workbench":
-   if not Store.move(data,held_id,"guard","workbench"):return false
+  if r.location!="guard" or r.anchor!=("workbench" if active_table=="solo" else "multi"):return false
  pos_before=t.camera.transform;fov_before=t.camera.fov;look_before=t.head_look.looking
  walking_before=is_instance_valid(t.head_look.walk) and t.head_look.walk.active
  if walking_before:t.head_look.walk.suspend()
@@ -160,9 +124,9 @@ func open_carried()->bool:
   t.camera.add_child(anchor);anchor.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0,0,-.38))
   focus_pose=pos_before;focus_fov=fov_before
  else:
-  t.space.add_child(anchor);anchor.position=Vector3(0,.808,-3.865)
-  var scale_factor:=minf(1.,minf(1.8/size.x,.78/size.y));size*=scale_factor
-  _hide_old_cards()
+  t.space.add_child(anchor);anchor.position=Vector3(0,.808,-3.865) if active_table=="solo" else Vector3(1.65,.448,-2.25)
+  var scale_factor:=minf(1.,minf((1.8 if active_table=="solo" else .62)/size.x,.78/size.y));size*=scale_factor
+  if active_table=="solo":_hide_old_cards()
   var aim:Vector3=anchor.position
   focus_fov=51.
   var height:=maxf(.60,size.y*.60/tan(deg_to_rad(focus_fov*.5)))
@@ -171,8 +135,14 @@ func open_carried()->bool:
   _camera_focus(focus_pose,focus_fov)
  glance_pose=pos_before;glancing=false;_glance_departed=false
  if r.game=="domino" and r.get("state")==null and not r.has("initial_options"):r.initial_options={"zhuchka":true}
- if is_instance_valid(parked_host) and parked_host.instance_id==held_id:
-  anchor.queue_free();anchor=parked_anchor;host=parked_host;parked_host=null;parked_anchor=null;host.set_focus(true)
+ var prior:Node=parked_host if active_table=="solo" else multi_host
+ if is_instance_valid(prior) and prior.instance_id==held_id:
+  anchor.queue_free();anchor=parked_anchor if active_table=="solo" else multi_anchor;host=prior
+  if active_table=="solo":parked_host=null;parked_anchor=null
+  else:multi_host=null;multi_anchor=null
+  if is_held:
+   anchor.reparent(t.camera,false);anchor.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0,0,-.38));anchor.show()
+  host.set_focus(true)
  else:
   host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
  host.allow_wagers=t.campaign_allows_wagers()
@@ -204,16 +174,10 @@ func open_carried()->bool:
  return true
 func take_current()->void:
  if not is_instance_valid(host) or host.busy() or not has_carry():return
- var id:=held_id
+ var kind:=active_table
  t.close_guard_overlay()
- if not Store.move(data,id,"inventory",""):return
- _clear_parked()
- _targets_dirty=true
- if not pending_practice_id.is_empty() and _record(pending_practice_id).get("location","")=="inventory":
-  held_id=pending_practice_id;pending_practice_id=""
- else:held_id=id
- if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(held_id)
- t._set_notice("Предмет в сумке. Его можно отнести в шкаф.",t.AQUA)
+ t.take_table_kit(kind)
+
 func _reframe_table()->void:
  if not is_instance_valid(host) or not is_instance_valid(host.surface) or not is_instance_valid(anchor) or anchor.get_parent()!=t.space or glancing:return
  var boxes:Array[AABB]=[]
@@ -356,29 +320,11 @@ func _process(_dt:float)->void:
   need=maxf(need,p.z-book_anchor.position.z+maxf(absf(p.x)/(aspect*tan_half*.94),absf(p.y)/(tan_half*.92)))
  book_anchor.position.z=-maxf(need,.25)
 func _exercise(ex:Dictionary)->void:
+ # A book never spawns a physical kit. Only the player's existing object may
+ # be placed and used; reading instructions cannot mint free inventory.
  var game:=str(ex.get("game",""))
- if Registry.row(game).is_empty() or not ex.get("options",{}) is Dictionary:return
- var key:="exercise:"+game+":"+str(int(ex.get("seed",0)))+":"+str(ex.get("variant",""))+":"+str(hash(ex.get("options",{})))
- var r:Dictionary={}
- for candidate:Dictionary in data.instances.values():
-  if candidate.get("exercise_key","")==key:r=candidate;break
- if r.is_empty():
-  r=Store.create(data,"guard",key,game,int(ex.get("seed",0)))
-  if r.is_empty():return
-  r.exercise_key=key;r.initial_variant=str(ex.get("variant",""));r.initial_options=ex.get("options",{}).duplicate(true)
-  Store.move(data,String(r.id),"inventory","")
- elif r.location!="inventory":
-  t._set_notice("Это упражнение уже размещено на игровой поверхности.",t.AQUA);return
- var exercise_id:=String(r.id)
- # A printed laboratory opens a separate fixed-seed instance, not a reset
- # of the live game or an unexplained teleport from another location.
- t.close_guard_overlay()
- if is_instance_valid(t.card_book_board):t.card_book_board.intellectual_select(exercise_id)
- if has_carry() and held_id!=exercise_id:
-  pending_practice_id=exercise_id
-  t._set_notice("Упражнение в сумке. Сначала уберите текущую игру.",t.AQUA);return
- held_id=exercise_id;_targets_dirty=true
- if not open_carried():t._set_notice("Упражнение выбрано. Освободите стол и начните смену.",t.AQUA)
+ t._set_notice("Для упражнения нужен свой комплект: "+String(Registry.row(game).get("title","игра")),t.AQUA)
+
 func input(e:InputEvent)->void:
  if (not is_instance_valid(host) and not is_instance_valid(book_reader)) or t._guard_asleep() or t.view_in_motion:return
  var id:=-2;var at:=Vector2.ZERO;var press:=false;var drag:=false
@@ -456,9 +402,13 @@ func close()->void:
  if not is_instance_valid(host):return
  if t.camera_tween:t.camera_tween.kill()
  t.view_in_motion=false
+ if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.camera:
+  anchor.reparent(t.space,false);anchor.transform=Transform3D(Basis.IDENTITY,Vector3(0,.808,-3.865));anchor.show()
+  _hide_old_cards()
  if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.space:
   host.set_focus(false)
-  parked_host=host;parked_anchor=anchor
+  if active_table=="solo":parked_host=host;parked_anchor=anchor
+  else:multi_host=host;multi_anchor=anchor
  else:
   if is_instance_valid(host):host.suspend();host.queue_free()
   if is_instance_valid(anchor):anchor.queue_free()
