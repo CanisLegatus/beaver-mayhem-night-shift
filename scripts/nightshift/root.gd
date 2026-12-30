@@ -111,6 +111,9 @@ func _settings_changed(settings:Dictionary)->void:
  sound.music_muted=float(settings.get("master_volume",1.))<=0. or float(settings.get("music_volume",1.))<=0.
  low_quality=bool(settings.get("low_quality",false))
  if mode=="menu":sound.set_menu(true)
+# Explicit host contract shared by all watch foley, ambience and spatial cues.
+func guard_audio_available(owner:Control)->bool:
+ return mode=="shift" and is_instance_valid(table) and table==owner and is_instance_valid(sound) and not bool(sound.get("muted"))
 func start_shift()->void:
  if not shift.is_empty():continue_shift();return
  serial+=1
