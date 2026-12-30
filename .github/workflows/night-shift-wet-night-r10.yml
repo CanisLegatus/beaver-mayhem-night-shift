@@ -1,4 +1,4 @@
-name: Night Shift | Matched wet-night review (single-ring candidate)
+name: Night Shift | Matched wet-night review (camera vectors, timed A/B)
 on:
   push:
     branches: ['qa/ns-wet-night-r10']
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [corrected]
+        version: [baseline, corrected]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
