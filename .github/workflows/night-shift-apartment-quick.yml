@@ -1,4 +1,4 @@
-name: Night Shift | Apartment R2 visual polish and interaction proof
+name: Night Shift | Apartment R3 matched visual polish and interaction proof
 on:
   push:
     branches: ['qa/ns-apartment-025']
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: nightshift-apartment-r2-captures
+          name: nightshift-apartment-r3-captures
           path: |
             ${{ runner.temp }}/import.log
             ${{ runner.temp }}/apartment.log
