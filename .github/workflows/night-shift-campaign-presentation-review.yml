@@ -1,0 +1,51 @@
+name: Night Shift | Campaign presentation proof
+on:
+  push:
+    branches: ['qa/ns-campaign-presentation']
+    paths: ['.github/workflows/night-shift-campaign-presentation-review.yml']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import real project
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+      - name: Capture actual title and physical phone
+        run: |
+          set -euo pipefail
+          export NIGHTSHIFT_CAPTURE_DIR="$RUNNER_TEMP/captures"
+          export XDG_DATA_HOME="$RUNNER_TEMP/xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg/cache"
+          mkdir -p "$NIGHTSHIFT_CAPTURE_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+          command -v xvfb-run || sudo apt-get install -y xvfb xauth
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/capture_campaign_presentation.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/capture.log"
+          grep -Fq 'CAMPAIGN_PRESENTATION OK' "$RUNNER_TEMP/capture.log"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/01_day_title.png"
+          test -s "$NIGHTSHIFT_CAPTURE_DIR/05_report.png"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-campaign-presentation-captures
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/capture.log
+            ${{ runner.temp }}/captures
+          if-no-files-found: warn
+          retention-days: 7
