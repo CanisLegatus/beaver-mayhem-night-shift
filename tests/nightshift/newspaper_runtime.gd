@@ -79,6 +79,7 @@ func inspect(room,day:int)->bool:
  var reader=room.newspaper_reader
  var book=reader.book
  ck(book.is_inspecting(),"reuses closed Book3D")
+ ck(book.legacy_page()==0 and book.page_index==0,"new publication opens front page day "+str(day))
  await shot("02-held-day"+str(day))
  var p:Vector2=reader.get_global_rect().position+reader._physical_rect().get_center()*reader.size/Vector2(reader.viewport.size)
  await tap(p)
@@ -126,6 +127,14 @@ func run()->void:
  ck(g.mode=="apartment" and g.serial==0,"reading does not start shift")
  var progress:Dictionary=g.book_reading()
  ck(progress.get("books",{}).has("ns.newspaper.1"),"persisted issue reading progress")
+ var day1:Dictionary=progress.get("books",{}).get("ns.newspaper.1",{})
+ ck(int(day1.get("page",0))>0,"day1 page advanced independently")
+ await aim(room)
+ await tap(room.action.get_global_rect().get_center())
+ await frames(4)
+ ck(room.has_open_newspaper() and room.newspaper_reader.book.legacy_page()==int(day1.get("page",0)),"same issue reopens its saved article")
+ room.close_newspaper()
+ await frames(4)
  var inv=Inventory.new()
  inv.restore(g.inventory.snapshot())
  ck(inv.card_book_progress().get("books",{}).has("ns.newspaper.1"),"round-trip inventory preserves newspaper")
