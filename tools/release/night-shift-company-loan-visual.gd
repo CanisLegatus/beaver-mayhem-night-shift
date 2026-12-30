@@ -15,10 +15,22 @@ func _probe()->void:
  instance.shift=Night.create_shift(0,1234567+day)
  instance.shift.night[Campaign.KEY]=Campaign.create(day)
  instance._mount_shift()
- if not check(await wait_for(func():return is_instance_valid(instance.table) and not instance.table.has_meta("guard_warming"),60000),"production guard prewarm"):return
- # Use the actual terminal then normal phone call timing. No artificial
- # campaign pickup or fake item record enters the scene.
- if not await brief(instance):return
+ # Software GL on CI takes minutes to render all ~70 independent warm
+ # bearings. The headless full route covers the live lifecycle. For these
+ # two art captures alone, cancel the deferred loading veil *before* its
+ # first pass (no poses/material changes have occurred), while retaining
+ # the identical actual scene, lights, meshes, HUD and pickup code.
+ var t=instance.table
+ var warm=t.find_child("GuardShiftLoading",true,false)
+ if is_instance_valid(warm):
+  warm.free()
+  t.remove_meta("guard_warming");t.process_mode=Node.PROCESS_MODE_INHERIT
+ if not check(is_instance_valid(t) and t.is_visible_in_tree() and not t.has_meta("guard_warming"),"actual mounted guard scene, render-only warmup skipped in QA"):return
+ for i in 4:await process_frame
+ if not check(focus_terminal(t) and t.check_in(),"actual check-in"):return
+ # Capture the still-shipped kit via the normal physical action. The full
+ # headless route separately verifies telephone timing and reporting.
+
  if not await pick_company(instance,day):return
  print("NIGHT_SHIFT_COMPANY_LOAN_VISUAL_OK")
  instance.queue_free();current_scene=null
