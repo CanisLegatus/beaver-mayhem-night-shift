@@ -399,14 +399,21 @@ func _cue_db(event:String)->float:
 func _available()->bool:
  if not focused or not is_instance_valid(table) or not table.is_inside_tree() or not table.is_visible_in_tree():return false
  if not table.can_process() or get_tree().paused or bool(table.get("receipt_sent")):return false
- var page:=table.get_parent()
- if not is_instance_valid(page) or page.get("page")!="shift":return false
- var board:Variant=page.get("board")
- if not is_instance_valid(board):return false
- var game:Variant=board.get("game")
- if not is_instance_valid(game) or game.get("mode")!="jobs":return false
- var sound:Variant=game.get("sound")
- if not is_instance_valid(sound) or bool(sound.get("muted")):return false
+ var host:=table.get_parent()
+ if not is_instance_valid(host):return false
+ # Night Shift mounts the watch directly; do not require the removed
+ # global jobs page and map/board/game chain in the standalone app.
+ if host.has_method("guard_audio_available"):
+  if not bool(host.call("guard_audio_available",table)):return false
+ else:
+  # Retain the legacy nested host contract for reusable tables/fixtures.
+  if host.get("page")!="shift":return false
+  var board:Variant=host.get("board")
+  if not is_instance_valid(board):return false
+  var game:Variant=board.get("game")
+  if not is_instance_valid(game) or game.get("mode")!="jobs":return false
+  var sound:Variant=game.get("sound")
+  if not is_instance_valid(sound) or bool(sound.get("muted")):return false
  # A cue can start between mixer frames, so invalidate the idle latch here too.
  stopped_clean=false
  return true
