@@ -4,54 +4,14 @@ on:
     branches: ['qa/ns-campaign-integrated-025']
     paths: ['.github/workflows/night-shift-campaign-integrated.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  transfer:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      head: ${{ steps.merge.outputs.head }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          fetch-depth: 30
-      - name: Transfer exact isolated implementation files, not QA workflows
-        id: merge
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REPOSITORY" == CanisLegatus/beaver-mayhem-night-shift ]]
-          [[ "$GITHUB_REF" == refs/heads/qa/ns-campaign-integrated-025 ]]
-          git merge-base --is-ancestor 91f8e58dbcbbeb1f766f6b0302a9b3b44a4c67a1 HEAD
-          git fetch --no-tags origin refs/heads/qa/ns-campaign-logic-025
-          git cat-file -e 0485210a355a2cbb3ffd06f3e3e8de3960d9c317^{commit}
-          git checkout 0485210a355a2cbb3ffd06f3e3e8de3960d9c317 -- scripts/nightshift/campaign.gd scripts/nightshift/root.gd scripts/jobs/guard_shift_ledger.gd tools/release/night-shift-campaign-rules.gd tools/release/night-shift-campaign-route.gd
-          git fetch --no-tags origin refs/heads/qa/ns-campaign-victories
-          git cat-file -e 44b5aa3293e0d0b2352ac084ed4432dd29c51888^{commit}
-          git checkout 44b5aa3293e0d0b2352ac084ed4432dd29c51888 -- scripts/nightshift/victory_accent.gd scripts/jobs/freecell_table.gd scripts/cards/shared/host.gd scripts/cards/shared/stats.gd scripts/intellectual/shared/host.gd scripts/intellectual/shared/store.gd scripts/intellectual/shared/guard_venue.gd scripts/minigames/guard_durak_panel.gd scripts/minigames/guard_durak_stake.gd scripts/chess/room.gd scripts/go/room.gd scripts/billiards/room.gd scripts/twenty_one/room.gd scripts/backgammon/room.gd
-          git fetch --no-tags origin refs/heads/qa/ns-campaign-presentation
-          git cat-file -e abeac579a4f26c722c3e24ebc442341535e2bec8^{commit}
-          git checkout abeac579a4f26c722c3e24ebc442341535e2bec8 -- scripts/nightshift/day_title.gd scripts/nightshift/campaign_hud.gd scripts/jobs/guard_free_look.gd
-          git fetch --no-tags origin refs/heads/qa/ns-apartment-025
-          git cat-file -e b11977b1aa45ecb500368c034c005ff48f3992d1^{commit}
-          git checkout b11977b1aa45ecb500368c034c005ff48f3992d1 -- scripts/nightshift/apartment.gd scripts/nightshift/apartment_geometry.gd assets/nightshift/apartment/CREDITS.md assets/nightshift/apartment/clock.ogg assets/nightshift/apartment/room.ogg tests/nightshift/apartment_visual.gd
-          git diff --cached --stat
-          python3 - <<'PY'
-          import subprocess
-          expected=set('scripts/nightshift/campaign.gd scripts/nightshift/root.gd scripts/jobs/guard_shift_ledger.gd tools/release/night-shift-campaign-rules.gd tools/release/night-shift-campaign-route.gd scripts/nightshift/victory_accent.gd scripts/jobs/freecell_table.gd scripts/cards/shared/host.gd scripts/cards/shared/stats.gd scripts/intellectual/shared/host.gd scripts/intellectual/shared/store.gd scripts/intellectual/shared/guard_venue.gd scripts/minigames/guard_durak_panel.gd scripts/minigames/guard_durak_stake.gd scripts/chess/room.gd scripts/go/room.gd scripts/billiards/room.gd scripts/twenty_one/room.gd scripts/backgammon/room.gd scripts/nightshift/day_title.gd scripts/nightshift/campaign_hud.gd scripts/jobs/guard_free_look.gd scripts/nightshift/apartment.gd scripts/nightshift/apartment_geometry.gd assets/nightshift/apartment/CREDITS.md assets/nightshift/apartment/clock.ogg assets/nightshift/apartment/room.ogg tests/nightshift/apartment_visual.gd'.split())
-          actual=set(subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().strip('\0').split('\0'))
-          assert actual==expected,(expected-actual,actual-expected)
-          PY
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Integrate apartment, campaign, physical phone and victories for private QA'
-          git push origin HEAD:refs/heads/qa/ns-campaign-integrated-025
-          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
   qa:
-    needs: transfer
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ needs.transfer.outputs.head }}
           persist-credentials: false
       - name: Install checked Godot
         run: |
@@ -67,6 +27,9 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          for script in scripts/nightshift/apartment_geometry.gd scripts/nightshift/apartment.gd scripts/nightshift/victory_accent.gd scripts/nightshift/root.gd scripts/nightshift/campaign_hud.gd scripts/nightshift/day_title.gd tools/release/night-shift-campaign-route.gd; do
+            godot --headless --check-only -s "$script"
+          done
           timeout 90 godot --headless -s tools/release/night-shift-campaign-rules.gd 2>&1 | tee "$RUNNER_TEMP/rules.log"
           if grep -Eq '^FAIL|^SCRIPT ERROR|Parse Error' "$RUNNER_TEMP/rules.log"; then exit 1; fi
       - name: Real entry and legacy minigame smoke
