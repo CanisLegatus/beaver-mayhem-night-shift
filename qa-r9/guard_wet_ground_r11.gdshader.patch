@@ -1,0 +1,67 @@
+--- a/scripts/jobs/guard_wet_ground_r11.gdshader
++++ b/scripts/jobs/guard_wet_ground_r11.gdshader
+@@ -30,12 +30,15 @@
+  vec2 axis=normalize(source.xz-eye.xz+vec2(.0001));
+  vec2 side=vec2(-axis.y,axis.x);
+  vec2 diff=p.xz-hit;
+- float span=clamp(sqrt(d2)*.31,.68,2.1);
++ float span=clamp(sqrt(d2)*.37,.78,2.4);
+  float a=dot(diff,axis)/span;
+- float b=dot(diff,side)/(.22+span*.23);
+- float streak=exp2(-3.2*(a*a+b*b));
+- float lobe=pow(angle,5.)*.17+pow(angle,38.)*.32+streak*.88;
+- return lobe*strength/(1.+d2*.057);
++ float b=dot(diff,side)/(.27+span*.26);
++ float streak=exp2(-2.8*(a*a+b*b));
++ // Broad rough microfacet tail matters when the exact mirror image is
++ // below the camera frame. It still depends on reflected view angle and
++ // fades with real source distance; never a fixed painted puddle light.
++ float lobe=pow(angle,2.4)*.43+pow(angle,23.)*.28+streak*1.13;
++ return lobe*strength/(1.+d2*.10);
+ }
+ void fragment(){
+  // Respect the actual roof interior and existing rain-field extent, even
+@@ -45,8 +48,13 @@
+  float shore=length(p*vec2(.94,1.05))+.11*sin(3.*theta+patch_id)+.045*cos(7.*theta-patch_id)+.026*sin(13.*theta+patch_id*.8);
+  float flood=mix(.32,1.,sqrt(clamp(wetness,0.,1.)));
+  float edge=1.-smoothstep(.72,.96,shore/flood);
+- float film_mask=smoothstep(-.30,.60,sin(world_pos.x*3.1+sin(world_pos.z*1.1))*cos(world_pos.z*1.85+cos(world_pos.x*1.4)));
+- if (broad_wetness) edge=mix(.28,.92,film_mask);
++ // Coherent irregular pools between dry/wet concrete islands. Most of the
++ // shallow film remains thin; pooled pixels become clear and much darker
++ // when the reflected hemisphere has no lamp or bright sky.
++ float field=sin(world_pos.x*2.35+sin(world_pos.z*1.12))*cos(world_pos.z*1.41+cos(world_pos.x*.83));
++ field+=.28*sin(world_pos.x*3.67-world_pos.z*2.51);
++ float film_mask=smoothstep(.04,.48,field);
++ if (broad_wetness) edge=mix(.13,.96,film_mask);
+  // Two migrating circular wave fields, per pond phase, flattened by drying.
+  vec2 q=world_pos.xz;
+  vec2 center_a=vec2(.12,-.14)+.13*vec2(sin(patch_id),cos(patch_id));
+@@ -87,16 +95,21 @@
+  // Reflected surface is a distinct optical layer, not a fully illuminated
+  // diffuse material. Broken broad lobes show the warm paint over real cool sky.
+  // Preserve saturation and highlight rolloff instead of clipping to yellow-white.
+- warm*=.89+.19*ripple*rain_amount;
++ warm*=(.87+.23*ripple*rain_amount)*(broad_wetness?mix(.58,1.18,film_mask):1.10);
+  warm/=1.+.42*max(warm.r,max(warm.g,warm.b));
+  vec3 pool_blue=mix(vec3(.39,.51,.64),vec3(.045,.13,.245),sky_darkness);
+- vec3 cool=mix(pool_blue,sky,.58)*(.72+.38*fresnel)*(.94+.11*ripple*rain_amount);
++ vec3 cool=mix(pool_blue,sky,.68)*(.59+.48*fresnel)*(.92+.13*ripple*rain_amount);
+  float depth=broad_wetness?edge*.81:edge;
+  float reflected_lamp=clamp(g*lamp_power,0.,1.);
+- float reflection_alpha=depth*wetness*(.38+.48*fresnel+.75*reflected_lamp);
+- // Raised clear water lenses cover dry diffuse scuff a little more strongly
+- // than broad damp films; still retain pavement structure beneath.
+- if (!broad_wetness) reflection_alpha=max(reflection_alpha,edge*wetness*.68);
++ float reflection_alpha;
++ if (broad_wetness) {
++  // Deep patches visibly reflect sky and gold, thin surrounding concrete
++  // keeps its ordinary PBR scuff. Do not mix a blue veil over the entire yard.
++  reflection_alpha=wetness*(mix(.09,.74,film_mask)*(.69+.31*fresnel)
++    +reflected_lamp*.55*mix(.22,1.,film_mask));
++ } else {
++  reflection_alpha=edge*wetness*(.76+.18*fresnel+.35*reflected_lamp);
++ }
+  ALBEDO=clamp(warm+cool+flash*vec3(.14,.20,.30),vec3(0.),vec3(1.));
+  ALPHA=clamp(reflection_alpha,0.,.94);
+ }
