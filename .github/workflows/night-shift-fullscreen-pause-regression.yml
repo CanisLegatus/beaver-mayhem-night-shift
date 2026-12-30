@@ -56,3 +56,5 @@ jobs:
           retention-days: 7
 
 # Retry with explicit chapter flag and exercise ownership check.
+
+# Retry explicitly typed test coordinate.
