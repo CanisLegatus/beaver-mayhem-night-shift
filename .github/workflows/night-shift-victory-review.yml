@@ -2,7 +2,7 @@ name: Night Shift | authentic victory runtime and visual
 on:
   push:
     branches: ['qa/ns-campaign-victories']
-    paths: ['.github/workflows/night-shift-victory-review.yml','tests/nightshift/campaign_victory.gd']
+    paths: ['.github/workflows/night-shift-victory-review.yml','tests/nightshift/campaign_victory.gd','scripts/nightshift/victory_accent.gd']
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,8 @@ jobs:
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          godot --headless --check-only --script res://scripts/nightshift/victory_accent.gd 2>&1 | tee "$RUNNER_TEMP/parse.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/parse.log"; then exit 1; fi
       - name: Authentic Fifteen victory and practice wager
         run: |
           set -euo pipefail
@@ -36,6 +38,7 @@ jobs:
           mkdir -p "$NIGHTSHIFT_CAPTURE_DIR" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
           command -v xvfb-run || sudo apt-get install -y xvfb xauth
           timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s res://tests/nightshift/campaign_victory.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/capture.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/capture.log"; then exit 1; fi
           grep -Fq 'NIGHTSHIFT_VICTORY_TEST OK' "$RUNNER_TEMP/capture.log"
           test -s "$NIGHTSHIFT_CAPTURE_DIR/01_fifteen_victory.png"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
