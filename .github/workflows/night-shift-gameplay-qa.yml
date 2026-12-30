@@ -116,3 +116,5 @@ jobs:
             ${{ runner.temp }}/nightshift-qa/captures
           if-no-files-found: warn
           retention-days: 7
+
+# Trigger existing unchanged broad QA on the exact frozen final source.
