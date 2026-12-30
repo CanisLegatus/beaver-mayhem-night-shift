@@ -46,7 +46,7 @@ func refresh()->void:
  if game_id!=id or not is_instance_valid(kit):
   if is_instance_valid(kit):remove_child(kit);kit.queue_free()
   game_id=id
-  kit=Node3D.new();kit.name="DailyIssueKit";add_child(kit)
+  kit=Node3D.new();kit.name="DailyIssueKit";add_child(kit);kit.position.y=-.007
   match id:
    "fifteen":_puzzle_case()
    "cards":_card_packet()
@@ -150,6 +150,7 @@ func _box(parent:Node3D,label:String,dimensions:Vector3,at:Vector3,mat:Material,
     for axis in 3:
      var p:=inner*sign_vector;p[axis]=half[axis]*sign_vector[axis];points.append(p)
     _face(tool,points,sign_vector.normalized())
+ tool.generate_tangents()
  var node:=MeshInstance3D.new();node.name=label
  node.mesh=tool.commit();node.material_override=mat;node.position=at;parent.add_child(node)
  return node
