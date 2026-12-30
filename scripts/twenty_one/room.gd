@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
@@ -284,6 +285,7 @@ func _settle(value:String,reason:="")->void:
  if not reason.is_empty():display=reason+"  ·  "+display
  _hud(display)
  stage.set_bank(0)
+ if value=="win":VictoryAccent.show_for(self,"21 · +$%d"%amount)
 
 func _return_to_lobby()->void:
  if phase!="done":return

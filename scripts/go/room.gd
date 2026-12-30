@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
@@ -438,6 +439,7 @@ func _finish(message:String,outcome:String,result_sgf:String)->void:
  status.text=message+(" · выигрыш +$%d"%settled if outcome=="win" else (" · ставка возвращена" if outcome=="draw" else " · проигрыш −$%d"%settled))
  replay_button.show()
  history_button.disabled=false
+ if outcome=="win":VictoryAccent.show_for(self,"ГО · +$%d"%settled)
 
 func _again()->void:
  replay_button.hide()

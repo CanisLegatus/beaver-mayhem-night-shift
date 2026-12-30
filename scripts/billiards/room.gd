@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
@@ -531,8 +532,9 @@ func _respot(id:int)->void:
    return
 
 func _finish_if_won()->void:
- if rules.winner<0:return
+ if rules.winner<0 or done:return
  done=true;active=false
+ if rules.winner==0:VictoryAccent.show_for(self,"БИЛЬЯРД · +$%d"%held)
  if rules.winner==0:game.money+=held*2
  held=0
  winner.text="Победа." if rules.winner==0 else "Партия за соперником."

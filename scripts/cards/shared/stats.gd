@@ -23,9 +23,7 @@ static func note_finished(store:Dictionary,session:Dictionary)->bool:
  var row:Dictionary=store.records.get(key,{"played":0,"wins":0,"losses":0,"best_seconds":-1.,"best_moves":-1,"seconds":0.,"moves":0})
  row.played+=1
  var status:String=session.state.status
- var seat:int=session.get("human_seat",0)
- var winner:bool=status=="won" or (status=="finished" and (session.state.get("winner",-1)==seat or seat in session.state.get("winning_seats",[]) or session.state.get("winner_team",session.state.get("score",{}).get("winner_team",-1) if session.state.get("score",{}) is Dictionary else -1)==seat%2))
- if status=="finished" and session.state.get("stack") is Array and session.options.get("chips") is Array and seat<session.state.stack.size() and seat<session.options.chips.size():winner=int(session.state.stack[seat])>int(session.options.chips[seat])
+ var winner:=human_won(session)
  if winner:
   row.wins+=1
   if row.best_seconds<0. or session.elapsed<row.best_seconds:row.best_seconds=session.elapsed
@@ -34,3 +32,10 @@ static func note_finished(store:Dictionary,session:Dictionary)->bool:
  row.seconds+=session.elapsed;row.moves+=session.moves;store.records[key]=row
  session.recorded=true
  return true
+
+static func human_won(session:Dictionary)->bool:
+ var status:String=session.state.status
+ var seat:int=session.get("human_seat",0)
+ var winner:bool=status=="won" or (status=="finished" and (session.state.get("winner",-1)==seat or seat in session.state.get("winning_seats",[]) or session.state.get("winner_team",session.state.get("score",{}).get("winner_team",-1) if session.state.get("score",{}) is Dictionary else -1)==seat%2))
+ if status=="finished" and session.state.get("stack") is Array and session.options.get("chips") is Array and seat<session.state.stack.size() and seat<session.options.chips.size():winner=int(session.state.stack[seat])>int(session.options.chips[seat])
+ return winner

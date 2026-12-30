@@ -12,16 +12,20 @@ const Catalog=preload("res://scripts/cards/library/catalog.gd")
 const Reader=preload("res://scripts/cards/library/reader.gd")
 const Worker=preload("res://scripts/cards/shared/async_jobs.gd")
 const FoolFish=preload("res://scripts/cards/shared/foolfish_runtime.gd")
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 signal closed
 signal changed
 signal legacy_durak_requested
 signal legacy_freecell_requested
 signal solo_win(game:String,variant:String,mode:String,session_id:int)
+signal victory(game:String,token:String,prize:int)
 var store:Dictionary
 var location:=""
 var slot:=""
 var table_kind:="solo"
 var wallet:Array=[]
+# Preserve settlement of inherited live escrow; no new bets on assignment days.
+var allow_wagers:=true
 var legacy_freecell:=false
 var legacy_durak:=false
 # Guard opts in: closing the controls does not collect the physical solo deck.
@@ -217,7 +221,7 @@ func _select(game:String,variant:String,mode:String)->void:
  if game=="zhuchka_durak":legacy_durak_requested.emit();return
  var number:=int(catalog.get("deal_number")) if bool(catalog.get("use_deal_number")) else randi_range(0,2147483647)
  _replay_origin=String(catalog.get("replay_origin")) if mode=="replay" else "random"
- if game in ["holdem","five_card_draw"] and wallet.size()==2:
+ if game in ["holdem","five_card_draw"] and wallet.size()==2 and allow_wagers:
   _show_buyin(game,variant,mode,number);return
  _start_async(game,variant,mode,number,0)
 func _show_buyin(game:String,variant:String,mode:String,number:int)->void:
@@ -230,6 +234,7 @@ func _show_buyin(game:String,variant:String,mode:String,number:int)->void:
  play.pressed.connect(func():_start_async(game,variant,mode,number,20))
  var back:=Button.new();back.text="Назад";back.pressed.connect(_show_catalog);box.add_child(back)
 func _start_async(game:String,variant:String,mode:String,number:int,buyin:int)->void:
+ if buyin>0 and not allow_wagers:_show_error("Сегодня покер доступен только без ставки.");return
  if broker.busy():_show_error("Предыдущий расчёт ещё завершается. Вернитесь за стол через секунду.");return
  var p:=Registry.provider_for(game)
  if p==null:_show_error("Не удалось загрузить правила.");return
@@ -317,7 +322,13 @@ func _settle_result()->bool:
   var amount:int=state.stack[int(session.data.human_seat)]
   if amount<0 or not bool(wallet[1].call(amount)):return false
  record.settled=true
- if session.player_count()==1 and state.status=="won" and session.data.mode not in ["replay"]:solo_win.emit(session.data.game,session.data.variant,session.data.mode,session.data.id)
+ var authentic:=not bool(session.data.get("recorded",false)) and Stats.human_won(session.data)
+ var solo:=session.player_count()==1
+ if authentic:
+  VictoryAccent.show_for(self,String(session.desc.get("title","Карточная партия")).to_upper(),"ПАСЬЯНС СОБРАН" if solo else "ПОБЕДА")
+  if session.data.mode!="replay":
+   if solo:solo_win.emit(session.data.game,session.data.variant,session.data.mode,session.data.id)
+   victory.emit(session.data.game,"cards:%d"%int(session.data.id),15 if solo else 0)
  session.finish_once(store.statistics);record.session=session.data;store.slots[slot]=record;changed.emit();return true
 func _finish()->void:
  if session==null or session.playing():return

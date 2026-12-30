@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 signal closed
 const S=preload("res://scripts/backgammon/session.gd")
 const R=preload("res://scripts/backgammon/rules.gd")
@@ -126,6 +127,7 @@ func _move(m:Array)->void:
  if not session.play(m):return
  selected=-1;chosen_die=0;delay=.31
  _refresh(m[0],m[1]);_sound(true);_save()
+ if session.victor==R.HUMAN:VictoryAccent.show_for(self,"НАРДЫ · %d ОЧК."%session.result_points)
 
 func _process(dt:float)->void:
  if not active or not is_instance_valid(status) or session.victor!=0:return

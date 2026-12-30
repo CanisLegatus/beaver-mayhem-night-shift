@@ -173,6 +173,7 @@ func open_carried()->bool:
   anchor.queue_free();anchor=parked_anchor;host=parked_host;parked_host=null;parked_anchor=null;host.set_focus(true)
  else:
   host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
+ host.allow_wagers=t.campaign_allows_wagers()
  if t.durak_wallet.size()==2:host.wallet=[t.durak_wallet[0],func(delta:int)->bool:
   if not bool(t.durak_wallet[1].call(delta)):return false
   t.Payroll.note_wallet(t.night,"cards_cash",delta)
@@ -180,6 +181,7 @@ func open_carried()->bool:
  if not host.has_meta("guard_controls_connected"):
   host.set_meta("guard_controls_connected",true)
   host.notice.connect(func(message):t._set_notice(message,t.AQUA))
+  host.victory.connect(func(game:String,token:String,prize:int):t.game_victory.emit(game,token,prize))
   host.ready_for_play.connect(func():
    if is_instance_valid(host) and is_instance_valid(host.surface):
     t.cozy.mark_room(host.surface);_reframe_table.call_deferred())
@@ -300,7 +302,7 @@ func _domino_difficulty(variant:String,players:int)->void:
   _choice(["Новичок","Обычный","Сильный"][difficulty-1],func():_domino_stakes(variant,players,difficulty))
 func _domino_stakes(variant:String,players:int,difficulty:int)->void:
  _clear_commands()
- for amount in [0,2,5,10,20]:
+ for amount in ([0,2,5,10,20] if t.campaign_allows_wagers() else [0]):
   _choice("Без ставки" if amount==0 else "$%d"%amount,func():
    if is_instance_valid(host):host.begin(variant,{"zhuchka":true,"players":players,"difficulty":difficulty},amount))
 func _open_book()->void:
