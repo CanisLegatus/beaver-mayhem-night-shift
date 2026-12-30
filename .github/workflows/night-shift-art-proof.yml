@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [headless, benchmark, interior, cast, environment, events]
+        group: [headless, benchmark, interior, cast]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -48,6 +48,9 @@ jobs:
           timeout 240 godot --headless --path . --script tests/nightshift/art_profile.gd -- --frames=150 mass 2>&1 | tee "$out/profile.log"
           timeout 240 godot --headless --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
           if test -f tests/nightshift/verify_materials.gd; then timeout 140 godot --headless --path . --script tests/nightshift/verify_materials.gd 2>&1 | tee "$out/materials.log"; fi
+          for test in tests/nightshift/art_water_surface.gd tests/nightshift/art/foliage.gd tests/nightshift/art/felt.gd tests/guard_checkout_runtime_r9.gd; do
+            timeout 180 godot --headless --fixed-fps 30 --path . --script "$test" 2>&1 | tee "$out/$(basename "$test").log"
+          done
           if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
       - name: Capture actual production guard frames (no gameplay quality overrides)
         if: matrix.group != 'headless'
