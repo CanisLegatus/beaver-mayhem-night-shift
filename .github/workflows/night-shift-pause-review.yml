@@ -1,0 +1,53 @@
+name: Night Shift | packed pause and resume regression
+on:
+  push:
+    branches: ['qa/ns-pause-024']
+    paths: ['.github/workflows/night-shift-pause-review.yml']
+permissions:
+  contents: read
+jobs:
+  packed_audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ns-godot"
+          mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Import and export exact Android resources
+        run: |
+          set -euo pipefail
+          echo '59836dc8132a678ad657b663f3b7383818c99100eebc022a1b11f4e686812695  assets/audio/music/menu_noir.ogg' | sha256sum -c
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          godot --headless --path . --export-pack 'Android Night Shift' "$RUNNER_TEMP/ns.zip"
+      - name: Boot real packed menu and shift with audio
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/xdg"/{data,config,cache}
+          export XDG_DATA_HOME="$RUNNER_TEMP/xdg/data" XDG_CONFIG_HOME="$RUNNER_TEMP/xdg/config" XDG_CACHE_HOME="$RUNNER_TEMP/xdg/cache"
+          cd "$RUNNER_TEMP/empty"
+          timeout 300 godot --headless --max-fps 30 --main-pack "$RUNNER_TEMP/ns.zip" -s "$GITHUB_WORKSPACE/tools/release/night-shift-packed-boot.gd" -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/packed-audio.log"
+          grep -Fxq 'NIGHT_SHIFT_PACKED_AUDIO_OK' "$RUNNER_TEMP/packed-audio.log"
+          grep -Fxq 'NIGHT_SHIFT_PACKED_NEW_SHIFT_OK' "$RUNNER_TEMP/packed-audio.log"
+          grep -Fxq 'NIGHT_SHIFT_PACKED_PAUSE_OK' "$RUNNER_TEMP/packed-audio.log"
+          grep -Fxq 'NIGHT_SHIFT_PACKED_BOOT_OK' "$RUNNER_TEMP/packed-audio.log"
+          if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/packed-audio.log"; then exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: nightshift-packed-audio-proof
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/packed-audio.log
+          if-no-files-found: warn
+          retention-days: 7
