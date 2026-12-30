@@ -1,4 +1,4 @@
-name: Night Shift | real packed audio regression
+name: Night Shift | real packed audio and new shift regression
 on:
   push:
     branches: ['qa/ns-audio-023']
@@ -38,6 +38,7 @@ jobs:
           cd "$RUNNER_TEMP/empty"
           timeout 300 godot --headless --max-fps 30 --main-pack "$RUNNER_TEMP/ns.zip" -s "$GITHUB_WORKSPACE/tools/release/night-shift-packed-boot.gd" -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/packed-audio.log"
           grep -Fxq 'NIGHT_SHIFT_PACKED_AUDIO_OK' "$RUNNER_TEMP/packed-audio.log"
+          grep -Fxq 'NIGHT_SHIFT_PACKED_NEW_SHIFT_OK' "$RUNNER_TEMP/packed-audio.log"
           grep -Fxq 'NIGHT_SHIFT_PACKED_BOOT_OK' "$RUNNER_TEMP/packed-audio.log"
           if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/packed-audio.log"; then exit 1; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
