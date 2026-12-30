@@ -1,4 +1,4 @@
-name: Night Shift | Matched wet-night review
+name: Night Shift | Matched wet-night review (single-ring candidate)
 on:
   push:
     branches: ['qa/ns-wet-night-r10']
