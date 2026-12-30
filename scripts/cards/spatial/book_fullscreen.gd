@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Isolated full-screen view of the existing physical book, not a second reader.
-## Only the model is reparented; its page textures, leaf, progress and gestures
+## Only a visual mesh clone is mounted; page textures, leaf, progress and gestures
 ## remain owned by Book3D. Orthographic framing is constant during page turns.
 var book:Node3D
 var model_orbit:Node3D
@@ -43,7 +43,7 @@ func _ready()->void:
  camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.keep_aspect=Camera3D.KEEP_HEIGHT
  world.add_child(camera);camera.current=true
  stage=Node3D.new();world.add_child(stage);stage.rotation.x=PI*.5
- model_orbit.reparent(stage,false)
+ stage.add_child(model_orbit)
  input_surface=Control.new();input_surface.mouse_filter=Control.MOUSE_FILTER_STOP;input_surface.focus_mode=Control.FOCUS_ALL
  canvas.add_child(input_surface);input_surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  input_surface.gui_input.connect(_gesture);input_surface.grab_focus.call_deferred()
@@ -100,13 +100,6 @@ func _gesture(event:InputEvent)->void:
    _:return
  else:return
  input_surface.accept_event()
-
-func detach()->void:
- if is_instance_valid(model_orbit) and is_instance_valid(book):model_orbit.reparent(book,false)
- if is_instance_valid(host_window) and host_window.get_meta("nightshift_book_fullscreen",0)==_token:
-  host_window.remove_meta("nightshift_book_fullscreen")
- if get_parent()!=null:get_parent().remove_child(self)
- queue_free()
 
 func discard()->void:
  if is_instance_valid(host_window) and host_window.get_meta("nightshift_book_fullscreen",0)==_token:host_window.remove_meta("nightshift_book_fullscreen")
