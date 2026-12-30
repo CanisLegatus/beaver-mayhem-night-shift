@@ -116,6 +116,8 @@ var guard_overlay_kind:=""
 var card_games:Dictionary=CardStore.fresh()
 var card_game_host:Control
 var card_book_board:Node
+var company_cell:Node3D
+var legacy_deal_kit:=""
 var intellectual_venue:Node
 var card_library:Node3D
 var card_spatial_surface:Node3D
@@ -226,6 +228,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
   power_grid=GuardGrid.new();power_grid.setup(night,attention.state)
  _build_scene()
  _build_controls()
+ if not night.is_empty():_migrate_table_kits()
  if not night.is_empty():
   intellectual_venue=preload("res://scripts/intellectual/shared/guard_venue.gd").new();add_child(intellectual_venue)
   var intellectual_data:Dictionary=card_book_board.intellectual_store() if is_instance_valid(card_book_board) else preload("res://scripts/intellectual/shared/store.gd").fresh()
@@ -361,7 +364,7 @@ func close_guard_overlay()->bool:
  if is_instance_valid(card_game_host):
   var parked_view:Dictionary={}
   var parked_kind:=card_spatial_kind
-  if parked_kind in ["solo","multi"] and card_game_host.session!=null and card_games.slots.has("guard:"+parked_kind):
+  if parked_kind in ["solo","multi"] and card_game_host.session!=null and card_games.slots.has(_card_slot(parked_kind)):
    parked_view=card_game_host.session.observe(int(card_game_host.session.data.human_seat));parked_view.seat=card_game_host.session.data.human_seat
   card_game_host.suspend(not parked_view.is_empty());card_game_host=null
   _release_cards_spatial(not parked_view.is_empty() and parked_kind=="solo",not parked_view.is_empty() and parked_kind=="multi")
@@ -888,6 +891,9 @@ func _redraw_cards(animate:bool)->void:
    _add_card(top,i+12,0,anchors[i+12]+Vector3(0,.025,0),animate)
  for card in card_nodes:
   if not active.has(card):card_nodes[card].hide()
+ if not night.is_empty() and not legacy_kit_ready():
+  for slot in slots.values():slot.hide();slot.get_meta("stamp").hide()
+  for card in card_nodes.values():card.hide()
  status.text="В домах %d / 52   ·   Ходов %d"%[Rules.count_home(state),state.moves]
  undo_button.disabled=state.undo.is_empty()
  stack_button.disabled=selected.x<0 or selected.x>=8 or selected.y<=0 or Rules.selection(state,selected.x,selected.y-1).is_empty()
@@ -959,6 +965,7 @@ func _table_input(event:InputEvent)->void:
 
 func _activate(pos:Vector2i)->void:
  if _checkin_required():return
+ if not night.is_empty() and not legacy_kit_ready():return
  if solo_parked() or busy or state.done or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (not is_at_table() or night.finished)):return
  if pos.x<0:
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(false);return
@@ -999,6 +1006,7 @@ func _extend()->void:
 
 func _undo()->void:
  if _checkin_required():return
+ if not night.is_empty() and not legacy_kit_ready():return
  if solo_parked() or busy or deal_animation_left>0. or guard_overlay_open() or (not night.is_empty() and (state.done or night.finished)):return
  if Rules.undo(state):
   selected=Vector2i(-1,-1);hint_to=-1;_redraw_cards(true);_set_notice("Предыдущий ход отменён.",AQUA)
@@ -1265,7 +1273,7 @@ func _coffee_controls()->void:
   if notice.text=="Центр — точно. Серый — сойдёт.":_set_notice("",AQUA)
 
 func can_deal_guard()->bool:
- return night.has(Payroll.KEY) and not night.finished and not checkin_waiting() and not _guard_asleep() and not view_in_motion and is_at_table() and not guard_overlay_open() and (card_games.slots.has("guard:solo") or not state.get("dealt",true) or state.done)
+ return night.has(Payroll.KEY) and legacy_kit_ready() and not night.finished and not checkin_waiting() and not _guard_asleep() and not view_in_motion and is_at_table() and not guard_overlay_open() and (card_games.slots.has(_card_slot("solo")) or not state.get("dealt",true) or state.done)
 
 func _choose_guard_deal(level:int)->bool:
  if not can_deal_guard() or level not in [0,1,2]:return false
@@ -1322,7 +1330,8 @@ func _pick_guard_deal(level:int)->void:
  _choose_guard_deal(level)
 
 func _new_deal()->void:
- if night.has(Payroll.KEY) and card_games.slots.has("guard:solo"):
+ if night.has(Payroll.KEY) and not legacy_kit_ready():open_table_kit("solo");return
+ if night.has(Payroll.KEY) and card_games.slots.has(_card_slot("solo")):
   open_card_games("solo");return
  if night.has(Payroll.KEY):
   if _checkin_required():return
@@ -1467,7 +1476,7 @@ func _audible_watch_warning()->bool:
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
  _sync_parked_solo()
- if multi_parked() and not card_games.slots.has("guard:multi"):_clear_parked_multi()
+ if multi_parked() and not card_games.slots.has(_card_slot("multi")):_clear_parked_multi()
  # The radial HUD owns its controls. Do not transiently show legacy buttons
  # then hide them again in the same frame (visibility/layout/redraw signals).
  var modern:=is_instance_valid(head_look)
@@ -1514,7 +1523,7 @@ func _refresh_watch()->void:
  dog_button.disabled=night.finished
  var lamp_caption:="Освещение со щита"
  if lamp_button.text!=lamp_caption:lamp_button.text=lamp_caption
- var card_controls:bool=not solo_parked() and not guard_overlay_open() and at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
+ var card_controls:bool=legacy_kit_ready() and not solo_parked() and not guard_overlay_open() and at_table and (not night.has(Payroll.KEY) or state.get("dealt",true))
  if modern:card_controls=card_controls and not head_look.looking and not salt.aimed
  undo_button.visible=card_controls;stack_button.visible=card_controls
  if not modern:
@@ -1589,6 +1598,7 @@ func prepare_durak_panel()->void:
 
 func open_durak_from_stand()->void:
  if _checkin_required() or night.finished or _guard_asleep():return
+ if not _legacy_durak_ready():open_table_kit("multi");return
  if is_instance_valid(raccoons) and raccoons.busy():
   _set_notice("Жучка занята енотами.",GOLD);return
  # Opening the card activity is the explicit seat action. Release the
@@ -1610,7 +1620,7 @@ func _open_durak()->void:
  if _checkin_required():return
  if is_instance_valid(raccoons) and raccoons.busy():
   _set_notice("Жучка занята енотами.",GOLD);return
- if night.is_empty() or night.finished or night.outside or not dog_view or _guard_asleep():return
+ if night.is_empty() or night.finished or night.outside or not dog_view or _guard_asleep() or not _legacy_durak_ready():return
  _clear_parked_multi() # Only one visible board may occupy Zhuchka’s table.
  prepare_durak_panel()
  _shift_durak_camera(durak_transform)
@@ -2068,13 +2078,104 @@ func _flashlight_tick(dt:float)->void:
 func bind_book_inventory(board:Node)->void:
  card_book_board=board
 
+func _inventory():
+ return card_book_board.inventory if is_instance_valid(card_book_board) else null
+func _table_kit(kind:String)->Dictionary:
+ var inventory=_inventory()
+ return inventory.game_kit_at(kind) if inventory!=null else {}
+func _deck_on_table(kind:String)->int:
+ if _inventory()==null:return 104 # non-Night-Shift standalone fixture
+ return int(_table_kit(kind).get("deck_size",0))
+func _card_slot(kind:String)->String:
+ var kit:=_table_kit(kind)
+ return "guard:kit:%s:%s"%[String(kit.id),kind] if _deck_on_table(kind)>0 and not kit.is_empty() else "guard:"+kind
+func legacy_kit_ready()->bool:
+ if night.is_empty() or _inventory()==null:return true
+ var kit:=_table_kit("solo")
+ return int(kit.get("deck_size",0))>=52 and not String(night.get("legacy_kit_id","")).is_empty() and String(kit.id)==String(night.legacy_kit_id)
+func _legacy_durak_ready()->bool:
+ if _inventory()==null:return true
+ var kit:=_table_kit("multi")
+ return int(kit.get("deck_size",0))>=36 and not String(night.get("durak_kit_id","")).is_empty() and String(kit.id)==String(night.durak_kit_id)
+func _migrate_table_kits()->void:
+ var inventory=_inventory()
+ if inventory==null:return
+ # Only old saved live deals imply ownership. Fresh shifts start with
+ # undealt state and no fixture deck; the company delivers the mission kit.
+ for kind in ["solo","multi"]:
+  var old:="guard:"+kind
+  var legacy_live:bool=kind=="solo" and state.get("dealt",false) and String(night.get("legacy_kit_id","")).is_empty()
+  if not card_games.slots.has(old) and not legacy_live:continue
+  var kit:=_table_kit(kind)
+  if kit.is_empty():
+   var id:String=inventory.grant_game_kit("cards",false)
+   if id.is_empty() or not inventory.place_game_kit(id,kind):continue
+   kit=inventory.game_kit(id)
+  if int(kit.get("deck_size",0))<=0:continue
+  if legacy_live:night.legacy_kit_id=String(kit.id)
+  if card_games.slots.has(old):
+   card_games.slots[_card_slot(kind)]=card_games.slots[old];card_games.slots.erase(old)
+func open_table_kit(kind:String)->void:
+ if kind not in ["solo","multi"] or _checkin_required() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
+ var inventory=_inventory()
+ if inventory==null:
+  open_card_games(kind);return
+ var kit:=_table_kit(kind)
+ if not kit.is_empty():
+  if int(kit.get("deck_size",0))>0:
+   if kind=="solo" and legacy_kit_ready():
+    if is_at_table():
+     if state.done or not state.get("dealt",true):_new_deal()
+     else:_refresh_watch()
+    elif is_instance_valid(head_look.walk) and head_look.walk.can_sit():head_look.walk.sit()
+    return
+   if kind=="multi" and _legacy_durak_ready() and _has_live_deal():open_durak_from_stand();return
+   open_card_games(kind);return
+  intellectual_venue.open_kit(String(kit.id),kind);return
+ var available:Array=inventory.carried_game_kits(kind)
+ if available.is_empty():
+  _set_notice("В сумке нет подходящих игр.",GOLD);return
+ _make_guard_overlay("kit_picker",Rect2(284,86,392,362),GOLD)
+ _guard_overlay_label("РАЗЛОЖИТЬ · "+("СТОЛ" if kind=="solo" else "СТОЛ ЖУЧКИ"),Rect2(14,8,364,42),22,GOLD)
+ var scroll:=ScrollContainer.new();scroll.position=Vector2(12,56);scroll.size=Vector2(368,242);guard_overlay.add_child(scroll)
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ var choices:=VBoxContainer.new();scroll.add_child(choices);choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ for record:Dictionary in available:
+  var button:=Button.new();button.text=inventory.game_kit_title(record)+(" · выдано" if bool(record.get("loan",false)) else "")
+  button.custom_minimum_size=Vector2(0,47);choices.add_child(button);button.pressed.connect(_place_table_kit.bind(String(record.id),kind))
+ _guard_overlay_button("Закрыть",Rect2(16,310,360,40),close_guard_overlay)
+ _refresh_watch()
+func _place_table_kit(id:String,kind:String)->bool:
+ var inventory=_inventory()
+ if inventory==null or not inventory.place_game_kit(id,kind):return false
+ if guard_overlay_open():close_guard_overlay()
+ open_table_kit(kind);return true
+func take_table_kit(kind:String)->bool:
+ var inventory=_inventory()
+ var kit:=_table_kit(kind)
+ if inventory==null or kit.is_empty():return false
+ if guard_overlay_open():close_guard_overlay()
+ if not inventory.take_game_kit(String(kit.id)):return false
+ if is_instance_valid(intellectual_venue):intellectual_venue._clear_parked(kind)
+ if kind=="multi":
+  _close_durak();_clear_parked_multi()
+ elif solo_parked():
+  card_parked_solo_surface.clear();card_parked_solo_surface.hide();card_parked_solo_surface=null
+ _redraw_cards(false)
+ _set_notice("Комплект убран в сумку.",AQUA);_refresh_watch()
+ return true
 func campaign_allows_wagers()->bool:
  return not is_instance_valid(card_book_board) or not card_book_board.has_method("campaign_allows_wagers") or bool(card_book_board.campaign_allows_wagers())
 
 func open_card_games(kind:String)->void:
  if kind not in ["solo","multi","library"] or night.is_empty() or night.finished or _guard_asleep() or guard_overlay_open() or view_in_motion or salt.aimed:return
  if kind!="library" and _checkin_required():return
- if kind=="solo" and not is_at_table():return
+ if kind!="library" and _deck_on_table(kind)==0:_set_notice("Сначала положите колоду на стол.",GOLD);return
+ if kind=="solo" and not is_at_table():
+  if is_instance_valid(head_look.walk) and head_look.walk.active and head_look.walk.can_sit():
+   head_look.walk.sit()
+   camera_tween.finished.connect(func():if not guard_overlay_open():open_card_games("solo"),CONNECT_ONE_SHOT)
+  return
  if kind=="solo" and _desk_occupied_by_intellectual():return
  if kind=="multi":
   if is_instance_valid(raccoons) and raccoons.busy():
@@ -2102,7 +2203,10 @@ func open_card_games(kind:String)->void:
    if not bool(durak_wallet[1].call(delta)):return false
    Payroll.note_wallet(night,"cards_cash",delta)
    return true]
- card_game_host.setup(card_games,"guard",kind,funds,false,kind=="multi")
+ var legacy_ok:bool=kind=="solo" and (String(night.get("legacy_kit_id","")).is_empty() or legacy_kit_ready())
+ card_game_host.setup(card_games,"guard",kind,funds,legacy_ok,kind=="multi" and (String(night.get("durak_kit_id","")).is_empty() or _legacy_durak_ready()))
+ if kind!="library":
+  card_game_host.slot=_card_slot(kind);card_game_host.physical_deck_size=_deck_on_table(kind)
  card_game_host.allow_wagers=campaign_allows_wagers()
  card_game_host.keep_spatial_on_close=kind in ["solo","multi"]
  if is_instance_valid(card_book_board):card_game_host.set_book_take(Callable(card_book_board,"book_take"),Callable(card_book_board,"book_owned"),Callable(card_book_board,"book_reading"),Callable(card_book_board,"book_write_reading"))
@@ -2113,7 +2217,18 @@ func open_card_games(kind:String)->void:
  # later page changes; otherwise a second tween blocks the first HUD tap.
  card_spatial_page=String(card_game_host.get("_page"))
  card_game_host.closed.connect(close_guard_overlay)
- card_game_host.legacy_durak_requested.connect(func():close_guard_overlay();open_durak_from_stand())
+ card_game_host.legacy_freecell_requested.connect(func():
+  close_guard_overlay()
+  var kit:=_table_kit("solo")
+  if not kit.is_empty():night.legacy_kit_id=String(kit.id)
+  _redraw_cards(false)
+  if not state.get("dealt",true) or state.done:_new_deal()
+  else:_refresh_watch())
+ card_game_host.legacy_durak_requested.connect(func():
+  close_guard_overlay()
+  var kit:=_table_kit("multi")
+  if not kit.is_empty():night.durak_kit_id=String(kit.id)
+  open_durak_from_stand())
  card_game_host.solo_win.connect(func(_game:String,_variant:String,_mode:String,_id:int):
   if night.has(Payroll.KEY) and not night.finished:Payroll.note_wallet(night,"extra_cards",1))
  card_game_host.victory.connect(func(game:String,token:String,prize:int):game_victory.emit(game,token,prize))
@@ -2159,19 +2274,19 @@ func reserve_minigame_controls(nodes:Array)->void:
   if is_instance_valid(n) and n.get_parent()==self and n.get_index()<layer.get_index():move_child(n,get_child_count()-1)
 
 func _desk_occupied_by_intellectual()->bool:
- return is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.parked_host) or (is_instance_valid(intellectual_venue.anchor) and intellectual_venue.anchor.get_parent()==space))
+ return is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.parked_host) or (is_instance_valid(intellectual_venue.anchor) and intellectual_venue.active_table=="solo" and intellectual_venue.anchor.get_parent()==space))
 
 func _sync_parked_solo()->void:
  if not solo_parked():return
  # A carried intellectual game can temporarily cover this work surface;
  # don't draw two boards on top of each other. The solo record stays intact.
- if not card_games.slots.has("guard:solo"):
+ if not card_games.slots.has(_card_slot("solo")):
   card_parked_solo_surface.clear();card_parked_solo_surface.hide()
   if card_parked_solo_surface!=card_spatial_surface:card_parked_solo_surface.queue_free()
   card_parked_solo_surface=null
   if card_spatial_kind!="solo":cards.show();_redraw_cards(false)
   return
- var show_parked:=not _desk_occupied_by_intellectual()
+ var show_parked:=not _desk_occupied_by_intellectual() and _deck_on_table("solo")>0
  if card_parked_solo_surface.visible!=show_parked:card_parked_solo_surface.visible=show_parked
  if cards.visible:cards.hide()
  for slot in slots.values():
@@ -2191,7 +2306,7 @@ func _park_solo(view:Dictionary)->void:
  _sync_parked_solo()
 
 func _restore_parked_solo()->void:
- var saved:Dictionary=card_games.slots.get("guard:solo",{})
+ var saved:Dictionary=card_games.slots.get(_card_slot("solo"),{})
  if saved.is_empty():return
  var session=preload("res://scripts/cards/shared/session.gd").new()
  if not session.restore(saved.get("session")):return
@@ -2249,7 +2364,7 @@ func _clear_parked_multi()->void:
  card_parked_multi_surface=null
 
 func _restore_parked_multi()->void:
- var saved:Dictionary=card_games.slots.get("guard:multi",{})
+ var saved:Dictionary=card_games.slots.get(_card_slot("multi"),{})
  if saved.is_empty():return
  var session=preload("res://scripts/cards/shared/session.gd").new()
  if not session.restore(saved.get("session")):return
