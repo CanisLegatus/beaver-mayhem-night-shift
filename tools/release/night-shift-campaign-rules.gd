@@ -91,7 +91,7 @@ func _run()->void:
  check(Campaign.report(d2),"can report only in active watch")
  d2.finished=true
  check(Campaign.next_day(d2,2)==2 and Ledger.breakdown(d2).paid==240,"completed day2 loops and full award")
- var invalid:=d2.campaign.duplicate(true);invalid.earned+=1
+ var invalid:Dictionary=d2.campaign.duplicate(true);invalid.earned+=1
  check(not Campaign.valid(invalid),"invalid award data rejected")
 
  var legacy:Dictionary=Night.create_shift(0,9).night
