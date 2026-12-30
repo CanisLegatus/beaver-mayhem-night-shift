@@ -349,7 +349,8 @@ func _targets(picking:=false)->Dictionary:
  # the full geometry map available to inspection tools, and preserve
  # insertion order for overlapping targets (first equal score wins).
  if not omit_interior:
-  if not moving and not t.dog_view:result["desk"]=[t.board_world(Vector3(0.,.85,0.)),.24]
+  if not t.dog_view or moving:result["desk" if not moving else "table_solo"]=[t.board_world(Vector3(0.,.85,0.)),.32]
+  if is_instance_valid(t.company_cell) and is_instance_valid(t.card_book_board) and t.card_book_board.has_method("campaign_loan_record") and t.card_book_board.campaign_loan_record().get("location","")=="company":result["company_loan"]=[t.company_cell.target_position(),.24]
   result["kettle"]=[Tea.KETTLE+Vector3.UP*.15,.095]
   result["cup"]=[Tea.CUP+Vector3.UP*.05,.075]
   result["dog_cards"]=[DurakTray.SURFACE,.175]
@@ -474,6 +475,13 @@ func _activate()->void:
    t.cozy.portals.toggle(tool,walk.body.position)
    refresh()
   return
+ if tool=="company_loan":
+  if is_instance_valid(t.company_cell) and is_instance_valid(t.card_book_board) and t.card_book_board.campaign_pickup_loan():
+   t.company_cell.refresh();t._set_notice("Комплект получен. Положите его на стол.",t.AQUA)
+   refresh()
+  return
+ if tool=="table_solo":t.open_table_kit("solo");return
+ if tool=="dog_cards":t.open_table_kit("multi");return
  if tool=="chair":
   if is_instance_valid(walk):walk.sit()
   return
@@ -482,7 +490,9 @@ func _activate()->void:
   if is_instance_valid(walk) and not walk.active:walk.stand_up()
   return
  if tool=="deal":
-  t._new_deal();return
+  if t.legacy_kit_ready():t._new_deal()
+  else:t.open_table_kit("solo")
+  return
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
   if t.checkin_waiting():t._checkin_required();return
   if t.intellectual_venue.has_carry() and t.intellectual_venue.can_return_at(tool):
@@ -528,6 +538,8 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if secondary.text=="Забрать" and tool in ["table_solo","deal","desk","dog_cards"]:
+  t.take_table_kit("multi" if tool=="dog_cards" else "solo");return
  if tool=="phone" and secondary.text=="Заказать":
   if t.view_in_motion or t._guard_asleep() or t.night.finished or t.has_meta("campaign_phone_busy") or not _campaign_phone_reachable():return
   if is_instance_valid(walk) and walk.active:walk.suspend()
@@ -565,7 +577,7 @@ func _alternate()->void:
    t.supply.show_mode("door")
 
 const CONTEXT_TEXT:Dictionary[String,String]={
- "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу","card_library":"Карточная библиотека",
+ "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу","table_solo":"Разложить игру","company_loan":"Взять задание","card_library":"Карточная библиотека",
  "clock":"Посмотреть на часы","lever":"Освещение со щита","diagnostic":"Осмотреть щиток",
  "phone":"Заказать","water":"Проверить воду","tea":"Проверить чай","food":"Проверить корм",
  "ammo":"Проверить патроны","battery":"Аккумуляторы","radio":"Осмотреть рацию"
@@ -632,6 +644,7 @@ func refresh()->void:
  FPS.position_reticle(reticle,t.table_hit.get_rect())
  tool=_pick_prop() if looking_now else ""
  if not looking and not blocked and can_look and t.dog_view:tool="dog_cards"
+ if active and can_look and not moving and t.is_at_table() and not battle and (not looking or tool=="desk"):tool="table_solo"
  if can_look and not moving and not battle and t.dog_view and not game_cards:
   if tool=="" or tool=="desk":tool="stand"
  if can_look and not moving and not t.dog_view and not t.night.outside and not battle:
@@ -641,10 +654,6 @@ func refresh()->void:
  # Only the selected action can be displayed. Look up fixed captions and
  # resolve its live state rather than formatting every door and allocating
  # two complete per-refresh dictionaries on every camera drag.
- if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and (not looking or tool in ["desk","deal"]) and t.intellectual_venue.has_carry():tool="int_workbench" if is_instance_valid(t.intellectual_venue.parked_host) else "int_place"
- # Putting a handheld puzzle aside does not require the player to walk to
- # the desk to retrieve it from inventory. Face any clear space to resume.
- if can_look and moving and active and not battle and tool=="" and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.held_ready():tool="int_workbench"
  var caption:Variant=CONTEXT_TEXT.get(tool)
  if tool=="int_workbench":caption="Продолжить игру"
  if tool=="int_place":caption="Разложить игру"
@@ -661,7 +670,10 @@ func refresh()->void:
   match tool:
    "checkin":caption="Завершить смену" if t.night.finished else "Начать смену"
    "gate":caption="Закрыть калитку" if moving and walk.gate_open else "Открыть калитку"
-   "dog","dog_cards":
+   "dog_cards":
+    caption="Разложить игру" if t._table_kit("multi").is_empty() else "Продолжить игру"
+    if not t._table_kit("multi").is_empty():alternate="Забрать"
+   "dog":
     caption="Погладить" if tool=="dog" and moving else ("Продолжить партию" if t._has_live_deal() or (tool=="dog_cards" and t.multi_parked()) else "Играть с Жучкой")
     if not moving:
      if tool=="dog":alternate="Погладить"
@@ -671,9 +683,12 @@ func refresh()->void:
     caption=t.tea.caption()
     alternate="Выбрать напиток"
    "tea":alternate="Проверить кофе"
+   "table_solo":
+    caption="Разложить игру" if t._table_kit("solo").is_empty() else "Продолжить игру"
+    if not t._table_kit("solo").is_empty():alternate="Забрать"
    "deal":
-    if t.card_games.slots.has("guard:solo"):caption="Продолжить пасьянс"
-    alternate="Встать"
+    if t.card_games.slots.has(t._card_slot("solo")):caption="Продолжить пасьянс"
+    alternate="Забрать" if not t._table_kit("solo").is_empty() else "Встать"
    "door":
     caption=("Закрыть дверь" if t.supply.props.walk_door_open else "Открыть дверь") if moving else "Выглянуть"
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
