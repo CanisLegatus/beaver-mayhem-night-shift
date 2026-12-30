@@ -311,8 +311,9 @@ func _open_newspaper()->bool:
  newspaper_reader=reader_script.new()
  newspaper_reader.name="DailyNewspaperReader"
  newspaper_reader.z_index=120
- if is_instance_valid(host) and host.has_method("guard_audio_available") and is_instance_valid(host.get("sound")):
-  newspaper_reader.effects_muted=bool(host.sound.muted)
+ if is_instance_valid(host) and host.has_method("guard_audio_available"):
+  var local_sound=host.get("sound")
+  if is_instance_valid(local_sound):newspaper_reader.effects_muted=bool(local_sound.get("muted"))
  newspaper_reader.setup(item,str(newspaper_issue.title),newspaper_issue.pages,start_page,progress,newspaper_issue.style)
  newspaper_reader.progress_changed.connect(_newspaper_progress_changed)
  newspaper_reader.closed.connect(_newspaper_closed)
