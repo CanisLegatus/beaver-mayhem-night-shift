@@ -67,7 +67,7 @@ func _test()->void:
  await shot("04_bed_and_wall")
  await place(Vector3(.82,0.,-.30),Vector3(.56,1.50,1.82))
  await shot("05_door_wardrobe")
- await place(Vector3(.99,0.,-1.44),Vector3(.24,1.20,-2.05))
+ await place(Vector3(.96,0.,-1.36),Vector3(.56,1.24,-2.05))
  await shot("06_street_day")
  room.configure(1,false,"evening")
  await shot("07_street_evening")
