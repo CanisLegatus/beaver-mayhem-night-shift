@@ -26,6 +26,7 @@ var table_kind:="solo"
 var wallet:Array=[]
 # Preserve settlement of inherited live escrow; no new bets on assignment days.
 var allow_wagers:=true
+var physical_deck_size:=0
 var legacy_freecell:=false
 var legacy_durak:=false
 # Guard opts in: closing the controls does not collect the physical solo deck.
@@ -199,16 +200,19 @@ func _show_error(message:String)->void:
  var box:=VBoxContainer.new();box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(box)
  var label:=Label.new();label.text=message;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;box.add_child(label)
  var back:=Button.new();back.text="Вернуться";back.pressed.connect(_close);box.add_child(back)
+func deck_supports(required:int)->bool:
+ # Complete standard packs can be reduced to the proper rank subset.
+ return physical_deck_size==0 or required==physical_deck_size or (physical_deck_size>=52 and required in [32,36,52]) or (physical_deck_size==36 and required==32)
 func _show_catalog()->void:
  _clear_children();_page="catalog"
  _refresh_book_progress()
  var rows:Array=[]
  for row:Dictionary in Registry.descriptors():
   var one:bool=row.get("players",1) is int and int(row.get("players",1))==1
-  if table_kind=="library" or (one and table_kind=="solo") or (not one and table_kind=="multi"):rows.append(row)
- if legacy_freecell and table_kind=="solo":
+  if table_kind=="library" or ((one and table_kind=="solo") or (not one and table_kind=="multi")) and deck_supports(int(row.get("deck_sizes",[52])[0])):rows.append(row)
+ if legacy_freecell and table_kind=="solo" and deck_supports(52):
   rows.push_front({"id":"guard_freecell","title":"Солитер сторожки","variants":[{"id":"original","title":"Три сложности и премия"}],"players":1,"deck_sizes":[52],"description":"Прежний физический рабочий стол, сертифицированные расклады и заработок.","difficulty":3,"minutes":14,"luck":1,"modes":["random"],"book_id":"freecell"})
- if legacy_durak and table_kind=="multi":
+ if legacy_durak and table_kind=="multi" and deck_supports(36):
   rows.push_front({"id":"zhuchka_durak","title":"Дурак с Жучкой","variants":[{"id":"original","title":"Подкидной, FoolFish"}],"players":2,"deck_sizes":[36],"description":"Прежний физический стол, ставки и характер Жучки.","difficulty":3,"minutes":12,"luck":3,"modes":["random"],"book_id":"durak"})
  catalog=Catalog.new();add_child(catalog);catalog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  catalog.setup(rows,store.reading,table_kind=="library")
@@ -217,8 +221,15 @@ func _show_catalog()->void:
  catalog.chosen.connect(_select)
 func _select(game:String,variant:String,mode:String)->void:
  if table_kind=="library":_show_book(game,"catalog");return
- if game=="guard_freecell":legacy_freecell_requested.emit();return
- if game=="zhuchka_durak":legacy_durak_requested.emit();return
+ if game=="guard_freecell":
+  if legacy_freecell and deck_supports(52):legacy_freecell_requested.emit()
+  return
+ if game=="zhuchka_durak":
+  if legacy_durak and deck_supports(36):legacy_durak_requested.emit()
+  return
+ if physical_deck_size>0:
+  var descriptor:=Registry.descriptor(game,Registry.provider_for(game))
+  if descriptor.is_empty() or not deck_supports(int(descriptor.get("deck_sizes",[52])[0])) or (int(descriptor.get("players",1))==1)!=(table_kind=="solo"):return
  var number:=int(catalog.get("deal_number")) if bool(catalog.get("use_deal_number")) else randi_range(0,2147483647)
  _replay_origin=String(catalog.get("replay_origin")) if mode=="replay" else "random"
  if game in ["holdem","five_card_draw"] and wallet.size()==2 and allow_wagers:
