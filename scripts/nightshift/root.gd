@@ -40,6 +40,8 @@ var current_request:=0
 var save_path:=SAVE
 var saving_allowed:=true
 var guard_manual:Control
+var pause_hud:Control
+var manually_paused_audio:Array[Node]=[]
 var manual_bookmark:=0
 class LocalVenue extends Control:
  func chess_room_title()->String:return "КЛУБ НОЧНОЙ СМЕНЫ"
@@ -65,6 +67,8 @@ func _unhandled_key_input(event:InputEvent)->void:
  if mode!="menu" and event.is_action_pressed("ui_cancel"):
   get_viewport().set_input_as_handled();_handle_back.call_deferred()
 func _handle_back()->void:
+ if is_instance_valid(pause_hud) and get_tree().paused:
+  _resume_shift();return
  if is_instance_valid(active_loader):return
  if mode=="shift" and is_instance_valid(table):
   if table.has_meta("guard_warming"):return
@@ -77,6 +81,7 @@ func _handle_back()->void:
   if bool(menu.get("_detail_open")):menu._return_to_menu()
   else:menu._show_exit()
 func _exit_tree()->void:
+ if is_instance_valid(pause_hud) and get_tree().paused:_resume_shift()
  save_local()
  _finish_save_worker()
 func update_hud()->void:
@@ -89,6 +94,7 @@ func _clear_menu()->void:
  _dispose(menu);menu=null
 func show_menu()->void:
  if is_instance_valid(activity):return
+ _clear_pause_hud()
  current_request+=1
  if is_instance_valid(active_loader):end_loading(active_loader)
  _dispose(home_room);home_room=null;_dispose(library);library=null
@@ -137,8 +143,54 @@ func _mount_shift()->void:
  table.setup(shift,_guard_action,low_quality)
  table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _fit_shift_frame()
+ pause_hud=load("res://scripts/nightshift/pause_hud.gd").new()
+ pause_hud.setup(table)
+ pause_hud.pause_requested.connect(_pause_shift)
+ pause_hud.resume_requested.connect(_resume_shift)
+ pause_hud.menu_requested.connect(_pause_to_menu)
+ add_child(pause_hud)
  if not shift.night.finished:
   var warm=load("res://scripts/jobs/guard_shift_warm.gd").new();table.add_child(warm);warm.start(table)
+func _pause_shift()->void:
+ if mode!="shift" or not is_instance_valid(table) or not is_instance_valid(pause_hud) or get_tree().paused:return
+ if table.has_meta("guard_warming") or not table.is_visible_in_tree():return
+ # No held movement/fire/look gesture should survive a touch-release on the modal.
+ if is_instance_valid(table.head_look):
+  table.head_look.pointer=-2
+  table.head_look.fire_pointer=-2
+  if is_instance_valid(table.head_look.walk):table.head_look.walk.reset_input()
+ if table.card_spatial_pointer!=-2:
+  if is_instance_valid(table.card_game_host) and table.card_game_host.has_method("spatial_book_cancel"):table.card_game_host.spatial_book_cancel()
+  table.card_spatial_pointer=-2;table.card_spatial_dragged=false
+ # The recorded ambience and tea players intentionally process even when
+ # their parent is hidden. Suspend active streams explicitly, not their data.
+ manually_paused_audio.clear()
+ for type:String in ["AudioStreamPlayer","AudioStreamPlayer2D","AudioStreamPlayer3D"]:
+  for p:Node in table.find_children("*",type,true,false):
+   if bool(p.get("playing")) and not bool(p.get("stream_paused")):
+    p.set("stream_paused",true);manually_paused_audio.append(p)
+ get_tree().paused=true
+ pause_hud.set_paused(true)
+
+func _resume_shift()->void:
+ if not is_instance_valid(pause_hud):return
+ get_tree().paused=false
+ for p:Node in manually_paused_audio:
+  if is_instance_valid(p):p.set("stream_paused",false)
+ manually_paused_audio.clear()
+ pause_hud.set_paused(false)
+
+func _pause_to_menu()->void:
+ if not is_instance_valid(pause_hud) or not get_tree().paused:return
+ _resume_shift()
+ show_menu();save_local()
+
+func _clear_pause_hud()->void:
+ if not is_instance_valid(pause_hud):return
+ if get_tree().paused:_resume_shift()
+ _dispose(pause_hud);pause_hud=null
+ manually_paused_audio.clear()
+
 func _fit_shift_frame()->void:
  if is_instance_valid(table) and size.x>0. and size.y>0.:
   table.fit_full_frame(Rect2(Vector2.ZERO,size))
