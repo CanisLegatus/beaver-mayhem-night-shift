@@ -146,15 +146,21 @@ func _update_durak_gaze()->void:
  if is_instance_valid(walk) and walk.active:return
  if not looking or t.view_in_motion or peeking:return
  if wanted.origin.distance_to(t.durak_transform.origin)>.025:return
- var facing:=wanted.basis.z.dot(t.durak_transform.basis.z)
- if t.durak_panel.visible and facing<cos(deg_to_rad(38.)):
+ # Use the same independent head-turn angles as the physical puzzle rig.
+ # A pitched-down view of the cards can rotate its yaw a full 55° while
+ # the forward-vector dot product still looks close; that trapped Durak UI.
+ var home_forward:Vector3=-t.durak_transform.basis.z
+ var home_yaw:=atan2(-home_forward.x,-home_forward.z)
+ var home_pitch:=asin(clampf(home_forward.y,-1.,1.))
+ var gaze_delta:=maxf(absf(wrapf(yaw-home_yaw,-PI,PI)),absf(pitch-home_pitch))
+ if t.durak_panel.visible and gaze_delta>deg_to_rad(38.):
   # close_game marks the real paid hand away, cancels pending dog work and
   # emits closed. Preserve the desired eye rotation through that callback.
   var goal:=wanted
   durak_look_away=true
   t.durak_panel.close_game()
   wanted=goal;_angles(goal.basis)
- elif durak_look_away and not t.durak_panel.visible and facing>cos(deg_to_rad(26.)):
+ elif durak_look_away and not t.durak_panel.visible and gaze_delta<deg_to_rad(26.):
   if t.guard_overlay_open() or t.salt.aimed or t.supply.open_now():return
   durak_look_away=false
   t.durak_panel.open_game()
