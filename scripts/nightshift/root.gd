@@ -216,10 +216,10 @@ func campaign_report()->bool:
  return true
 
 func campaign_allows_game(game_id:String)->bool:
- return mode!="shift" or shift.is_empty() or Campaign.allows_game(shift.night,game_id)
+ return mode not in ["warming","intro","shift"] or shift.is_empty() or Campaign.allows_game(shift.night,game_id)
 
 func campaign_allows_wagers()->bool:
- return mode!="shift" or shift.is_empty() or Campaign.current(shift.night).is_empty()
+ return mode not in ["warming","intro","shift"] or shift.is_empty() or Campaign.current(shift.night).is_empty()
 
 func campaign_record_win(game_id:String,token:String,reward:int)->int:
  if mode!="shift" or shift.is_empty():return 0
