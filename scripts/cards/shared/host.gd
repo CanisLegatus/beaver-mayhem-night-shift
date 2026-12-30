@@ -323,7 +323,7 @@ func _settle_result()->bool:
   if amount<0 or not bool(wallet[1].call(amount)):return false
  record.settled=true
  var authentic:=not bool(session.data.get("recorded",false)) and Stats.human_won(session.data)
- var solo:=session.player_count()==1
+ var solo:bool=session.player_count()==1
  session.finish_once(store.statistics);record.session=session.data;store.slots[slot]=record
  if authentic:
   if session.data.mode!="replay":
