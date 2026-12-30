@@ -49,7 +49,7 @@ func _ready()->void:
 
 func _process(_dt:float)->void:
  if not is_instance_valid(watch):return
- var available:=not watch.has_meta("guard_warming")
+ var available:=watch.is_visible_in_tree() and not watch.has_meta("guard_warming")
  if pause_button.visible!=available and not shade.visible:pause_button.visible=available
 
 func _unhandled_input(event:InputEvent)->void:
@@ -59,7 +59,7 @@ func _unhandled_input(event:InputEvent)->void:
 func set_paused(value:bool)->void:
  if not is_instance_valid(shade):return
  shade.visible=value
- pause_button.visible=not value and is_instance_valid(watch) and not watch.has_meta("guard_warming")
+ pause_button.visible=not value and is_instance_valid(watch) and watch.is_visible_in_tree() and not watch.has_meta("guard_warming")
  if value:resume_button.grab_focus()
  else:resume_button.release_focus();menu_button.release_focus()
 
