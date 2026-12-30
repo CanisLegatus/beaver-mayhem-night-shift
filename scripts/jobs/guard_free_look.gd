@@ -5,9 +5,10 @@ const DurakTray=preload("res://scripts/jobs/guard_durak_tray.gd")
 const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Radial=preload("res://scripts/jobs/guard_radial_hud.gd")
 const Tea=preload("res://scripts/jobs/guard_tea.gd")
-const DEAD_ZONE:=8.0
-const SENSITIVITY:=0.0065
-const STANDING_LOOK:=0.005
+const FPS=preload("res://scripts/systems/first_person_input.gd")
+const DEAD_ZONE:=FPS.LOOK_DEAD_ZONE
+const SENSITIVITY:=FPS.SEATED_LOOK
+const STANDING_LOOK:=FPS.STANDING_LOOK
 # The guard's body stays rooted at the existing interior viewpoint. At the
 # side extremes only the camera/head extends through the open door, past the
 # outside edge of its 0.744 m leaf. No exterior locomotion is introduced.
@@ -31,11 +32,12 @@ var has_history:=false
 var history_dog:=false
 var yaw:=0.0
 var pitch:=0.0
-var pointer:=-2
-var anchor:=Vector2.ZERO
-var last:=Vector2.ZERO
-var moved:=false
-var mouse_button:=MOUSE_BUTTON_NONE
+var controls=FPS.new()
+var pointer:int:
+ get:return controls.look_pointer
+ set(value):
+  if value==FPS.NONE:controls.reset_look()
+  else:controls.look_pointer=value
 var action_caption:Label
 var rifle_icon:TextureRect
 var ammo_caption:Label
@@ -46,22 +48,15 @@ var durak_look_away:=false
 
 func setup(table)->void:
  t=table
- primary=t._button("",Radial.ACTION,_activate)
+ primary=FPS.make_context_button(t,_activate)
  primary.name="GuardContext"
- Radial.circle(primary,Radial.ACTION,"use",Color("#283d34"),Radial.GOLD)
  secondary=t._button("",Radial.EXTRA,_alternate)
  secondary.name="GuardContextSecondary"
  Radial.circle(secondary,Radial.EXTRA,"alt",Radial.INK,Radial.TEAL)
  back=t._button("‹  Обзор",Radial.BACK,_leave_focus)
  back.name="GuardReturnLook"
- reticle=t._label("·",Rect2(0,0,20,20),26,Color("#eee9cb"))
- reticle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- reticle.add_theme_color_override("font_shadow_color",Color(0,0,0,.7))
- reticle.add_theme_constant_override("shadow_offset_y",1)
- action_caption=t._label("",Radial.CAPTION,15,Radial.PAPER)
- action_caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- action_caption.add_theme_color_override("font_shadow_color",Color(0,0,0,.84))
- action_caption.add_theme_constant_override("shadow_offset_y",1)
+ reticle=FPS.make_reticle(t)
+ action_caption=FPS.make_context_caption(t)
  Radial.circle(t.dogs_button,Radial.DOG,"dog",Radial.INK,Radial.TEAL)
  t.dogs_button.name="GuardCallZhuchka"
  dog_status=t._label("",Rect2(Radial.DOG.position.x-32,Radial.DOG.end.y+2,122,19),13,Radial.PAPER)
@@ -134,9 +129,8 @@ func _on_drag(delta:Vector2)->void:
   var eye:=base.origin+Vector3(side,-.075*lean,PEEK_HEAD_EXTENT*lean)
   wanted=Transform3D(Basis(Vector3.UP,peek_yaw)*base.basis*Basis(Vector3.RIGHT,peek_pitch),eye)
  else:
-  var gain:=look_sensitivity()
-  yaw=wrapf(yaw-delta.x*gain,-PI,PI)
-  pitch=clampf(pitch-delta.y*gain,-1.30,1.10)
+  var angles:=FPS.angles_after_drag(yaw,pitch,delta,look_sensitivity())
+  yaw=angles.x;pitch=angles.y
   _target()
   _update_durak_gaze()
 
@@ -214,44 +208,12 @@ func input(e:InputEvent)->bool:
  if standing and walk.input_paused:return false
  if t._guard_asleep() or t.view_in_motion or t.coffee_view or t.coffee_discard_view or t.diagnostic_view:return false
  if is_instance_valid(t.supply) and t.supply.open_now() and not peeking:return false
- var id:=-2
- var at:=Vector2.ZERO
- var press:=false
- var drag:=false
- var cancelled:=false
- if e is InputEventScreenTouch:
-  id=e.index;at=e.position;press=e.pressed;cancelled=e.canceled
- elif e is InputEventScreenDrag:
-  id=e.index;at=e.position;drag=true
- elif e is InputEventMouseButton and e.device!=InputEvent.DEVICE_ID_EMULATION and (e.button_index==MOUSE_BUTTON_LEFT or (standing and e.button_index==MOUSE_BUTTON_RIGHT)):
-  if pointer==-1 and e.button_index!=mouse_button:return false
-  id=-1;at=e.position;press=e.pressed
-  if press:mouse_button=e.button_index
- elif e is InputEventMouseMotion and pointer==-1:
-  id=-1;at=e.position;drag=true
- else:return false
- if cancelled:
-  if id==pointer:pointer=-2
-  return true
- if press:
-  if pointer!=-2:return true
-  # The same gesture must still be able to move cards on the active deal.
-  if not looking and not peeking and t.is_at_table() and t._pick(at).x>=0:return false
-  pointer=id;anchor=at;last=at;moved=false
-  return true
- if id!=pointer:return false
- if drag:
-  if standing or moved or at.distance_to(anchor)>=DEAD_ZONE:
-   if not moved:last=anchor
-   moved=true;_on_drag(at-last)
-  last=at
- else:
-  if not moved and at.distance_to(anchor)>=DEAD_ZONE:
-   _on_drag(at-anchor);moved=true
-  if not moved and not looking and not peeking and t.is_at_table() and not t.salt.aimed:
-   t._activate(t._pick(at))
-  pointer=-2
- return true
+ var claim:=func(at:Vector2)->bool:
+  # Preserve the physical card pick and every seated/peeking gate.
+  return looking or peeking or not t.is_at_table() or t._pick(at).x<0
+ var tap:=func(at:Vector2)->void:
+  if not looking and not peeking and t.is_at_table() and not t.salt.aimed:t._activate(t._pick(at))
+ return controls.look_input(e,standing,claim,_on_drag,tap)
 
 func _remember()->void:
  history=t.camera.transform
@@ -667,7 +629,7 @@ func refresh()->void:
  var can_look:bool=not asleep and not blocked and not t.view_in_motion
  var looking_now:bool=can_look and looking
  reticle.visible=looking_now
- reticle.position=t.table_hit.position+t.table_hit.size*.5-Vector2(10,11)
+ FPS.position_reticle(reticle,t.table_hit.get_rect())
  tool=_pick_prop() if looking_now else ""
  if not looking and not blocked and can_look and t.dog_view:tool="dog_cards"
  if can_look and not moving and not battle and t.dog_view and not game_cards:
