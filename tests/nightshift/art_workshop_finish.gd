@@ -14,4 +14,4 @@ func _initialize()->void:
   elif not F.FAMILIES.has(before[k].resource_name) or not after.resource_name.begins_with("NS/workshop/"):bad+=1
  print("Workshop PBR: ",changed," authorized existing UV surfaces; ",untouched," untouched, ",bad," unexpected")
  n.free()
- quit(0 if changed==4 and bad==0 else 1)
+ quit(0 if changed==6 and bad==0 else 1)

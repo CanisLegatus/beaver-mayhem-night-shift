@@ -227,14 +227,26 @@ func _batch(id:String,mesh:Mesh,mat:Material,poses:Array[Transform3D],bounds:AAB
 # Copy only actual horizontal hardstanding triangles, offset by 1.5mm.
 # One depth-tested film draw, no collision, no extra viewport or ray trace.
 # Called at setup only; never rebuild when weather changes.
+# Works both during pre-tree scene construction and after mounting. Cache
+# each relative transform once per source, not twice per triangle vertex.
+static func _wet_chain(node:Node3D)->Transform3D:
+ var transform:=node.transform
+ var parent:=node.get_parent() as Node3D
+ while is_instance_valid(parent):
+  transform=parent.transform*transform
+  parent=parent.get_parent() as Node3D
+ return transform
+
 func register_wet_hardstand(root:Node)->void:
  if not guard_yard_surface or not is_instance_valid(film_mesh) or not is_instance_valid(root):return
+ var to_film:=_wet_chain(film_mesh).affine_inverse()
  for m:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   var label:=String(m.name).to_lower()
   if not (label.begins_with("front station") or label.begins_with("rear continuous hardstand") or label.begins_with("west tool and bicycle hardstanding")):continue
   if not ("concrete" in label or "darkcon" in label or "asphalt" in label):continue
   if not m.mesh or m.has_meta("ns_wet_film_source"):continue
   m.set_meta("ns_wet_film_source",true);film_sources+=1
+  var local_to_film:=to_film*_wet_chain(m)
   for i in m.mesh.get_surface_count():
    var arrays:Array=m.mesh.surface_get_arrays(i)
    var points:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -243,9 +255,9 @@ func register_wet_hardstand(root:Node)->void:
     indices.resize(points.size())
     for k in points.size():indices[k]=k
    for k in range(0,indices.size(),3):
-    var a:Vector3=film_mesh.to_local(m.to_global(points[indices[k]]))
-    var b:Vector3=film_mesh.to_local(m.to_global(points[indices[k+1]]))
-    var c:Vector3=film_mesh.to_local(m.to_global(points[indices[k+2]]))
+    var a:Vector3=local_to_film*points[indices[k]]
+    var b:Vector3=local_to_film*points[indices[k+1]]
+    var c:Vector3=local_to_film*points[indices[k+2]]
     if minf(a.y,minf(b.y,c.y))<-.015 or maxf(a.y,maxf(b.y,c.y))>.115:continue
     if maxf(absf(a.y-b.y),maxf(absf(a.y-c.y),absf(b.y-c.y)))>.006:continue
     if (b-a).cross(c-a).length_squared()<.0000001:continue

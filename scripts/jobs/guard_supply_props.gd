@@ -299,7 +299,7 @@ func _warm_cabinet(root:Node3D)->void:
  # the old photographic R11 oak scan over the new finish.
  var _paint=preload("res://scripts/nightshift/art/materials/paint.gd")
  var finish:StandardMaterial3D=_paint.get_material(&"lacquered_wood",1,false)
- var recessed:StandardMaterial3D=_paint.get_material(&"painted_wood",2,false)
+ var recessed:StandardMaterial3D=_paint.finish(&"painted_wood_trim",1,false)
  for part:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   for surface in part.mesh.get_surface_count():
    var source:=part.get_active_material(surface)

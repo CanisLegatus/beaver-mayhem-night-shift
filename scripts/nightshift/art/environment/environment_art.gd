@@ -47,6 +47,49 @@ static func _profile(text:String)->String:
  if "stencil" in text or "traffic marking" in text:return "stencil"
  if "black" in text or "fascia" in text:return "darktrim"
  return ""
+# Material names describe actual substrate and role, not just color.
+static func _existing_finish(label:String,text:String)->StringName:
+ if "cabin floor" in text:return &"cabin_floor"
+ if "cabin pine" in text and "keeper-shell-r11" in label:return &"cabin_wall"
+ if "cabin pine" in text and "keeper-roof-r11" in label:return &"cabin_wall"
+ if "sage timber" in text or "old dark painted timber" in text:return &"cabin_sage"
+ if "faded teal trim" in text:
+  return &"ivory_joinery" if "window" in label else &"painted_wood_trim"
+ if "cream enamel vent plate" in text:return &"warm_enamel"
+ if "old ivory pine trims" in text:return &"ivory_joinery"
+ if "standing seam zinc" in text or "corrugated roofing" in text or "metal roof sheet" in text or "bitumen shingle" in text:return &"roof_zinc"
+ if "slate-blue enamel" in text:return &"fence_graphite"
+ if "teal sheet" in text or "teal blue sheet paint" in text:
+  return &"gate_slate" if "gate" in label or "leaf" in label else &"fence_graphite"
+ if "forest green powdercoat" in text:return &"service_green"
+ if "service olive" in text:return &"service_olive"
+ if "roof fascia" in text:return &"roof_zinc"
+ if "olive" in text:return &"service_olive"
+ return &""
+
+static func _sector_finish(id:String,key:String)->StringName:
+ # Separate functional industrial sheet steel from painted wood siding and joinery.
+ if key=="roof":return &"roof_zinc"
+ if id in ["sash_left","sash_right"]:
+  if key=="teal" or key=="ivory":return &"ivory_joinery"
+ if key=="teal":
+  if id=="workshop_bay":return &"workshop_sage"
+  if id=="lodge_flanks":return &"cabin_sage"
+  if id=="lodge_joinery":return &"cabin_sage"
+  if id in ["front_door_leaf","rear_door_leaf"]:return &"painted_wood_trim"
+  if id=="lodge_roofwork":return &"warm_wood_fascia"
+  return &"roof_zinc"
+ if key=="blue":
+  if id.begins_with("vehicle_leaf") or id=="staff_leaf":return &"gate_slate"
+  if id=="depot_canopies":return &"roof_zinc"
+  return &"fence_graphite"
+ if key=="enamel":
+  if id=="workshop_bay":return &"warm_enamel"
+  if id in ["perimeter_east","perimeter_west","front_ironwork"]:return &"fence_graphite"
+  return &"grey_enamel"
+ if key=="ivory" and id=="lodge_joinery":return &"ivory_joinery"
+ return &""
+
 static func _existing(root:Node, rear_door:Node3D)->void:
  for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   var label:=String(mesh.name).to_lower()
@@ -67,7 +110,10 @@ static func _existing(root:Node, rear_door:Node3D)->void:
    var profile:=_profile(text)
    var kind:=_kind(text)
    var paint:StandardMaterial3D
-   if profile!="":
+   var role:=_existing_finish(label,text)
+   if role!=&"":
+    paint=Paint.finish(role,posmod(hash(m.resource_name),3),not inside and role not in [&"cabin_floor",&"cabin_wall"])
+   elif profile!="":
     var detail:="concrete" if profile in ["ochre","limestone"] else ("old_wood" if profile=="ivory" else "steel")
     paint=_coating(profile,detail)
    elif kind!="":
@@ -82,12 +128,15 @@ static func _sector(parent:Node3D,id:String)->void:
  s.name="NightShift_"+id;parent.add_child(s)
  for mesh:MeshInstance3D in s.find_children("*","MeshInstance3D",true,false):
   var key:=String(mesh.name).get_slice(" ",1)
-  if NEW_PAINT.has(key):
-   var base:=Paint.get_material(StringName(NEW_PAINT[key]),2 if key in ["paver","blue","teal","roof"] else 1,true)
+  var role:=_sector_finish(id,key)
+  if NEW_PAINT.has(key) or role!=&"":
+   var base:StandardMaterial3D
+   if role!=&"":base=Paint.finish(role,2 if key in ["paver","blue","teal","roof"] else 1,true)
+   else:base=Paint.get_material(StringName(NEW_PAINT[key]),2 if key in ["paver","blue","teal","roof"] else 1,true)
    if id=="workshop_bay" and key=="teal":
     # One shared sheltered board material; preserves per-plank bevel luminance.
     if not _palette.has("clapboard_vertex"):
-     var boards:=Paint.get_material(&"painted_wood",2,false).duplicate() as StandardMaterial3D
+     var boards:=Paint.finish(&"workshop_sage",2,false).duplicate() as StandardMaterial3D
      boards.vertex_color_use_as_albedo=true
      boards.resource_name="NS/architecture/clapboard_vertex"
      _palette["clapboard_vertex"]=boards

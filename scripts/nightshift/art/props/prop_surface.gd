@@ -13,9 +13,11 @@ static func coat(n:MeshInstance3D,scope:StringName)->void:
   var kind:StringName=family[src.resource_name]
   var variant:=1 if src.resource_name in ["honey","brass","enamel"] else 0
   var mat:=Paint.get_material(kind,variant,false)
+  if scope==&"panel" and src.resource_name in ["enamel","lid"]:
+   mat=Paint.finish(&"grey_enamel",variant,false)
   if (n.mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_TEX_UV)==0:
    # Only for legacy packed surfaces with no UVs and only for the material classes used.
-   var key:=str(kind)+str(variant)
+   var key:=mat.resource_name
    if not _non_uv.has(key):
     var m:=mat.duplicate() as StandardMaterial3D
     m.uv1_triplanar=true;m.uv1_triplanar_sharpness=4.;m.uv1_scale=Vector3.ONE*4.

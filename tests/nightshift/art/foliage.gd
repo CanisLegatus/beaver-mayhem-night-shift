@@ -22,6 +22,6 @@ func _initialize()->void:
    if not n.visible or n.mesh.get_surface_count()!=1:quit(1);return
    triangles+=n.mesh.surface_get_array_len(0)/3
   print("FOLIAGE run=",run," cold_load_us=",loaded," attach_twice_us=",usec," batches=",nodes.size()," triangles=",triangles)
-  if nodes.size()!=8 or triangles!=47551:quit(1);return
+  if nodes.size()!=8 or triangles!=50615:quit(1);return
   holder.free()
  quit(0)

@@ -354,7 +354,7 @@ func register_rear_lights(props:Node)->void:
    for part:MeshInstance3D in sconce.find_children("*","MeshInstance3D",true,false):part.set_meta("guard_walk_collider",true)
    var glass:=sconce.find_child("WorkshopSconceGlass",true,false) as MeshInstance3D
    lens_material=glass.get_active_material(0).duplicate() as StandardMaterial3D
-   lens_material.emission_enabled=true;lens_material.emission=Color("#ff9d38")
+   lens_material.emission_enabled=true;lens_material.emission=Color("#ed923d")
    glass.set_surface_override_material(0,lens_material)
    light.position=Vector3(.19,-.13,0.)
   else:
@@ -365,13 +365,20 @@ func register_rear_lights(props:Node)->void:
    light.position.y=-.088
   workshop_lens_materials.append(lens_material)
   fixture.add_child(light)
-  light.name="WorkshopWarmPool";light.light_color=Color("#ffb86b");light.spot_range=7.1;light.spot_angle=73.;light.spot_attenuation=.48;light.light_specular=.25
+  light.name="WorkshopWarmPool";light.light_color=Color("#ffb86b");light.spot_range=7.1;light.spot_angle=79.;light.spot_attenuation=.68;light.light_specular=.17
   light.shadow_enabled=false
   var direction:=Vector3(-side*.52,-1.,.31);light.basis=Basis.looking_at(direction)
   workshop_spots.append(light)
   if side<0:
+   # The shift fixture can be assembled before the root enters SceneTree.
+   # The authored transform chain is the same world location in both paths.
+   var light_world:=light.transform
+   var ancestor:=light.get_parent() as Node3D
+   while is_instance_valid(ancestor):
+    light_world=ancestor.transform*light_world
+    ancestor=ancestor.get_parent() as Node3D
    for child:Node in get_children():
-    if child.has_method("set_west_fixture_point"):child.set_west_fixture_point(light.global_position)
+    if child.has_method("set_west_fixture_point"):child.set_west_fixture_point(light_world.origin)
  # Legacy yard inspection handle still refers to the first actual switched lens.
  workshop_glass=workshop_lens_materials[0]
  if is_instance_valid(props.court_light):
@@ -437,12 +444,12 @@ func _refresh_yard_lights()->void:
  _set_practical(sack_spot,_circuit(0),2.85)
  _set_practical(street_lamp,_circuit(3),2.15)
  for i in yard_spots.size():_set_practical(yard_spots[i],_circuit(i+1),4.1 if i==0 else 3.1)
- for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),3.25 if i==0 else 4.15)
+ for i in workshop_spots.size():_set_practical(workshop_spots[i],_circuit(i+4),2.65 if i==0 else 3.65)
  for i in front_lens_materials.size():
   var energy:=2.15 if _circuit(i) else 0.
   if front_lens_materials[i].emission_energy_multiplier!=energy:front_lens_materials[i].emission_energy_multiplier=energy
  for i in workshop_lens_materials.size():
-  var energy:=(1.68 if i==0 else 2.1) if _circuit(i+4) else 0.
+  var energy:=(.72 if i==0 else 1.75) if _circuit(i+4) else 0.
   if workshop_lens_materials[i].emission_energy_multiplier!=energy:workshop_lens_materials[i].emission_energy_multiplier=energy
  if sack_moon_sheen and sack_moon_sheen.emission_energy_multiplier!=0.:sack_moon_sheen.emission_energy_multiplier=0.
 

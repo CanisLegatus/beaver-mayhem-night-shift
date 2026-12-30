@@ -2,6 +2,16 @@ extends RefCounted
 ## Existing authored hitboxes for meshes whose rendered silhouette changed.
 ## Shape resources match exactly what create_trimesh_shape() produced before the art pass.
 const PATHS := {
+ "Inset door stile": "res://assets/nightshift/art/props/collision/cabinet-r7-Inset door stile.res",
+ "Inset door stile_001": "res://assets/nightshift/art/props/collision/cabinet-r7-Inset door stile_001.res",
+ "Outer cornice": "res://assets/nightshift/art/props/collision/cabinet-r7-Outer cornice.res",
+ "Outer cornice_001": "res://assets/nightshift/art/props/collision/cabinet-r7-Outer cornice_001.res",
+ "Outer raised stile": "res://assets/nightshift/art/props/collision/cabinet-r7-Outer raised stile.res",
+ "Outer raised stile_001": "res://assets/nightshift/art/props/collision/cabinet-r7-Outer raised stile_001.res",
+ "Raised cabinet panel": "res://assets/nightshift/art/props/collision/cabinet-r7-Raised cabinet panel.res",
+ "Raised cross moulding": "res://assets/nightshift/art/props/collision/cabinet-r7-Raised cross moulding.res",
+ "Raised cross moulding_001": "res://assets/nightshift/art/props/collision/cabinet-r7-Raised cross moulding_001.res",
+ "Raised cross moulding_002": "res://assets/nightshift/art/props/collision/cabinet-r7-Raised cross moulding_002.res",
  "Polished optical lens": "res://assets/nightshift/art/props/collision/flashlight-r29-Polished optical lens.res",
  "TAIGA opaque exact material batches": "res://assets/nightshift/art/props/collision/flashlight-r29-TAIGA opaque exact material batches.res",
  "keeper-enamel-kettle": "res://assets/nightshift/art/props/collision/keeper-enamel-kettle-keeper-enamel-kettle.res",

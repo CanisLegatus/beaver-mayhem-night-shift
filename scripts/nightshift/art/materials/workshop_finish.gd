@@ -5,6 +5,8 @@ const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
 const FAMILIES:Dictionary={
  "Old oiled oak work surfaces":[&"lacquered_wood",1,Color(.94,.92,.89),.94],
  "Aged midnight teal bicycle lacquer":[&"painted_metal",0,Color(.92,1.,1.),.78],
+ "Classic oxblood bicycle lacquer":[&"painted_metal",0,Color(.92,1.,1.),.78],
+ "Old enameled workshop steel":[&"painted_metal",0,Color(.86,.99,.96),.84],
  "Worn saddle leather":[&"leather",1,Color(.83,.79,.72),.96],
  "Warm cream fender lacquer":[&"ceramic",0,Color.WHITE,1.0]
 }

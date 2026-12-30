@@ -18,4 +18,4 @@ func _initialize()->void:
   else:bad+=1
  print("Furniture remap: ",changed," wood surfaces, untouched ",untouched,", unexpected ",bad)
  root_glb.queue_free()
- quit(0 if changed==3 and bad==0 else 1)
+ quit(0 if changed==4 and bad==0 else 1)

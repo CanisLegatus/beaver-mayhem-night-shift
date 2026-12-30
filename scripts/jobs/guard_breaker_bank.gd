@@ -17,7 +17,16 @@ func setup(owner_table,power_grid)->void:
  var model:=load(MODEL_PATH) as PackedScene
  assert(is_instance_valid(model),"Guard breaker board model must be imported")
  if not is_instance_valid(model):return
- add_child(model.instantiate())
+ var enclosure:=model.instantiate() as Node3D
+ add_child(enclosure)
+ # Outdoor enclosure is painted sheet steel, not the same hue as cabin timber.
+ # Keep separate exact authored rail/ceramic/printed warnings and switch levers.
+ var paint:=preload("res://scripts/nightshift/art/materials/paint.gd")
+ for mesh:MeshInstance3D in enclosure.find_children("*","MeshInstance3D",true,false):
+  for i:int in range(mesh.mesh.get_surface_count()):
+   var mat:=mesh.get_active_material(i) as StandardMaterial3D
+   if mat!=null and mat.resource_name=="Weathered enamel olive grey":
+    mesh.set_surface_override_material(i,paint.finish(&"grey_enamel",0,true))
  # One tightly bounded solid for the slightly projecting enclosure; never a
  # separate body for tiny fasteners, labels or lever meshes.
  var body:=StaticBody3D.new();body.name="BreakerEnclosureCollision"

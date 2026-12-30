@@ -374,7 +374,7 @@ func _make_guard_overlay(kind:String,at:Rect2,tint:Color)->void:
  style.border_color=tint;style.set_border_width_all(1);style.set_corner_radius_all(16)
  style.shadow_color=Color(0,0,0,.4);style.shadow_size=14;style.shadow_offset=Vector2(0,3)
  guard_overlay.add_theme_stylebox_override("panel",style)
- add_child(guard_overlay);guard_overlay.position=at.position;guard_overlay.size=at.size
+ add_child(guard_overlay);guard_overlay.set_meta("guard_base_rect",at);_fit_overlay(guard_overlay)
  guard_overlay_kind=kind
 
 func _guard_overlay_label(words:String,rect:Rect2,px:int,tint:Color)->Label:
@@ -491,6 +491,18 @@ func _box(parent:Node3D,pos:Vector3,dims:Vector3,mat:Material)->MeshInstance3D:
  n.position=pos;n.material_override=mat;parent.add_child(n)
  return n
 
+# Keep the world at the display's true aspect. Only HUD controls retain their
+# original logical size; attach them to an edge or the optical centre.
+func hud_rect(rect:Rect2,horizontal:=0.,vertical:=0.)->Rect2:
+ var frame:=frame_plate.get_rect() if is_instance_valid(frame_plate) else Rect2(Vector2.ZERO,S)
+ return Rect2(rect.position+frame.position+(frame.size-S)*Vector2(horizontal,vertical),rect.size)
+
+func _fit_overlay(panel:Control)->void:
+ if not is_instance_valid(panel) or not panel.has_meta("guard_base_rect"):return
+ var base:Rect2=panel.get_meta("guard_base_rect")
+ var target:Rect2=frame_plate.get_rect() if base.size==S else hud_rect(base,.5,.5)
+ panel.position=target.position;panel.size=target.size
+
 func fit_full_frame(frame:Rect2)->void:
  if not frame.has_area() or not is_instance_valid(table_hit):return
  # Guard keeps its safe fixed HUD targets over the full native 3D image.
@@ -502,6 +514,17 @@ func fit_full_frame(frame:Rect2)->void:
  if is_instance_valid(eyelids):eyelids.position=frame.position;eyelids.size=frame.size
  if is_instance_valid(salt):salt.position=picture.position;salt.size=picture.size;salt.queue_redraw()
  if is_instance_valid(supply):supply.fit(frame)
+ if not night.is_empty():
+  # The root canvas expands on 20:9 Android; preserve useful finger hit sizes.
+  for entry:Array in [[book_button,Vector2(728,2),1.,0.],[back_button,Vector2(836,2),1.,0.],[view_button,Vector2(536,2),1.,0.],[dog_button,Vector2(633,2),1.,0.],[reset_button,Vector2(594,488),1.,1.],[new_button,Vector2(790,488),1.,1.],[coffee_exit,Vector2(745,488),1.,1.],[coffee_lock,Vector2(535,488),1.,1.],[diagnostic_button,Vector2(720,394),1.,1.],[undo_button,Vector2(298,486),.5,1.],[stack_button,Vector2(444,486),.5,1.],[diagnostic_confirm,Vector2(492,488),.5,1.],[coffee_bar,Vector2(24,505),0.,1.],[coffee_prompt,Vector2(24,488),0.,1.]]:
+   var control:Control=entry[0]
+   if is_instance_valid(control):control.position=hud_rect(Rect2(entry[1],Vector2.ZERO),entry[2],entry[3]).position
+  for i in diagnostic_picks.size():diagnostic_picks[i].position=hud_rect(Rect2(Vector2(16+155*i,488),Vector2.ZERO),0.,1.).position
+  if is_instance_valid(sleep_notice):sleep_notice.position=hud_rect(Rect2(Vector2(0,236),Vector2.ZERO),.5,.5).position
+  if is_instance_valid(durak_panel):durak_panel.get_parent().position=hud_rect(Rect2(Vector2(511,51),Vector2.ZERO),1.,0.).position
+  _fit_overlay(guard_overlay);_fit_overlay(guard_receipt_panel)
+  if is_instance_valid(head_look):head_look.fit_hud();head_look.refresh()
+  _refresh_flashlight_button()
  down.clear()
 
 func _text(parent:Node3D,at:Vector3,word:String,tint:Color,pixel:=.0039)->Label3D:
@@ -620,7 +643,7 @@ func _build_scene()->void:
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
-  lamp.omni_range=1.7;lamp.light_specular=.25;lamp.light_color=Color("#ffcc8e");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
+  lamp.omni_range=2.05;lamp.omni_attenuation=1.08;lamp.light_specular=.18;lamp.light_color=Color("#ffcc8e");lamp.light_cull_mask=GuardCozy.INTERIOR_LIGHT_LAYER|CARD_INK_LAYER
   preload("res://scripts/nightshift/art/lighting/dust.gd").attach(lamp)
   # Use a private copy of the bundled font to avoid changing other UI.
   card_font=ThemeDB.fallback_font.duplicate() as FontFile
@@ -1136,7 +1159,7 @@ func _apply_booth_light()->void:
  var room_enabled:bool=lamp_on and powered
  var door_enabled:bool=powered and power_grid!=null and power_grid.is_on(6)
  shed_light.visible=enabled
- shed_light.light_energy=lerpf(.48,.82,local_darkness) if enabled else 0.0
+ shed_light.light_energy=lerpf(.43,.62,local_darkness) if enabled else 0.0
  card_fill.visible=enabled
  card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
  cozy.set_lamp(enabled,local_darkness,powered,room_enabled,door_enabled)
@@ -1522,7 +1545,7 @@ func prepare_durak_panel()->void:
  # Keep the watch controls, its event message and outside access visible.
  var host:=Control.new()
  # Leave Zhuchka and her corner of the booth in frame while we play.
- host.position=Vector2(511,51);host.size=Vector2(433,396)
+ host.position=hud_rect(Rect2(Vector2(511,51),Vector2.ZERO),1.,0.).position;host.size=Vector2(433,396)
  host.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(host)
  durak_panel=GuardDurak.new()
@@ -1869,6 +1892,7 @@ func _process(dt:float)->void:
 
 var _pane_rain:float=-1.
 var _blue_sky_bounce:DirectionalLight3D
+var _night_sky_rim:DirectionalLight3D
 
 
 func _refresh_environment()->void:
@@ -1885,10 +1909,24 @@ func _refresh_environment()->void:
   _blue_sky_bounce.light_cull_mask=1
   _blue_sky_bounce.shadow_enabled=false
   _blue_sky_bounce.light_specular=.18
-  _blue_sky_bounce.light_color=Color("#83b9ff")
+  _blue_sky_bounce.light_color=Color("#cfd6dd")
   space.add_child(_blue_sky_bounce)
- _blue_sky_bounce.light_energy=transition*lerpf(.36,.29,weather.rain)
- _blue_sky_bounce.visible=transition>.002
+ # Natural outdoor fill is separated from cabin ambient even before check-in.
+ # Light is directional in both periods, rather than a saturated global wash.
+ _blue_sky_bounce.light_color=Color("#dce1e4").lerp(Color("#b0c1d0"),transition)
+ _blue_sky_bounce.light_energy=lerpf(lerpf(.42,.34,weather.rain),lerpf(.33,.29,weather.rain),transition)
+ _blue_sky_bounce.visible=true
+ # Opposite hemisphere lobe: the first direction leaves the workshop's west
+ # facade in shadow. A modest cool-neutral rim is exterior only, never a blue
+ # global ambient wash or a shadow-map pass.
+ if not is_instance_valid(_night_sky_rim):
+  _night_sky_rim=DirectionalLight3D.new();_night_sky_rim.name="NightExteriorRim"
+  _night_sky_rim.basis=Basis.looking_at(Vector3(-.72,-.54,-.22))
+  _night_sky_rim.light_cull_mask=1;_night_sky_rim.shadow_enabled=false
+  _night_sky_rim.light_specular=.13;_night_sky_rim.light_color=Color("#a4b9ca")
+  space.add_child(_night_sky_rim)
+ _night_sky_rim.light_energy=transition*lerpf(.32,.27,weather.rain)
+ _night_sky_rim.visible=transition>.002
  var rain:float=weather.rain
  var outage:bool=not yard.power_available
  var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
@@ -1910,14 +1948,21 @@ func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:boo
  var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
  var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
  sunlight.light_energy=(.93*sun_ground+.031*moon_ground)*transmittance
+ # On mobile low quality the sun has no shadow map: restrict its direct
+ # directional exposure to outside layers to prevent rays through walls.
+ sunlight.light_cull_mask=1
  ambient.environment.background_color=Color("#7e7670").lerp(Color("#172a4a"),transition)
- var sky_fill:=Color("#cddcec").lerp(Color("#b8cbdc"),cloud_shade*.76)
- ambient.environment.ambient_light_color=sky_fill.lerp(Color("#789edc"),transition)
- ambient.environment.ambient_light_energy=lerpf(lerpf(.67,.54,cloud_shade),.095,transition)
+ # Ambient in Compatibility affects ALL materials equally, including those
+ # behind opaque cabin walls. Keep this modest and almost neutral; directional
+ # exterior sky and the actual window portal supply the missing volume.
+ var sky_fill:=Color("#d6d3c9").lerp(Color("#c5cad0"),cloud_shade*.66)
+ ambient.environment.ambient_light_color=sky_fill.lerp(Color("#a2aab4"),transition)
+ ambient.environment.ambient_light_energy=lerpf(lerpf(.30,.26,cloud_shade),.070,transition)
+ if is_instance_valid(cozy):cozy.set_natural_window_light(1.-transition,cloud_shade)
  ambient.environment.fog_enabled=true
  ambient.environment.fog_sky_affect=0.
  ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
- ambient.environment.fog_light_color=ambient.environment.ambient_light_color*lerpf(.66,.26,transition)
+ ambient.environment.fog_light_color=Color("#c2cbd1").lerp(Color("#718298"),transition)*lerpf(.60,.21,transition)
 
 func _setup_flashlight()->void:
  if not is_instance_valid(supply):return
@@ -1945,7 +1990,7 @@ func _refresh_flashlight_button()->void:
  # Stock and diagnostic interactions retain the chip, but the diagnostic
  # start button has an adjacent lower-left safe slot.
  flashlight_button.visible=active and not guard_overlay_open() and not coffee_view and not coffee_discard_view and not cards_focused
- var area:=GuardRadial.FLASHLIGHT_DIAGNOSTIC if diagnostic_view else GuardRadial.FLASHLIGHT
+ var area:=hud_rect(GuardRadial.FLASHLIGHT_DIAGNOSTIC if diagnostic_view else GuardRadial.FLASHLIGHT,1.,1.)
  if flashlight_button.position!=area.position:flashlight_button.position=area.position
  flashlight_button.disabled=not active or view_in_motion or float(supply_stock.get("battery_seconds",60.))<=0.
  var percent:=ceili(clampf(float(supply_stock.get("battery_seconds",0.)),0.,60.)*100./60.)

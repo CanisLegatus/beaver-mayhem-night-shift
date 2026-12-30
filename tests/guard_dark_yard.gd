@@ -44,20 +44,21 @@ func _run()->void:
  t._set_view(true,false)
  var duration:float=Night.DURATION
  await _frame(t,"evening",0.)
- _ck(t.sky.solar_elevation>7.0 and t.ambient.environment.ambient_light_energy>.60,"true summer evening is still day at 20:00")
+ _ck(t.sky.solar_elevation>7.0 and t.ambient.environment.ambient_light_energy>=.25 and t.ambient.environment.ambient_light_energy<=.31,"summer evening preserves astronomical daylight with bounded diffuse cabin ambient")
  await _frame(t,"sunset",duration*75./780.)
  # At civil sunset direct surface irradiance is small; the still-bright
  # sky provides the natural fill. Do not equate daylight with a noon lamp.
- _ck(t.ambient.environment.ambient_light_energy>.60 and t.sunlight.light_energy<.15 and absf(t.sky.solar_elevation)<1.50,"setting sun gives diffuse daylight without artificial overhead direct beam")
+ _ck(t.ambient.environment.ambient_light_energy>=.25 and t.ambient.environment.ambient_light_energy<=.31 and t.sunlight.light_energy<.15 and absf(t.sky.solar_elevation)<1.50,"setting sun gives diffuse daylight without artificial overhead direct beam")
  await _frame(t,"night-powered",duration*.46)
  if baseline:
   quit(failed)
   return
  _ck(t.ambient.environment.ambient_light_energy<.105 and t.sunlight.light_energy<.055,"night diffuse fill remains bounded")
  _ck(t.yard.yard_spots.size()==2 and t.yard.yard_spots.all(func(l):return l.visible and l.light_energy>0. and not l.shadow_enabled),"two localized no-shadow spotlights plus original lamp")
- _ck(t.yard.lamp.visible and t.yard.lamp.light_energy>1.3 and t.shed_light.light_energy>.75,"yard and booth lit on power")
+ _ck(t.yard.lamp.visible and t.yard.lamp.light_energy>1.3 and t.shed_light.light_energy>.55,"yard and booth lit on power")
  var natural_bounce:float=t._blue_sky_bounce.light_energy
- _ck(t._blue_sky_bounce.light_cull_mask==1 and not t._blue_sky_bounce.shadow_enabled and natural_bounce>.20,"blue sky bounce only lights exterior geometry")
+ _ck(t._night_sky_rim.visible and t._night_sky_rim.light_cull_mask==1 and not t._night_sky_rim.shadow_enabled,"opposite rim lights exterior only")
+ _ck(t._blue_sky_bounce.light_cull_mask==1 and not t._blue_sky_bounce.shadow_enabled and natural_bounce>=.20,"neutral directional sky bounce only lights exterior geometry")
  t.set_guard_power_available(false)
  t._apply_booth_light()
  await _frame(t,"night-blackout",duration*.46)
@@ -75,10 +76,10 @@ func _run()->void:
  PowerFixture.all_on(t)
  t._apply_booth_light()
  await _frame(t,"booth-restored",duration*.46)
- _ck(t.yard.lamp.visible and t.yard.yard_spots.all(func(l):return l.visible) and t.cozy.fill.visible and t.shed_light.light_energy>.75,"manual lighting restores promptly")
+ _ck(t.yard.lamp.visible and t.yard.yard_spots.all(func(l):return l.visible) and t.cozy.fill.visible and t.shed_light.light_energy>.55,"manual lighting restores promptly")
  t._set_view(true,false)
  await _frame(t,"morning",duration*.98)
- _ck(t.ambient.environment.ambient_light_energy>.56 and t.sunlight.light_energy>.74,"morning restores natural lighting")
+ _ck(t.ambient.environment.ambient_light_energy>=.25 and t.ambient.environment.ambient_light_energy<=.31 and t.sunlight.light_energy>.74,"morning restores natural lighting")
  print("DARK YARD ",total-failed,"/",total)
  t.queue_free()
  await process_frame

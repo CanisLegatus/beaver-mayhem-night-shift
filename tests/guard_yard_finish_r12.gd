@@ -52,7 +52,7 @@ func _test()->void:
  t.night.seconds=float(f.start)+43.
  t.weather.observe(t.night.seconds);y.observe(t.night,.1);t._refresh_environment()
  ck(t.weather.rain>.55 and y.practical_dial>.80 and y.lamp.visible and y.lamp.light_energy>2.9 and y.sack_spot.light_energy>2.5,"warm physical rain-dusk pools")
- ck(y.workshop_spots.size()==2 and y.workshop_spots.all(func(l):return l.visible and l.light_energy>3.),"rear workshop fixture pools")
+ ck(y.workshop_spots.size()==2 and y.workshop_spots.all(func(l):return l.visible and l.light_energy>2.4),"rear workshop fixture pools")
  ck(y.wet_surfaces.size()>=4,"front and rear physical paving materials actually bound")
  for row:Dictionary in y.wet_surfaces:
   ck(row.material.normal_enabled and row.material.normal_texture!=null and row.material.roughness_texture!=null and row.material.roughness<.36 and row.material.albedo_color.r<row.color.r,"actual wet PBR retains detail and lowers roughness")
@@ -67,7 +67,7 @@ func _test()->void:
  t.set_guard_power_available(true)
  ck(not y.lamp.visible and not y.sack_spot.visible,"mains repair leaves individual yard lamps off")
  PowerFixture.all_on(t);t.night.seconds=Watch.DURATION*.52;t.weather.observe(t.night.seconds);y.observe(t.night,.1);t._refresh_environment()
- ck(y.practical_dial>.85 and y.sack_spot.light_energy>2.8 and y.workshop_spots.all(func(l):return l.visible and l.light_energy>3.),"night restores powered practical pools")
+ ck(y.practical_dial>.85 and y.sack_spot.light_energy>2.8 and y.workshop_spots.all(func(l):return l.visible and l.light_energy>2.4),"night restores powered practical pools")
  ck(t.viewport.size==original_size,"native resolution untouched")
  print("R12 night seconds=",t.night.seconds," darkness=",y.darkness(t.night.seconds)," dial=",y.practical_dial," omni=",y.lamp.light_energy," focused=",y.sack_spot.light_energy," vegetation meshes=",foliage_count," vegetation vertex count=",total_leaf_indices," PBR surfaces=",pbr_count)
  print("YARD R12 FINISH ",total-failed,"/",total," headless=",DisplayServer.get_name()=="headless")

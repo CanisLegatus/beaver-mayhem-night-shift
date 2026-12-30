@@ -48,6 +48,7 @@ class LocalVenue extends Control:
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  get_tree().quit_on_go_back=false
+ resized.connect(_fit_shift_frame)
  sound=LocalSound.new();add_child(sound)
  if "--nightshift-test" in OS.get_cmdline_user_args():saving_allowed=false
  else:restore_local()
@@ -129,8 +130,14 @@ func _mount_shift()->void:
   money+=delta;return true])
  table.supply_stock=guard_stock;table.card_games=card_games;table.bind_book_inventory(self)
  table.setup(shift,_guard_action,low_quality)
+ table.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ _fit_shift_frame()
  if not shift.night.finished:
   var warm=load("res://scripts/jobs/guard_shift_warm.gd").new();table.add_child(warm);warm.start(table)
+func _fit_shift_frame()->void:
+ if is_instance_valid(table) and size.x>0. and size.y>0.:
+  table.fit_full_frame(Rect2(Vector2.ZERO,size))
+
 func _capture_shift()->void:
  if not is_instance_valid(table):return
  if is_instance_valid(table.tea):table.tea.save_serving()

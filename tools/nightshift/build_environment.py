@@ -73,11 +73,28 @@ class Sector:
 def bolts(s,x,y,z,yaw=0):
  s.box((x,y,z),(.036,.039,.037),.013,'brass',yaw=yaw)
 def pier(s,x,z):
- s.box((x,.16,z),(.31,.33,.31),.028,'stone')
- s.box((x,1.10,z),(.185,1.86,.185),.016,'blue')
- for y in [.29,1.70]:s.box((x,y,z),(.211,.075,.211),.01,'iron')
- s.box((x,1.99,z),(.255,.10,.255),.025,'enamel')
- s.box((x,2.053,z),(.207,.05,.207),.018,'enamel')
+ # Rounded cast column on a substantial rounded concrete shoe. A modest
+ # 10-sided lathe, shared per palette, avoids aliasing and square primitive
+ # silhouettes without expensive closeup-specific subdivisions.
+ s.box((x,.16,z),(.31,.33,.31),.039,'stone')
+ def lathe(profile,mat):
+  n=10
+  for k in range(len(profile)-1):
+   r0,y0=profile[k];r1,y1=profile[k+1]
+   for i in range(n):
+    a=math.tau*i/n;b=math.tau*(i+1)/n
+    q=[np.array([x+r0*math.cos(a),y0,z+r0*math.sin(a)]),np.array([x+r0*math.cos(b),y0,z+r0*math.sin(b)]),np.array([x+r1*math.cos(b),y1,z+r1*math.sin(b)]),np.array([x+r1*math.cos(a),y1,z+r1*math.sin(a)])]
+    if abs(r0-r1)<1.e-6 and abs(y0-y1)<1.e-6:continue
+    for tri in [[q[0],q[1],q[2]],[q[0],q[2],q[3]]]:
+     normal=np.cross(tri[1]-tri[0],tri[2]-tri[0]);ln=np.linalg.norm(normal)
+     if ln<1.e-7:continue
+     normal/=ln
+     if np.dot(normal,np.array([(y1-y0)*math.cos((a+b)*.5),r0-r1,(y1-y0)*math.sin((a+b)*.5)]))<0:normal=-normal;tri=tri[::-1]
+     s.poly(tri,normal,mat,1.015)
+ lathe([(.115,.302),(.134,.335),(.119,.42),(.119,1.75),(.116,1.93)],'blue')
+ lathe([(.120,.405),(.138,.440),(.120,.480)],'iron')
+ lathe([(.120,1.615),(.137,1.65),(.120,1.69)],'iron')
+ lathe([(.116,1.91),(.142,1.941),(.142,1.994),(.105,2.033),(0.,2.057)],'enamel')
 def fence(s,x,z0,z1):
  d=1 if x<0 else -1
  for z in np.linspace(z0,z1,max(2,round(abs(z1-z0)/2.05)+1)):pier(s,x,z)
@@ -168,31 +185,76 @@ s.box((-6.137,2.705,.69),(.063,.082,4.71),.018,'blue')
 s.box((-4.85,.06,2.435),(.176,.13,8.97),.018,'paver',tone=.98)
 s.export('workshop_bay')
 s=Sector()
-# Cladding segments are individually bounded by the existing openings, never spanning moving leaves.
+# R7 cabin siding: thick long-length weatherboards rather than the short
+# alternating brick-pattern pieces in previous pass. All spans terminate
+# at physical door/window/vent reveals; a continuous wood backing makes
+# the narrow real lap-shadow lines opaque and prevents sky/light holes.
+def wall_span(s,axis,coord,lo,hi,y0,y1,sign,mat='teal'):
+ if hi-lo<.08 or y1-y0<.04:return
+ mids=(lo+hi)*.5
+ # Depth is defined in outward face normal; no collision or wall anchor moves.
+ def pos(depth,y,t):
+  return np.array([coord+sign*depth,y,t] if axis=='x' else [t,y,coord+sign*depth])
+ # Concealed body behind the boards, not a second visible material shell.
+ center=pos(-.025,(y0+y1)*.5,mids)
+ dims=(.034,y1-y0,hi-lo) if axis=='x' else (hi-lo,y1-y0,.034)
+ s.box(center,dims,.004,'wood',tone=.87)
+ step=.211; count=math.ceil((y1-y0)/step)
+ for row in range(count):
+  y=y0+row*step; hh=min(step,y1-y)
+  if hh<.035:continue
+  # Soft profile: broad subtly curved face with a pronounced rounded lower
+  # lip, tight top lap and backed end-grain. One board per real structural bay.
+  bot=y+.0015;top=y+hh-.0015
+  profile=[(-.034,bot+.007),(-.034,top-.007),(-.025,top),(.020,top),(.030,top-.012),(.047,bot+.025),(.044,bot+.012),(.035,bot+.003),(.019,bot),(-.024,bot)]
+  rings=[np.array([pos(d,yy,t) for d,yy in profile]) for t in (lo+.003,hi-.003)]
+  tone=rng.uniform(.94,1.055)
+  for i in range(len(profile)):
+   j=(i+1)%len(profile);a,b,c,d=rings[0][i],rings[0][j],rings[1][j],rings[1][i]
+   normal=np.cross(b-a,c-a);normal/=np.linalg.norm(normal)
+   if np.dot(normal,(a+b)*.5-rings[0].mean(0))<0:normal=-normal;triangles=[[a,c,b],[a,d,c]]
+   else:triangles=[[a,b,c],[a,c,d]]
+   accent=1.055 if abs(normal[1])>.10 else 1.
+   for tri in triangles:s.poly(tri,normal,mat,tone*accent)
+  for q,polarity in [(rings[0],-1),(rings[1],1)]:
+   n=np.array([0,0,polarity] if axis=='x' else [polarity,0,0])
+   for k in range(1,len(profile)-1):
+    tri=q[[0,k,k+1]]
+    if np.dot(np.cross(tri[1]-tri[0],tri[2]-tri[0]),n)<0:tri=tri[::-1]
+    s.poly(tri,n,mat,tone*.94)
+# Geometry aperture and vent cut coordinates from the baseline shell.
 for z,door,win in [(-4.51,(-2.44,-1.56),(-.95,.95)),(-.82,(-.49,.56),None)]:
+ sign=-1 if z<-2 else 1
  cuts=sorted([(-2.72,-2.72),(2.72,2.72),door]+([win] if win else []))
  for (_,a),(b,_) in zip(cuts,cuts[1:]):
   if b>a+.10:
    if win and a<1.53 and b>2.05:
-    # Preserve the real vent opening in the front elevation instead of burying the louvres.
-    for l,r in [(a,1.53),(2.05,b)]:s.panel(((l+r)*.5,.16,z),r-l,2.17,'z')
-    s.panel((1.79,.16,z),.52,1.57,'z');s.panel((1.79,2.075,z),.52,.255,'z')
-   else:s.panel(((a+b)/2,.16,z),b-a,2.17,'z')
- a,b=door;s.panel(((a+b)/2,2.14,z),b-a,.20,'z')
+    for l,r in [(a,1.53),(2.05,b)]:wall_span(s,'z',z,l,r,.16,2.33,sign)
+    wall_span(s,'z',z,1.53,2.05,.16,1.73,sign)
+    wall_span(s,'z',z,1.53,2.05,2.075,2.33,sign)
+   else:wall_span(s,'z',z,a,b,.16,2.33,sign)
+ a,b=door;wall_span(s,'z',z,a,b,2.14,2.34,sign)
  if win:
-  a,b=win;s.panel(((a+b)/2,.16,z),b-a,.89,'z');s.panel(((a+b)/2,2.01,z),b-a,.32,'z')
-  # Cut stone sill with real lip and a warm, weathered timber drip.
-  s.box((0,1.098,z-.058),(2.02,.087,.17),.014,'ivory')
- for x in [door[0]-.035,door[1]+.035]:
-  s.box((x,1.07,z),(.076,2.11,.116),.009,'ivory')
- s.box(((door[0]+door[1])/2,2.14,z),(door[1]-door[0]+.18,.108,.13),.013,'ivory')
- for x in [-2.73,2.73]:
-  s.box((x,1.24,z),(.135,2.46,.136),.015,'teal')
-for x in [-2.755,2.755]:
- # Old side windows kept open. Skin toe, frieze, sill and exposed corners only.
- s.box((x,.154,-2.67),(.109,.246,3.56),.016,'stone')
- s.box((x,2.255,-2.67),(.09,.18,3.67),.010,'teal')
- roofedge(s,x,-4.56,-.74)
+  a,b=win;wall_span(s,'z',z,a,b,.16,1.05,sign);wall_span(s,'z',z,a,b,2.01,2.33,sign)
+  # Thick separate lintel, sill and upright timber casing. This frames the
+  # active sash and does not cover its hinge or transparent opening.
+  for xx in [-1.005,1.005]:
+   s.box((xx,1.53,z+sign*.058),(.110,.91,.155),.018,'wood')
+  s.box((0,2.035,z+sign*.052),(2.12,.115,.175),.021,'wood')
+  s.box((0,1.098,z+sign*.065),(2.10,.110,.205),.024,'ivory')
+  s.box((0,1.025,z+sign*.050),(2.01,.050,.16),.012,'wood')
+ # Warm casings against broad low-contrast siding, substantial plinth.
+ for x in [door[0]-.050,door[1]+.050]:
+  s.box((x,1.07,z+sign*.038),(.108,2.11,.144),.015,'wood')
+ s.box(((door[0]+door[1])/2,2.147,z+sign*.046),(door[1]-door[0]+.22,.136,.16),.018,'wood')
+ # Single warm corner cap and grounded stone base, preserving exact openings.
+ for x in [-2.68,2.68]:
+  s.box((x,1.235,z+sign*.037),(.183,2.39,.157),.025,'wood')
+  s.box((x,.123,z+sign*.041),(.245,.224,.205),.027,'stone')
+ for lo,hi in [(-2.72,door[0]-.08),(door[1]+.08,2.72)]:
+  if hi-lo>.15:s.box(((lo+hi)*.5,.126,z+sign*.019),(hi-lo,.230,.137),.026,'stone')
+ # Connected eave timber rather than dangling isolated cubes.
+ s.box((0,2.355,z+sign*.033),(5.50,.123,.175),.018,'wood')
 s.export('lodge_joinery')
 def member(s,a,b,w,h,r,mat):
  a,b=np.array(a),np.array(b);d=b-a;length=np.linalg.norm(d)
@@ -210,8 +272,7 @@ for z in [-4.805,-.535]:
  for sign in (-1,1):
   member(s,(0,3.635,z),(sign*2.91,2.521,z),.131,.144,.012,'teal')
   member(s,(0,3.683,z),(sign*2.94,2.557,z),.154,.043,.008,'enamel')
- for x in [-2.31,-.85,.85,2.31]:
-  s.box((x,2.426,z),(.115,.211,.157),.015,'wood')
+ s.box((0,2.423,z), (5.66,.135,.156),.025,'wood')
 # Window shutter ears and sill kept away from operational glazing.
 for x in [-.415,.415]:
  s.box((x,3.016,-4.547),(.085,.633,.096),.012,'ivory')
@@ -271,6 +332,43 @@ for lo,hi,z,y in [(-14.52,-7.68,-24.95,3.54),(6.53,14.27,-25.20,4.23)]:
  for x in [lo+.20,hi-.20]:
   s.box((x,y+.24,z-.15),(.39,.46,.39),.045,'brick')
   s.box((x,y+.48,z-.15),(.46,.065,.46),.026,'stone')
+# R8 survey of precisely visible existing Northern district glazing.
+# All pieces sit on the outward side of the pane; only thin solid frames
+# cross it. Existing occupancy-controlled emission shader remains visible
+# in the resulting separate panes, with no new emissive materials/lights.
+def low_box(s,center,extent,mat,tone=1.):
+ # distant opaque straight trim: 12 triangles, no high-cost small bevels.
+ center=np.array(center);extent=np.array(extent)*.5
+ for axis in range(3):
+  axes=[i for i in range(3) if i!=axis]
+  for sign in [-1,1]:
+   normal=np.zeros(3);normal[axis]=sign
+   pts=[]
+   for a,b in [(-1,-1),(1,-1),(1,1),(-1,1)]:
+    q=center.copy();q[axis]+=extent[axis]*sign;q[axes[0]]+=extent[axes[0]]*a;q[axes[1]]+=extent[axes[1]]*b;pts.append(q)
+   for tri in [[pts[0],pts[1],pts[2]],[pts[0],pts[2],pts[3]]]:
+    if np.dot(np.cross(tri[1]-tri[0],tri[2]-tri[0]),normal)<0:tri=tri[::-1]
+    s.poly(tri,normal,mat,tone)
+survey=Path('tools/nightshift/district_window_survey.json')
+for axis,sg,x,y,z,w,h in json.loads(survey.read_text()):
+ # Survey stores exact original pane centers/extents and source normal.
+ coord=x if axis==0 else z;u=z if axis==0 else x
+ def trim(u0,y0,dep,du,dy,depth,mat,tone=1.,bevel=0):
+  at=(coord+sg*dep,y0,u0) if axis==0 else (u0,y0,coord+sg*dep)
+  size=(depth,dy,du) if axis==0 else (du,dy,depth)
+  if bevel:s.box(at,size,bevel,mat,tone=tone)
+  else:low_box(s,at,size,mat,tone)
+ # Older industrial windows use dark steel mullions; painted residential
+ # joinery has warm ivory/dusted wood. Sill projects beyond the reveal.
+ frame='wood' if (round(coord)%3==0) else 'ivory'
+ for t in [-1,1]:
+  trim(u+t*(w*.5+.045),y,.065,.09,h+.14,.12,'stone',.98)
+ trim(u,y+h*.5+.045,.065,w+.17,.115,.12,'stone',1.045)
+ trim(u,y-h*.5-.045,.098,w+.24,.105,.19,'ivory',.97,.016)
+ # Deliberately readable two-by-two glass divisions, opening perimeter
+ # maintained. They cover only a few percent of the original pane area.
+ trim(u,y,.075,.075,h,.095,frame,1.05)
+ trim(u,y+h*.075,.076,w,.060,.095,frame,1.00)
 s.export('district_roofline')
 # Joinery moves with the original physics-authoritative hinge, never as an independent leaf.
 for name,w,y0,y1,zout,zin in [('front_door_leaf',.765,.045,2.053,-.111,.055),('rear_door_leaf',.594,.006,1.773,.059,-.042)]:
@@ -315,19 +413,24 @@ for x in [-1.13,-.09]:
  for y in [.34,1.68]:s.box((x,y,-.069),(.113,.125,.027),.016,'enamel')
 s.export('staff_leaf')
 s=Sector()
-# Boarded side elevations stop clear of the service trim and existing downpipes.
+# Same long timber overlap language on the two side elevations, with
+# coherent lower footing and outer corner return. Preserve downspout collar.
 for side in [-1,1]:
  x=side*2.744
- for j in range(10):
-  y=.30+.192*j
-  for a,b in [(-4.42,-3.56),(-3.55,-2.62),(-2.61,-1.81),(-1.80,-.915)]:
-   if side<0 and j in [5,6] and a< -2.72<b:continue # pipe collar
-   s.box((x,y,(a+b)*.5),(.032,.175,b-a),.008,'teal',tone=rng.uniform(.90,1.067))
+ # Source side walls have no walk-through opening. Keep the small pipe
+ # collar where measured, avoiding a long course across it.
+ if side<0:
+  wall_span(s,'x',x,-4.42,-.915,.22,1.25,side)
+  wall_span(s,'x',x,-4.42,-2.82,1.25,1.73,side)
+  wall_span(s,'x',x,-2.58,-.915,1.25,1.73,side)
+  wall_span(s,'x',x,-4.42,-.915,1.73,2.31,side)
+ else:wall_span(s,'x',x,-4.42,-.915,.22,2.31,side)
+ # Narrow timber corner/cornice and cast stone continuous foundation.
  for cz in [-4.315,-.98]:
-  s.box((side*2.77,1.24,cz),(.086,2.24,.14),.014,'teal')
- for j in range(6):
-  z=-4.25+j*.61
-  s.box((side*2.769,.079,z),(.120,.168,.595),.014,'stone',tone=rng.uniform(.96,1.04))
+  s.box((x+side*.025,1.235,cz),(.143,2.23,.186),.021,'wood')
+  s.box((x+side*.035,.123,cz),(.205,.220,.247),.026,'stone')
+ s.box((x+side*.025,.126,-2.668),(.170,.230,3.54),.028,'stone')
+ s.box((x+side*.018,2.325,-2.668),(.151,.128,3.56),.018,'wood')
 s.export('lodge_flanks')
 s=Sector()
 # Depot canopy: sculpted rolled-edge gutter and cast swept brackets, attached

@@ -86,8 +86,8 @@ func setup(table)->void:
  t.undo_button.position=Vector2(298,486)
  t.stack_button.position=Vector2(444,486)
  t.title_label.add_theme_font_size_override("font_size",19)
- t.status.position.x=293
- t.status.size.x=118
+ t.status.position.x=314
+ t.status.size.x=113
  t.status.add_theme_font_size_override("font_size",13)
  t.notice.position=Vector2(16,54);t.notice.size=Vector2(630,32)
  t.notice.add_theme_font_size_override("font_size",15)
@@ -100,9 +100,15 @@ func setup(table)->void:
   dog_satiety.name="GuardDogSatiety"
   dog_satiety.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
   dog_satiety.mouse_filter=Control.MOUSE_FILTER_IGNORE
- t.shift_countdown.size.x=111
+ t.shift_countdown.size.x=145
  t.shift_countdown.add_theme_font_size_override("font_size",13)
  refresh()
+
+func fit_hud()->void:
+ # The radial controls follow the real right edge, not the old 16:9 canvas.
+ for entry:Array in [[secondary,Radial.EXTRA,1.],[back,Radial.BACK,0.],[t.dogs_button,Radial.DOG,1.],[t.salt.fire,Radial.FIRE,1.],[dog_status,Rect2(Radial.DOG.position.x-32,Radial.DOG.end.y+2,122,19),1.],[ammo_caption,Rect2(796,511,148,22),1.]]:
+  var control:Control=entry[0]
+  if is_instance_valid(control):control.position=t.hud_rect(entry[1],1.,entry[2]).position
 
 func _angles(basis:Basis)->void:
  var forward:Vector3=-basis.z
@@ -589,9 +595,9 @@ func refresh()->void:
  # direct actions in the right gutter, clear of the rightmost card and
  # the footer. Glancing away restores the ordinary full radial layout.
  var solo_closeup:bool=active and modal and t.solo_interactive() and t.card_spatial_focused and not battle
- Radial.position_circle(primary,Rect2(887,414,68,68) if solo_closeup else Radial.BATTLE_ACTION if battle else Radial.ACTION)
- Radial.position_circle(t.salt.toggle,Rect2(897,326,58,58) if solo_closeup else Radial.RIFLE)
- var label_rect:Rect2=Rect2(878,389,77,22) if solo_closeup else Radial.BATTLE_CAPTION if battle else Radial.CAPTION
+ Radial.position_circle(primary,t.hud_rect(Rect2(887,414,68,68) if solo_closeup else Radial.BATTLE_ACTION if battle else Radial.ACTION,1.,1.))
+ Radial.position_circle(t.salt.toggle,t.hud_rect(Rect2(897,326,58,58) if solo_closeup else Radial.RIFLE,1.,1.))
+ var label_rect:Rect2=t.hud_rect(Rect2(878,389,77,22) if solo_closeup else Radial.BATTLE_CAPTION if battle else Radial.CAPTION,1.,1.)
  if not action_caption.get_rect().is_equal_approx(label_rect):
   action_caption.position=label_rect.position;action_caption.size=label_rect.size
  t.salt.fire.visible=battle and active and not blocked

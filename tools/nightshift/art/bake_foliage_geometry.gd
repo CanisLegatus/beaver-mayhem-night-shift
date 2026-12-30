@@ -45,11 +45,12 @@ static func _facet(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,co:Color,flex:fl
  var normal:=(c-a).cross(b-a).normalized()
  if normal.y<0.:normal=-normal
  for point:Vector3 in [a,b,c]:
-  st.set_normal(normal);st.set_color(co);st.set_uv(Vector2(0,flex));st.add_vertex(point)
+  st.set_normal(normal);st.set_color(co);st.set_uv(Vector2(3.,flex));st.add_vertex(point)
 
-static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,flex:float=1.)->void:
- # Curved tapered leaf, smooth interpolated crown normals with the
- # same 12 triangles. Correct winding avoids hard dark backface patches.
+static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,flex:float=1.,detail:=false,petal:=false)->void:
+ # Swept convex blade. Broad close leaves get a smooth tapered outline and
+ # 5-point arched section instead of a folded triangular sheet. Distant
+ # plants retain a cheap 3-point section and 12/16 triangles.
  var direction:=tip-root
  var planar:=Vector3(direction.x,0.,direction.z)
  var along:=planar.normalized()
@@ -57,18 +58,32 @@ static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,f
  if across.length_squared()<.000001:across=Vector3.RIGHT*width
  var points:Array=[]
  var normals:Array=[]
- var times:=[0.,.18,.38,.63,.84,1.] if width>.055 else [0.,.24,.55,.80,1.]
+ var shade_t:Array=[]
+ var times:=[0.,.14,.29,.48,.69,.86,1.] if detail else ([0.,.18,.38,.63,.84,1.] if width>.055 else [0.,.24,.55,.80,1.])
+ var columns:=[-1.,-.53,0.,.53,1.] if detail else [-1.,0.,1.]
  for frac in times:
   var t:=float(frac)
-  var center:=root+direction*t+Vector3.UP*sin(t*PI)*width*.9
-  var radius:=pow(maxf(0.,sin(t*PI)),.78)*(1.12-.24*t)
-  var crown:=Vector3.UP*width*.29*radius
-  points.append([center-across*radius,center+crown,center+across*radius])
-  var slope:=clampf((direction.y+cos(t*PI)*PI*width*.9)/maxf(planar.length(),.04),-.60,1.65)
+  # Petals cup upward near the rounded tip; leaf tip bends back toward the
+  # growing surface. Broadest portion is above the stalk, never at root.
+  var lift:=sin(t*PI)*width*(.68 if not petal else -.26)+(pow(t,2.)*width*.53 if petal else -pow(t,3.)*width*.20)
+  var center:=root+direction*t+Vector3.UP*lift
+  var radius:=pow(maxf(0.,sin(t*PI)),.64 if petal else .80)*(1.06+.13*t if petal else 1.13-.27*t)
+  var row:Array[Vector3]=[]
+  var normal_row:Array[Vector3]=[]
+  var tone_row:Array[Color]=[]
+  var slope:=clampf((direction.y+cos(t*PI)*PI*width*.68)/maxf(planar.length(),.04),-.85,1.65)
   var center_n:=(Vector3.UP-along*slope).normalized()
-  normals.append([(center_n-across.normalized()*.30).normalized(),center_n,(center_n+across.normalized()*.30).normalized()])
+  for v:float in columns:
+   var edge:=absf(v)
+   var crown:=Vector3.UP*width*(.38 if not petal else -.36)*radius*(1.-edge*edge)
+   row.append(center+across*v*radius+crown)
+   normal_row.append((center_n+across.normalized()*v*(.54 if not petal else -.48)).normalized())
+   var c:=co.darkened((.12 if petal else .105)*(1.-t)+.045*edge).lightened((.12 if petal else .072)*t)
+   if petal and edge>.52:c=c.lightened(.055)
+   tone_row.append(c)
+  points.append(row);normals.append(normal_row);shade_t.append(tone_row)
  for row in times.size()-1:
-  for strip in 2:
+  for strip in columns.size()-1:
    for keys:Array in [[Vector2i(row,strip),Vector2i(row,strip+1),Vector2i(row+1,strip+1)],[Vector2i(row,strip),Vector2i(row+1,strip+1),Vector2i(row+1,strip)]]:
     var p0:Vector3=points[keys[0].x][keys[0].y];var p1:Vector3=points[keys[1].x][keys[1].y];var p2:Vector3=points[keys[2].x][keys[2].y]
     var face:Vector3=(p2-p0).cross(p1-p0)
@@ -78,18 +93,23 @@ static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,f
     for key:Vector2i in keys:
      var t:float=times[key.x]
      st.set_normal(normals[key.x][key.y])
-     st.set_color(co.darkened(.085*(1.-t)).lightened(.05*t))
-     st.set_uv(Vector2(.07+.43*float(key.y),flex*t))
+     st.set_color(shade_t[key.x][key.y])
+     # UV.x stores leaf cross-section (0.07..0.93), including leaves and
+     # a separate petal span >1. Texture is painted in the shared shader.
+     var u:float=.5+.43*float(columns[key.y])
+     st.set_uv(Vector2(u+(2. if petal else 0.),flex*t))
      st.add_vertex(points[key.x][key.y])
 
 # Rounded, connected canopy lobes (smooth ellipsoidal normals), rather
 # than many disconnected diamond facets. Triangle budget stays comparable:
 # 48 tris/lobe, 8-11 lobes for nearby trees, 5 for distant backdrops.
 static func _crown_vertex(st:SurfaceTool,origin:Vector3,radii:Vector3,n:Vector3,tone:Color,offset:float)->void:
- var bend:=1.+.055*sin(4.*atan2(n.z,n.x)+offset)*(1.-absf(n.y))
- var shape:=Vector3(n.x*bend,n.y,n.z*bend)
+ var theta:=atan2(n.z,n.x)
+ var bend:=1.+(.11*sin(4.*theta+offset+n.y*.74)+.05*cos(3.*theta-offset))*(1.-absf(n.y))
+ var shape:=Vector3(n.x*bend+.09*n.y*sin(offset),n.y*(1.+.065*cos(theta*3.+offset)),n.z*bend+.055*n.y*cos(offset))
  st.set_normal((shape/radii).normalized())
- st.set_color(tone.darkened(maxf(0.,-.13*n.y)).lightened(maxf(0.,.09*n.y)))
+ var c:=tone.lerp(Color("#315848"),maxf(0.,-n.y)*.31).lerp(Color("#9bb15e"),maxf(0.,n.y)*.16)
+ st.set_color(c.darkened(maxf(0.,-.14*n.y)).lightened(maxf(0.,.09*n.y)))
  st.set_uv(Vector2(0.,.78+.22*n.y))
  st.add_vertex(origin+shape*radii)
 
@@ -115,16 +135,24 @@ static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,de
  # Central crown carries the visual mass. Neighbour lobes overlap rather
  # than leaving sky gaps; shoulder and top vary naturally by tree seed.
  _crown(st,at+Vector3(0,h*.69,0),Vector3(h*.257,h*.265,h*.231),tone,yaw)
- var lobes:=9 if detail>=40 else (7 if detail>=24 else 4)
+ var lobes:=7 if detail>=40 else (6 if detail>=24 else 4)
  for i in lobes:
   var a:=yaw+TAU*float(i)/float(lobes)
   var top:=i%3==0
-  var r:=h*rng.randf_range(.165,.218)
+  var r:=h*rng.randf_range(.145,.215)
   var layer:=h*(.79 if top else .61)+h*rng.randf_range(-.035,.035)
   var reach:=h*(.12 if top else .19)
   var pivot:=at+Vector3(cos(a)*reach,layer,sin(a)*reach)
   var v:=tone.lerp(Color("#73974f"),rng.randf_range(.0,.27))
-  _crown(st,pivot,Vector3(r,r*.85,r*.9),v,a,10 if detail>=40 else 8)
+  _crown(st,pivot,Vector3(r*rng.randf_range(.88,1.17),r*rng.randf_range(.65,.94),r*rng.randf_range(.76,1.03)),v,a,10 if detail>=40 else 8)
+  # Selected exposed lobe edges carry three sculpted leaf clusters, as
+  # silhouettes that emerge from the crown instead of floating leaf cards.
+  if detail>=40 and i%2==0:
+   for k in 3:
+    var theta:=a+float(k-1)*.52
+    var foot:=pivot+Vector3(cos(theta)*r*.47,r*.17,sin(theta)*r*.47)
+    var tip:=pivot+Vector3(cos(theta)*r*1.12,r*(.42+.12*k),sin(theta)*r*1.12)
+    _leaf(st,foot,tip,r*.28,v.lightened(.04),.87,false)
 
 # Thin tapered stalk gives blossoms a continuous visible attachment.
 # Four sides, only eight triangles per flowering stem.
@@ -180,7 +208,7 @@ static func _soil_band(st:SurfaceTool,side:int)->void:
     st.set_normal(Vector3.UP);st.set_color(Color("#66523e") if (v==0 and j==1) or (v==2 and j==0) else Color("#4b4033"))
     st.set_uv(Vector2(-1.,0.));st.add_vertex([a,b,c,d][v])
 
-static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator,ground:=true)->void:
+static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:RandomNumberGenerator,ground:=true,hero:=false)->void:
  var yaw:=rng.randf_range(0.,TAU)
  var base:=at+Vector3.UP*.012
  if ground and tile!=1 and w<.56:_soil(st,at,minf(.21,w*.48))
@@ -193,12 +221,12 @@ static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:Random
   var upper:=j>=5
   var radius:=w*(.47 if not upper else .29)*rng.randf_range(.72,1.22)
   var blade_h:=h*(.43 if not upper else .75)*rng.randf_range(.66,1.15)
-  var blade_w:=w*(.043 if grasses else rng.randf_range(.094,.144))
+  var blade_w:=w*(.043 if grasses else rng.randf_range(.11,.168) if hero else rng.randf_range(.094,.144))
   if grasses:
    radius*=.63;blade_h*=1.13
   var foot:=base+Vector3(cos(a)*w*.04,0.,sin(a)*w*.04)
   var end:=base+Vector3(cos(a)*radius*aspect,blade_h,sin(a)*radius/aspect)
-  _leaf(st,foot,end,blade_w,tone.lerp(Color("#91af64"),rng.randf_range(.0,.24)), .8)
+  _leaf(st,foot,end,blade_w,tone.lerp(Color("#91af64"),rng.randf_range(.0,.24)), .8,hero and not grasses and j<4)
  if tile!=3:return
  # Cluster of warm, cup-shaped flowers, just above the outer rosette.
  for j in 3:
@@ -208,8 +236,11 @@ static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:Random
   var c:=Color("#d66d43") if j%2==0 else Color("#efbb5a")
   for k in 5:
    var t:=a+float(k)*TAU/5.
-   _leaf(st,center,center+Vector3(cos(t)*w*.118,h*.075,sin(t)*w*.118),w*.055,c,.9)
-  _facet(st,center+Vector3(-.011,.008,0),center+Vector3(.011,.008,0),center+Vector3(0,.019,.011),Color("#eccb70"),.9)
+   _leaf(st,center,center+Vector3(cos(t)*w*.128,h*.050,sin(t)*w*.128),w*.064,c,.9,hero and j==0,true)
+  var pollen_radius:=w*.032
+  for k in 6:
+   var aa:=float(k)*TAU/6.;var bb:=aa+TAU/6.
+   _facet(st,center+Vector3.UP*pollen_radius*.6,center+Vector3(cos(aa)*pollen_radius,.004,sin(aa)*pollen_radius),center+Vector3(cos(bb)*pollen_radius,.004,sin(bb)*pollen_radius),Color("#eec16a"),.85)
 
 static func _commit(root:Node3D,st:SurfaceTool,label:String,limit:=60.)->void:
  var mesh:=MeshInstance3D.new()
@@ -261,7 +292,7 @@ static func rear(props:Node)->void:
  for group:Vector3 in [Vector3(-6.14,0,.70),Vector3(-6.28,0,4.40),Vector3(-7.20,0,6.03),Vector3(6.65,0,6.08)]:
   for k in 6:
    var angle:=float(k)*2.399
-   _shrub(beds,group+Vector3(cos(angle)*.30,.025,sin(angle)*.33),rng.randf_range(.43,.64),rng.randf_range(.27,.42),3 if k%2==0 else 2,rng)
+   _shrub(beds,group+Vector3(cos(angle)*.30,.025,sin(angle)*.33),rng.randf_range(.43,.64),rng.randf_range(.27,.42),3 if k%2==0 else 2,rng,true,group.x>-6.2 and group.x<0. and k%3==0)
  _commit(props.court_detail_model,beds,"R12 workshop gardens",24.)
  for side:int in [-1,1]:
   var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -279,7 +310,7 @@ static func rear(props:Node)->void:
     var z:float=groups[i]
     var center:=Vector3(-4.36+rng.randf_range(-.065,.065),.031,z)
     var blooming:=i in [0,2,4,5]
-    _shrub(st,center,rng.randf_range(.46,.61),rng.randf_range(.19,.34),3 if blooming else 1,rng,false)
+    _shrub(st,center,rng.randf_range(.46,.61),rng.randf_range(.19,.34),3 if blooming else 1,rng,false,true)
     if i in [0,1,3,5,6]:
      var shift:=Vector3(.10 if i%2==0 else -.10,0.,.11 if i%2==0 else -.09)
      _shrub(st,center+shift,rng.randf_range(.27,.39),rng.randf_range(.12,.22),1,rng,false)

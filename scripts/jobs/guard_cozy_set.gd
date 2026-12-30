@@ -22,6 +22,8 @@ var fur_profile:=0
 var fur_reduced:=false
 const FurSettings=preload("res://scripts/systems/guard_fur_settings.gd")
 const FUR_NAMES:=["Шерсть: авто","Шерсть: низкая","Шерсть: высокая"]
+var window_fill:SpotLight3D
+var _window_fill_energy:float=-1.
 var fill:OmniLight3D
 var rear_fill:OmniLight3D
 const INTERIOR_LIGHT_LAYER:=1<<17
@@ -80,8 +82,8 @@ func setup_ceiling()->void:
   shade_bulb.set_surface_override_material(0,ceiling_bulb)
  ceiling_fill=OmniLight3D.new();ceiling_fill.name="WarmPlafon"
  ceiling_fill.position=Vector3(-.05,2.148,-2.62)
- ceiling_fill.light_color=Color("#f9e3be");ceiling_fill.omni_range=4.4
- ceiling_fill.omni_attenuation=.87;ceiling_fill.light_specular=.22
+ ceiling_fill.light_color=Color("#f4dcc0");ceiling_fill.omni_range=4.4
+ ceiling_fill.omni_attenuation=1.08;ceiling_fill.light_specular=.22
  ceiling_fill.shadow_enabled=false
  ceiling_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
  add_child(ceiling_fill)
@@ -149,7 +151,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  _update_fur()
  # One small reflected pool; not shadow-casting, and too short to light the yard.
  fill=OmniLight3D.new();fill.name="BouncedDeskLight"
- fill.position=Vector3(.66,1.058,-4.10);fill.omni_range=1.28;fill.light_color=Color("#efcfad")
+ fill.position=Vector3(.66,1.058,-4.10);fill.omni_range=1.65;fill.light_color=Color("#e9d8bd")
  fill.light_energy=.45 if not low_quality else .37
  fill.light_cull_mask=INTERIOR_LIGHT_LAYER;fill.shadow_enabled=false
  add_child(fill)
@@ -158,6 +160,17 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  rear_fill.omni_attenuation=.9;rear_fill.light_color=Color("#ffdfbb");rear_fill.light_energy=.45
  rear_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
  rear_fill.light_specular=.15;rear_fill.shadow_enabled=false;add_child(rear_fill)
+ # A bounded, neutral daylight lobe from the actual front aperture.
+ # The front glass admits diffuse daylight with either sash state; the cone
+ # ends inside the cabin and cannot illuminate exterior geometry.
+ window_fill=SpotLight3D.new();window_fill.name="NaturalFrontWindowFill"
+ window_fill.position=Vector3(-.12,1.66,-4.33)
+ window_fill.basis=Basis.looking_at(Vector3(.19,-.29,1.))
+ window_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
+ window_fill.light_color=Color("#dfdfd3");window_fill.spot_range=4.0
+ window_fill.spot_angle=57.;window_fill.spot_attenuation=1.15
+ window_fill.light_specular=.18;window_fill.shadow_enabled=false
+ add_child(window_fill);window_fill.hide()
  setup_ceiling();setup_keeper_details(set_mesh)
  preload("res://scripts/jobs/guard_room_isolation.gd").split(set_mesh)
  mark_room(self)
@@ -165,6 +178,14 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  for mesh:MeshInstance3D in dog.find_children("*","MeshInstance3D",true,false):mesh.layers|=1
 
  set_lamp(false,0.35,true,false,false)
+
+func set_natural_window_light(daylight:float,cloud_shade:float)->void:
+ if not is_instance_valid(window_fill):return
+ var intensity:=daylight*lerpf(.82,.43,cloud_shade)
+ if is_equal_approx(intensity,_window_fill_energy):return
+ _window_fill_energy=intensity
+ window_fill.light_energy=intensity
+ window_fill.visible=intensity>.005
 
 func set_lamp(enabled:bool,darkness:float,powered:=true,room_enabled:=false,porch_enabled:=false)->void:
  ceiling_powered=room_enabled and powered
@@ -186,10 +207,10 @@ func set_lamp(enabled:bool,darkness:float,powered:=true,room_enabled:=false,porc
   fill.visible=enabled
   glass.set_shader_parameter("desk_lamp",1.0 if enabled else 0.0)
  if state_changed or darkness!=_lamp_darkness:
-  if is_instance_valid(ceiling_fill):ceiling_fill.light_energy=lerpf(.82,1.12,darkness) if ceiling_powered else 0.
-  if is_instance_valid(wall_lamp):wall_lamp.light_energy=lerpf(.38,.65,darkness) if ceiling_powered else 0.
-  if is_instance_valid(rear_fill):rear_fill.light_energy=lerpf(.20,.36,darkness) if ceiling_powered else 0.
-  fill.light_energy=lerpf(.26,.42,darkness) if enabled else 0.
+  if is_instance_valid(ceiling_fill):ceiling_fill.light_energy=lerpf(.84,.98,darkness) if ceiling_powered else 0.
+  if is_instance_valid(wall_lamp):wall_lamp.light_energy=lerpf(.34,.47,darkness) if ceiling_powered else 0.
+  if is_instance_valid(rear_fill):rear_fill.light_energy=lerpf(.22,.31,darkness) if ceiling_powered else 0.
+  fill.light_energy=lerpf(.17,.24,darkness) if enabled else 0.
   glass.set_shader_parameter("daylight",1.0-darkness)
   glass.set_shader_parameter("blackout",darkness if not (enabled or ceiling_powered) else 0.0)
  _lamp_mask=mask;_lamp_darkness=darkness;_lamp_initialized=true

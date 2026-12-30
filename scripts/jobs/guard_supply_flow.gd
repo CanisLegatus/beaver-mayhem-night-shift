@@ -120,11 +120,9 @@ func _controls()->void:
 func fit(frame:Rect2)->void:
  safe_frame=frame
  if not is_instance_valid(launcher):return
- launcher.position.x=maxf(16.,frame.position.x+14.)
- rear.position.x=minf(836.,frame.end.x-124.)
- inspect_left.position.x=maxf(22.,frame.position.x+14.)
- inspect_right.position.x=minf(877.,frame.end.x-77.)
- watch_courier.position.x=minf(755.,frame.end.x-204.)
+ for entry:Array in [[launcher,Vector2(16,54),0.,0.],[rear,Vector2(836,54),1.,0.],[return_button,Vector2(17,489),0.,1.],[action,Vector2(755,489),1.,1.],[claim_button,Vector2(557,489),1.,1.],[inspect_left,Vector2(22,454),0.,1.],[inspect_right,Vector2(877,454),1.,1.],[watch_courier,Vector2(755,430),1.,1.],[control_service,Vector2(478,381),.5,1.],[control_status,Vector2(478,333),.5,1.]]:
+  var control:Control=entry[0]
+  if is_instance_valid(control):control.position=table.hud_rect(Rect2(entry[1],Vector2.ZERO),entry[2],entry[3]).position
 
 func sync()->void:
  if is_instance_valid(props):props.sync(stock)

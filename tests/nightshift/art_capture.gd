@@ -66,6 +66,15 @@ func actor_pose(label:String,unit:Node3D,front:Vector3,distance:float,height:flo
  if label=="14b-courier-side":eye=center+facing.rotated(Vector3.UP,.96)*distance+Vector3.UP*.13
  ck((eye-nose).dot(facing)>.05 and unit.is_visible_in_tree(),"visible front face "+label)
  pose(eye,center,outside,44. if label=="11-zhuchka" or label.begins_with("12") else 48.)
+func wet_mirror(label:String,fixture:Light3D,surface_y:float,require_visible:bool)->void:
+ var eye:Vector3=t.camera.global_position;var source:Vector3=fixture.global_position
+ var fraction:float=(eye.y-surface_y)/maxf(.001,eye.y+source.y-2.*surface_y)
+ var point:=eye.lerp(source,fraction);point.y=surface_y
+ var px:Vector2=t.camera.unproject_position(point)
+ var rect:=Rect2(Vector2.ZERO,Vector2(t.viewport.size))
+ var visible:bool=not t.camera.is_position_behind(point) and rect.has_point(px)
+ print("WET_MIRROR ",label," source=",source," hit=",point," viewport=",t.viewport.size," pixel=",px," visible=",visible)
+ if require_visible:ck(visible,"real mirror point lies in "+label+" viewport")
 func shot(label:String)->void:
  var filter:=OS.get_environment("NIGHTSHIFT_ART_CAPTURE_FILTER")
  if not filter.is_empty() and not label in filter.split(","):return
@@ -98,7 +107,27 @@ func _test()->void:
  await shot("01-workshop-rain")
  t.weather.plan.start=float(n.seconds)-55.;t.weather.observe(float(n.seconds));t._refresh_environment()
  pose(Props.COURT_AT+Vector3(-4.2,1.20,-.35),Props.COURT_AT+Vector3(-5.96,.97,.85),true,63.)
+ wet_mirror("reference-camera",t.yard.workshop_spots[0],.07,false)
  await shot("01c-workshop-reference-angle")
+ # Diagnostic A/B on identical real world/camera/time, no image processing:
+ # remove ONLY the reflective film (keep rainfall, puddles and practicals).
+ t.weather.film_mesh.hide();await shot("01d-workshop-no-film");t.weather.film_mesh.show()
+ # Same wetness and camera, actual independent breaker transaction.
+ t.power_grid.state.mask=0;t._sync_breaker_bank(true);t._refresh_environment()
+ ck(int(t.weather.film_mat.get_shader_parameter("lamp_mask"))==0,"wet blackout has no powered reflection")
+ await shot("01e-workshop-wet-blackout")
+ t.power_grid.state.mask=511;t._sync_breaker_bank(true);t._refresh_environment()
+ ck(int(t.weather.film_mat.get_shader_parameter("lamp_mask"))==127,"wet powered reflection restored")
+ # Normal standing eye approximately 1.58 m, on the clear workshop approach.
+ # This naturally looks down the wet pavement toward the lamp's real mirror
+ # point, instead of the close reference camera whose exact hit is offscreen.
+ pose(Vector3(-3.3,1.58,2.185),Vector3(-5.3,.32,.50),true,65.)
+ wet_mirror("workshop-oblique",t.yard.workshop_spots[0],.07,true)
+ await shot("01f-workshop-wet-standing")
+ t.weather.film_mesh.hide();await shot("01g-workshop-standing-no-film");t.weather.film_mesh.show()
+ t.power_grid.state.mask=0;t._sync_breaker_bank(true);t._refresh_environment()
+ await shot("01h-workshop-standing-wet-blackout")
+ t.power_grid.state.mask=511;t._sync_breaker_bank(true);t._refresh_environment()
  pose(Props.COURT_AT+Vector3(-3.3,1.58,2.95),Props.COURT_AT+Vector3(-5.66,.86,1.24),true,73.)
  light(511,35.);await shot("01b-workshop-day")
  light(511,35.)
@@ -106,6 +135,11 @@ func _test()->void:
  light(511,350.);await shot("03-front-night")
  light(0,350.);await shot("03b-front-blackout")
  light(511,350.,true);await shot("04-front-rain")
+ t.weather.plan.start=float(n.seconds)-55.;t.weather.observe(float(n.seconds));t._refresh_environment()
+ pose(Vector3(4.,1.62,-15.9),Vector3(2.7,.1,-11.5),true,65.)
+ wet_mirror("front-oblique",t.yard.sack_spot,.04,true)
+ await shot("04b-front-wet-standing")
+ t.weather.film_mesh.hide();await shot("04c-front-standing-no-film");t.weather.film_mesh.show()
  pose(Vector3(1.7,1.62,2.4),Vector3(0.,1.4,-1.0),true,75.);await shot("05-rear-yard")
  pose(Vector3(4.9,1.72,-7.7),Vector3(0.,1.65,-2.7),true,64.);await shot("06-booth-exterior")
  light(511,350.)

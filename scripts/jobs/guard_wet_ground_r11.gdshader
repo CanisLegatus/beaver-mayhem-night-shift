@@ -17,12 +17,28 @@ void vertex(){patch_id=float(INSTANCE_ID);world_pos=(MODEL_MATRIX*vec4(VERTEX,1.
 // Mobile approximation of specular reflection of the real, fixed practicals.
 // No painted light blob: response depends on view ray, source distance and
 // angle, and source power. Blackout explicitly zeros the reflected radiance.
-float lamp_reflect(vec3 p,vec3 r,vec3 source,float strength) {
+float lamp_reflect(vec3 p,vec3 r,vec3 eye,vec3 source,float strength) {
  vec3 delta=source-p;
  float d2=max(dot(delta,delta),.25);
  float angle=max(dot(r,normalize(delta)),0.);
- float lobe=pow(angle,6.)*.56+pow(angle,36.)*.44;
- return lobe*strength/(1.+d2*.09);
+ // Exact image of the lamp mirrored across this physical paving plane.
+ // A rough wet surface stretches the glint radially rather than painting
+ // a fixed circular glow around the fixture.
+ float eye_h=max(.06,eye.y-p.y);
+ float lamp_h=max(.06,source.y-p.y);
+ vec2 hit=mix(eye.xz,source.xz,eye_h/(eye_h+lamp_h));
+ vec2 axis=normalize(source.xz-eye.xz+vec2(.0001));
+ vec2 side=vec2(-axis.y,axis.x);
+ vec2 diff=p.xz-hit;
+ float span=clamp(sqrt(d2)*.37,.78,2.4);
+ float a=dot(diff,axis)/span;
+ float b=dot(diff,side)/(.27+span*.26);
+ float streak=exp2(-2.8*(a*a+b*b));
+ // Broad rough microfacet tail matters when the exact mirror image is
+ // below the camera frame. It still depends on reflected view angle and
+ // fades with real source distance; never a fixed painted puddle light.
+ float lobe=pow(angle,2.4)*.43+pow(angle,23.)*.28+streak*1.13;
+ return lobe*strength/(1.+d2*.10);
 }
 void fragment(){
  // Respect the actual roof interior and existing rain-field extent, even
@@ -32,8 +48,13 @@ void fragment(){
  float shore=length(p*vec2(.94,1.05))+.11*sin(3.*theta+patch_id)+.045*cos(7.*theta-patch_id)+.026*sin(13.*theta+patch_id*.8);
  float flood=mix(.32,1.,sqrt(clamp(wetness,0.,1.)));
  float edge=1.-smoothstep(.72,.96,shore/flood);
- float film_mask=smoothstep(-.30,.60,sin(world_pos.x*3.1+sin(world_pos.z*1.1))*cos(world_pos.z*1.85+cos(world_pos.x*1.4)));
- if (broad_wetness) edge=mix(.28,.92,film_mask);
+ // Coherent irregular pools between dry/wet concrete islands. Most of the
+ // shallow film remains thin; pooled pixels become clear and much darker
+ // when the reflected hemisphere has no lamp or bright sky.
+ float field=sin(world_pos.x*2.35+sin(world_pos.z*1.12))*cos(world_pos.z*1.41+cos(world_pos.x*.83));
+ field+=.28*sin(world_pos.x*3.67-world_pos.z*2.51);
+ float film_mask=smoothstep(.04,.48,field);
+ if (broad_wetness) edge=mix(.13,.96,film_mask);
  // Two migrating circular wave fields, per pond phase, flattened by drying.
  vec2 q=world_pos.xz;
  vec2 center_a=vec2(.12,-.14)+.13*vec2(sin(patch_id),cos(patch_id));
@@ -41,7 +62,7 @@ void fragment(){
  float phase_a=28.*length(p-center_a)-watch_seconds*15.+patch_id;
  float phase_b=42.*length(p-center_b)-watch_seconds*17.6+patch_id*2.7;
  float ripple=.63*sin(phase_a)+.37*sin(phase_b);
- vec2 slope=(normalize(p-center_a+vec2(.001))*cos(phase_a)*.014+normalize(p-center_b+vec2(.001))*cos(phase_b)*.009)*rain_amount;
+ vec2 slope=(normalize(p-center_a+vec2(.001))*cos(phase_a)*.026+normalize(p-center_b+vec2(.001))*cos(phase_b)*.014)*rain_amount;
  vec3 n=normalize(vec3(slope.x,1.,slope.y));
  vec3 view_dir=normalize(CAMERA_POSITION_WORLD-world_pos);
  vec3 reflection=reflect(-view_dir,n);
@@ -61,23 +82,34 @@ void fragment(){
 
  // Underlying actual pavement stays readable; no opaque ink patches.
 
- float g=((lamp_mask & 1) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(2.36,3.35,-9.55),.94) : 0.);
- g+=((lamp_mask & 4) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(5.18,2.31,-18.43),.60) : 0.);
- g+=((lamp_mask & 2) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(-7.21,3.70,-19.58),.68) : 0.);
- g+=((lamp_mask & 8) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,vec3(7.21,3.70,-19.58),.68) : 0.);
- g+=((lamp_mask & 16) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,west_fixture_point,.86) : 0.);
- g+=((lamp_mask & 32) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(6.37,2.41,-1.005),.65) : 0.);
+ float g=((lamp_mask & 1) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(2.36,3.35,-9.55),.94) : 0.);
+ g+=((lamp_mask & 4) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(5.18,2.31,-18.43),.60) : 0.);
+ g+=((lamp_mask & 2) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(-7.21,3.70,-19.58),.68) : 0.);
+ g+=((lamp_mask & 8) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(7.21,3.70,-19.58),.68) : 0.);
+ g+=((lamp_mask & 16) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,west_fixture_point,.86) : 0.);
+ g+=((lamp_mask & 32) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(6.37,2.41,-1.005),.65) : 0.);
  // The independently switched service door practical is also visible from the rear court.
- g+=((lamp_mask & 64) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,vec3(0.,2.025,-.71),.35) : 0.);
+ g+=((lamp_mask & 64) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(0.,2.025,-.71),.35) : 0.);
  // Natural sky cannot be turned off; only actual switched lamps contribute amber.
- vec3 warm=vec3(1.,.58,.22)*g*lamp_power*1.72;
+ vec3 warm=vec3(1.,.51,.13)*g*lamp_power*2.35;
  // Reflected surface is a distinct optical layer, not a fully illuminated
  // diffuse material. Broken broad lobes show the warm paint over real cool sky.
- warm*=1.85;
- vec3 pool_blue=mix(vec3(.39,.51,.64),vec3(.08,.18,.33),sky_darkness);
- vec3 cool=mix(pool_blue,sky,.68)*(.70+.30*fresnel)*(.95+.08*ripple*rain_amount);
+ // Preserve saturation and highlight rolloff instead of clipping to yellow-white.
+ warm*=(.87+.23*ripple*rain_amount)*(broad_wetness?mix(.58,1.18,film_mask):1.10);
+ warm/=1.+.42*max(warm.r,max(warm.g,warm.b));
+ vec3 pool_blue=mix(vec3(.39,.51,.64),vec3(.045,.13,.245),sky_darkness);
+ vec3 cool=mix(pool_blue,sky,.68)*(.59+.48*fresnel)*(.92+.13*ripple*rain_amount);
  float depth=broad_wetness?edge*.81:edge;
- float reflection_alpha=depth*wetness*(.44+.40*fresnel+.35*clamp(g*lamp_power,0.,1.));
+ float reflected_lamp=clamp(g*lamp_power,0.,1.);
+ float reflection_alpha;
+ if (broad_wetness) {
+  // Deep patches visibly reflect sky and gold, thin surrounding concrete
+  // keeps its ordinary PBR scuff. Do not mix a blue veil over the entire yard.
+  reflection_alpha=wetness*(mix(.09,.74,film_mask)*(.69+.31*fresnel)
+    +reflected_lamp*.55*mix(.22,1.,film_mask));
+ } else {
+  reflection_alpha=edge*wetness*(.76+.18*fresnel+.35*reflected_lamp);
+ }
  ALBEDO=clamp(warm+cool+flash*vec3(.14,.20,.30),vec3(0.),vec3(1.));
  ALPHA=clamp(reflection_alpha,0.,.94);
 }

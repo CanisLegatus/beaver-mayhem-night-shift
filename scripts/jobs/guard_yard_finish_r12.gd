@@ -11,7 +11,7 @@ static func profile(name:String)->String:
  if s.contains("teal") or s.contains("slate-blue enamel"):return "teal"
  if s.contains("forest green") or s.contains("service olive"):return "green"
  if s.contains("oxide red powdercoat") or s.contains("oxidized steel"):return "red"
- if s.contains("standing seam zinc"):return "teal"
+ if s.contains("standing seam zinc"):return "zinc"
  return ""
 
 static func apply(root:Node)->void:
@@ -23,9 +23,16 @@ static func apply(root:Node)->void:
    var name:=original.resource_name
    var key:=profile(name)
    if key.is_empty():continue
-   var material_kind: StringName={"asphalt":&"asphalt","concrete":&"concrete","teal":&"painted_metal","green":&"painted_metal","red":&"rusted_metal"}[key]
-   var variant:=2 if key=="teal" else (0 if key=="green" else 1)
-   mesh.set_surface_override_material(i,Paint.get_material(material_kind,variant,true))
+   var role:StringName=&""
+   var label:=String(mesh.name).to_lower()
+   if key=="teal":role=&"gate_slate" if "gate" in label or "leaf" in label else &"fence_graphite"
+   elif key=="green":role=&"service_olive" if name.to_lower().contains("olive") else &"service_green"
+   elif key=="zinc":role=&"roof_zinc"
+   if role!=&"":
+    mesh.set_surface_override_material(i,Paint.finish(role,posmod(hash(name),3),true))
+   else:
+    var material_kind: StringName={"asphalt":&"asphalt","concrete":&"concrete","red":&"rusted_metal"}[key]
+    mesh.set_surface_override_material(i,Paint.get_material(material_kind,1,true))
   mesh.set_meta("yard_r12_art",true)
 
 static func _foliage()->ShaderMaterial:

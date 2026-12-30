@@ -4,6 +4,7 @@ extends RefCounted
 const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
 const FAMILIES:Dictionary={
  "Hand-oiled furniture": [&"lacquered_wood",0,Color.WHITE],
+ "Worn leather": [&"leather",1,Color(.80,.77,.71)],
  "Warm timber edging": [&"old_wood",1,Color(1.0,1.0,1.0)],
  "Dark old wood": [&"old_wood",2,Color(.66,.62,.58)]
 }
@@ -21,9 +22,11 @@ static func apply(root:Node3D)->int:
    var key:=src.resource_name
    if not _cache.has(key):
     var profile:Array=FAMILIES[key]
-    var m:=Paint.get_material(profile[0],profile[1],false).duplicate() as StandardMaterial3D
+    var source:=Paint.finish(&"desk_chestnut",0,false) if key=="Hand-oiled furniture" else Paint.get_material(profile[0],profile[1],false)
+    var m:=source.duplicate() as StandardMaterial3D
     m.resource_name="NS/furniture/"+key
     m.albedo_color*=profile[2]
+    if key=="Worn leather":m.roughness=1.;m.metallic_specular=.18
     # Furniture uses authored UV0; preserve per-material scale/offset.
     m.uv1_scale=src.uv1_scale
     m.uv1_offset=src.uv1_offset

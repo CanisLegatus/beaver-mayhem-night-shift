@@ -66,7 +66,7 @@ func _test()->void:
  ck(table.power_available and table.attention.state.power and table.tea.power_available,"fifth correct pattern restores the whole electrical circuit")
  ck(yard_off() and table.shed_light.light_energy==0. and table.alarm_face.visible,"repair restores mains and clock but no automatic lighting")
  PowerFixture.all_on(table)
- ck(yard_on() and table.shed_light.light_energy>.75,"manual breakers restore lighting")
+ ck(yard_on() and table.shed_light.light_energy>.55,"manual breakers restore lighting")
  await create_timer(.8).timeout;await shot("repair-success")
  table._set_view(true,false);table._process(.15);await shot("yard-restored")
  ck(yard_on(),"all exterior fixtures remain lit when player returns to window")
