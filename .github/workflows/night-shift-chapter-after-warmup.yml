@@ -77,3 +77,5 @@ jobs:
             ${{ runner.temp }}/chapter-captures
           if-no-files-found: warn
           retention-days: 7
+
+# Retry with explicit chapter flag and exercise ownership check.
