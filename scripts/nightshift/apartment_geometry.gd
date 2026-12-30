@@ -1083,7 +1083,7 @@ func _dressing()->void:
  _pipe(Vector3(.90,.27,-1.826),Vector3(.91,.13,-1.82),.009,mats.rubber)
  _pipe(Vector3(.91,.13,-1.82),Vector3(.88,.09,-1.73),.009,mats.rubber)
  # Rust enamel alarm clock, pins and hour marks, beside the pillow.
- var clock=Vector3(-1.85,.64,1.19)
+ var clock=Vector3(-1.93,.64,1.00)
  _cyl(clock,.078,.047,mats.blue_enamel,Vector3(PI*.5,0,0))
  _cyl(clock+Vector3(0,0,.028),.064,.010,mats.paper,Vector3(PI*.5,0,0))
  _torus(clock+Vector3(0,0,.036),.069,.004,mats.bronze,Vector3(PI*.5,0,0))
