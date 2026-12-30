@@ -164,8 +164,12 @@ func _ready() -> void:
  _update_save()
  resized.connect(_layout)
  _layout()
- if save_available: _continue.grab_focus.call_deferred()
- else: _new.grab_focus.call_deferred()
+ _focus_default.call_deferred()
+
+func _focus_default()->void:
+ if not is_inside_tree() or _detail_open:return
+ var target:Button=_continue if save_available else _new
+ if is_instance_valid(target) and target.is_inside_tree() and not target.disabled:target.grab_focus()
 
 func _label(words: String, px: int, color: Color, font: Font) -> Label:
  var label := Label.new()
