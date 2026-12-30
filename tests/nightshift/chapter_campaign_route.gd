@@ -170,7 +170,11 @@ func cross_exit(instance)->bool:
  if not check(walk.gate_action_visible(),"exit gate action available"):return false
  walk.toggle_gate()
  if not check(await wait_for(func():return walk.gate_open and walk.gate.rotation.y>1.10,4000),"actual gate opened"):return false
- walk.axis=Vector2(0.,-1.)
+ var press:=InputEventScreenTouch.new()
+ press.index=7;press.position=Vector2(145,410);press.pressed=true
+ var drag:=InputEventScreenDrag.new()
+ drag.index=7;drag.position=Vector2(145,345);drag.relative=Vector2(0,-65)
+ if not check(walk.input(press) and walk.input(drag) and walk.controls.move_axis.y<-.9,"real shared movement pad holds forward"):return false
  return check(await wait_for(func():return instance.mode=="apartment",7000),"walking across physical exit returns home")
 
 func _probe()->void:
