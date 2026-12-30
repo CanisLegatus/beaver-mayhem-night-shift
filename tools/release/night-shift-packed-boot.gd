@@ -34,8 +34,7 @@ func _probe()->void:
  if not _check(instance.sound.music_player.stream.loop,"menu recording loops"):
   quit(1);return
  menu.start_requested.emit()
- for i in 12:
-  await process_frame
+ if not await _enter_watch(instance):quit(1);return
  var table=instance.get("table")
  if not _check(instance.mode=="shift" and is_instance_valid(table),"packed real shift mounts"):
   quit(1);return
@@ -104,13 +103,105 @@ func _probe()->void:
   quit(1);return
  instance.menu._new.pressed.emit()
  instance.menu.find_child("ConfirmNewShift",true,false).pressed.emit()
- for i in 12:
-  await process_frame
+ if not await _enter_watch(instance):quit(1);return
  if not _check(instance.mode=="shift" and is_instance_valid(instance.table) and not is_same(instance.shift,prior) and instance.serial==prior_serial+1,"confirmed new watch starts"):
   quit(1);return
  if not _check(instance.money==prior_money and instance.completed==prior_completed and is_same(instance.guard_stock,prior_stock) and is_same(instance.card_games,prior_cards),"new watch preserves persistent profile"):
   quit(1);return
  print("NIGHT_SHIFT_PACKED_NEW_SHIFT_OK")
+ # The real HUD is anchored to the expanded viewport's right edge. Start
+ # the clock via the actual check-in transaction, then press real buttons.
+ root.size=Vector2i(1200,540)
+ for i in 4:await process_frame
+ var watch=instance.table
+ var head=watch.head_look;var walk=head.walk
+ walk._reset_motion(Vector3(-1.55,.032,-3.18))
+ walk.active=true;walk.suspended=false;walk._set_outdoor(false)
+ var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
+ var pose:=Transform3D(Basis.looking_at(watch.CHECKIN_TARGET-eye,Vector3.UP),eye)
+ watch.camera.transform=pose
+ head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+ if not _check(head.tool=="checkin" and watch.check_in(),"real check-in for pause clock"):
+  quit(1);return
+ for i in 12:await process_frame
+ var hud=instance.pause_hud
+ var button:Button=hud.pause_button
+ var box:Rect2=button.get_global_rect()
+ if not _check(button.is_visible_in_tree() and box.position.x>=instance.size.x-70. and box.end.x<=instance.size.x and box.size.x>=44.,"pause button anchored within wide HUD"):
+  quit(1);return
+ var before:float=watch.night.seconds
+ var same_shift:Dictionary=instance.shift
+ var state_before:Dictionary=watch.night.duplicate(true)
+ var stock_before:Dictionary=instance.guard_stock.duplicate(true)
+ var camera_before:Transform3D=watch.camera.transform
+ var audio=watch.sound
+ audio._process(.5)
+ var active_bed:AudioStreamPlayer=null
+ for bed in audio.beds:
+  if bed.playing:active_bed=bed;break
+ if not _check(before>0. and is_instance_valid(active_bed),"live clock and ambience before pause"):
+  quit(1);return
+ button.pressed.emit()
+ if not _check(paused and hud.shade.visible and not watch.can_process() and active_bed.stream_paused,"actual pause stops gameplay and recorded ambience"):
+  paused=false;quit(1);return
+ await create_timer(.4,true).timeout
+ if not _check(watch.night==state_before and instance.guard_stock==stock_before and watch.camera.transform==camera_before,"clock, supplies, camera and events frozen"):
+  paused=false;quit(1);return
+ hud.resume_button.pressed.emit()
+ if not _check(not paused and not hud.shade.visible and not active_bed.stream_paused and is_same(instance.shift,same_shift),"resume preserves same shift and restores audio"):
+  quit(1);return
+ for i in 12:await process_frame
+ if not _check(watch.night.seconds>before,"clock restarts after resume"):
+  quit(1);return
+ hud.pause_button.pressed.emit()
+ var menu_seconds:float=watch.night.seconds
+ hud.menu_button.pressed.emit()
+ for i in 4:await process_frame
+ if not _check(not paused and instance.mode=="menu" and is_same(instance.shift,same_shift) and instance.shift.night.seconds==menu_seconds,"save and menu unpauses tree, preserves watch"):
+  quit(1);return
+ print("NIGHT_SHIFT_PACKED_PAUSE_OK")
+ # Distinct profile reset. Simulate the reported physical carry and parked
+ # board via the same authoritative store used by the guard venue.
+ var store_script=load("res://scripts/intellectual/shared/store.gd")
+ var pack:Dictionary=instance.inventory.intellectual_games
+ var held_item:Dictionary=store_script.at(pack,"guard","cabinet:rubik")
+ var desk_item:Dictionary=store_script.at(pack,"guard","cabinet:fifteen")
+ if not _check(not held_item.is_empty() and not desk_item.is_empty(),"profile reset fixture items"):quit(1);return
+ if not _check(store_script.move(pack,held_item.id,"inventory","") and store_script.move(pack,desk_item.id,"guard","workbench"),"fixture held and placed physical games"):quit(1);return
+ instance.intellectual_select(held_item.id)
+ desk_item.state={"marker":"unfinished"}
+ instance.money=777;instance.completed=1;instance.guard_stock.tea=1
+ instance.card_games.slots["guard:solo"]={"session":{"marker":"unfinished"},"escrow":0,"settled":false}
+ instance.book_take("klondike");instance.inventory.mark_book("b.cards.klondike",4)
+ instance.jigota_previous_maze="prior";instance.manual_bookmark=8
+ instance.show_menu()
+ for i in 4:await process_frame
+ var pre_reset:Dictionary=instance.snapshot()
+ var previous_bg:String=instance.backgammon_save_path()
+ var new_game:Button=instance.menu.find_child("NewGame",true,false)
+ if not _check(is_instance_valid(new_game) and not new_game.disabled,"new game distinct from new shift and continue"):quit(1);return
+ new_game.pressed.emit()
+ if not _check(instance.menu._detail_open and instance.snapshot()==pre_reset,"new game confirmation does not reset prematurely"):quit(1);return
+ instance.menu.find_child("Back",true,false).pressed.emit()
+ if not _check(not instance.menu._detail_open and instance.snapshot()==pre_reset,"cancelling new game preserves whole profile"):quit(1);return
+ # Only an isolated temporary QA save may be written, never the default profile.
+ var isolated:="user://night-shift-profile-qa-%d.dat"%Time.get_ticks_usec()
+ instance.save_path=isolated;instance.saving_allowed=true
+ instance._autosave()
+ new_game.pressed.emit()
+ instance.menu.find_child("ConfirmNewGame",true,false).pressed.emit()
+ if not await _enter_watch(instance):quit(1);return
+ if not _check(instance.mode=="shift" and instance.money==250 and instance.completed==0 and instance.serial==1 and instance.guard_stock==load("res://scripts/jobs/guard_supply.gd").fresh(),"fresh shift, wallet, stock and counters"):quit(1);return
+ var fresh:Dictionary=instance.inventory.intellectual_games
+ if not _check(store_script.held(fresh).is_empty() and store_script.at(fresh,"guard","workbench").is_empty() and instance.intellectual_selected().is_empty() and fresh.instances.values().all(func(r):return r.state==null),"physical desk empty and no held game, pristine cabinet"):quit(1);return
+ if not _check(not instance.table._desk_occupied_by_intellectual() and instance.card_games.slots.is_empty() and not instance.inventory.owns_card_book("klondike") and instance.jigota_previous_maze.is_empty() and instance.manual_bookmark==0 and instance.kitchen_sim==null,"fresh card/reading/kitchen profile and real desk"):quit(1);return
+ if not _check(instance.backgammon_save_path()!=previous_bg,"independent old narды save excluded from new profile"):quit(1);return
+ instance.save_local()
+ var cold=load("res://scripts/nightshift/root.gd").new()
+ cold.save_path=isolated;cold.restore_local()
+ if not _check(cold.money==250 and cold.completed==0 and cold.serial==1 and cold.backgammon_save_path()==instance.backgammon_save_path() and cold.card_games.slots.is_empty() and store_script.held(cold.inventory.intellectual_games).is_empty() and store_script.at(cold.inventory.intellectual_games,"guard","workbench").is_empty(),"cold load keeps new profile without old carry or parked game"):quit(1);return
+ cold.free();instance.saving_allowed=false;DirAccess.remove_absolute(isolated)
+ print("NIGHT_SHIFT_PACKED_NEW_GAME_OK")
  menu=null
  main=null
  instance.queue_free()
@@ -120,6 +211,22 @@ func _probe()->void:
   await process_frame
  print("NIGHT_SHIFT_PACKED_BOOT_OK")
  quit(0)
+
+func _enter_watch(instance)->bool:
+ for i in 4:await process_frame
+ if not _check(instance.mode=="apartment" and is_instance_valid(instance.home_room),"new shift enters physical apartment"):return false
+ var room=instance.home_room
+ room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ await physics_frame;await physics_frame
+ if not _check(room.interact(),"apartment door actual ray/action"):return false
+ var deadline:=Time.get_ticks_msec()+12000
+ while instance.mode=="apartment" and Time.get_ticks_msec()<deadline:await process_frame
+ if not _check(instance.mode=="intro","physical door opens day title"):return false
+ deadline=Time.get_ticks_msec()+30000
+ while instance.mode=="intro" and Time.get_ticks_msec()<deadline:await process_frame
+ if not _check(instance.mode=="shift" and is_instance_valid(instance.table),"day title enters physical guard"):return false
+ for i in 12:await process_frame
+ return true
 
 func _check(ok:bool,label:String)->bool:
  if not ok:printerr("FAIL packed audio: ",label)

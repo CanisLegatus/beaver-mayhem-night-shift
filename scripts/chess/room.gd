@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
@@ -208,7 +209,6 @@ func _make_ui()->void:
  black_clock=_label(strip,"ЧЁРНЫЕ    —",Rect2(112,59,106,27),13,MINT)
  concede=_button(hud,"Сдаться",Rect2(805,127,134,48),_concede)
  pot_label=_label(strip,"",Rect2(12,86,216,25),13,GOLD)
- hint_button=_button(hud,"Подсказка",Rect2(805,16,134,48),_request_hint)
  _button(hud,"В дом",Rect2(805,183,134,48),cancel)
  exit_prompt=ConfirmationDialog.new()
  exit_prompt.title="Выйти из партии?"
@@ -625,6 +625,7 @@ func _end(message:String,result:String="draw")->void:
  end_text.text=message+"\n"+money_result;end_card.visible=not history_panel.visible;promotion.hide()
  _refresh_history()
  _stop_engine()
+ if result=="win":VictoryAccent.show_for(self,"ШАХМАТЫ · +$%d"%amount)
 
 func _engine_failed(reason:String)->void:
  var returned:=_settle("void")
@@ -667,7 +668,6 @@ func _process(dt:float)->void:
  var frame:=smoothstep(0.0,1.0,current_view)
  stage.camera.fov=lerpf(49.0,44.0,frame)+(5.5 if history_panel.visible else .0)
  stage.composition_pan=-.09 if history_panel.visible else .0
- hint_button.disabled=phase!="game" or pending or not _player_turn() or promotion.visible or replay_index>=0
  concede.disabled=phase!="game" or held_stake<=0
  if clock_enabled and held_stake>0 and _opening_loader==null and phase=="game" and focus_present and not exit_prompt.visible:
   var color:=int(active=="b")

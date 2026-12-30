@@ -111,6 +111,8 @@ func title_for(key:String)->String:
  var r:=_record(cabinet.instance_for(key))
  return String(Registry.row(String(r.get("game",""))).get("title",""))
 func has_carry()->bool:return not held_id.is_empty() and not _record(held_id).is_empty()
+func held_ready()->bool:
+ return has_carry() and String(Registry.row(_record(held_id).game).get("placement",""))=="held"
 func select_slot(key:String)->bool:
  if not is_instance_valid(cabinet):return false
  var id:String=cabinet.instance_for(key)
@@ -173,6 +175,7 @@ func open_carried()->bool:
   anchor.queue_free();anchor=parked_anchor;host=parked_host;parked_host=null;parked_anchor=null;host.set_focus(true)
  else:
   host=Host.new();host.setup(data,held_id,anchor,t.camera,size)
+ host.allow_wagers=t.campaign_allows_wagers()
  if t.durak_wallet.size()==2:host.wallet=[t.durak_wallet[0],func(delta:int)->bool:
   if not bool(t.durak_wallet[1].call(delta)):return false
   t.Payroll.note_wallet(t.night,"cards_cash",delta)
@@ -180,13 +183,11 @@ func open_carried()->bool:
  if not host.has_meta("guard_controls_connected"):
   host.set_meta("guard_controls_connected",true)
   host.notice.connect(func(message):t._set_notice(message,t.AQUA))
+  host.victory.connect(func(game:String,token:String,prize:int):t.game_victory.emit(game,token,prize))
   host.ready_for_play.connect(func():
    if is_instance_valid(host) and is_instance_valid(host.surface):
     t.cozy.mark_room(host.surface);_reframe_table.call_deferred())
   host.commands_requested.connect(_commands)
-  host.hint_ready.connect(func(_r):_update_solver_controls())
-  host.solution_ready.connect(func(_r):_update_solver_controls())
-  host.changed.connect(func(_id):_update_solver_controls())
  if not host.is_inside_tree():add_child(host)
  elif host._ready_session:host._settle()
  if is_instance_valid(host.surface):_reframe_table.call_deferred()
@@ -194,15 +195,7 @@ func open_carried()->bool:
  _button("Учебник",Rect2(120,8,105,38),_open_book)
  _button("Забрать",Rect2(230,8,145,38),take_current)
  _button("Новая задача",Rect2(380,8,135,38),_variants)
- _hint_button=_button("Подсказка",Rect2(520,8,115,38),func():if is_instance_valid(host):host.request_hint())
- _solution_button=_button("Решение",Rect2(640,8,115,38),func():if is_instance_valid(host):host.request_solution())
- _step_button=_button("Ход",Rect2(760,8,92,38),func():
-  if is_instance_valid(host):
-   if host.has_solution():host.next_solution_step()
-   else:host.apply_hint())
- _auto_button=_button("Авто",Rect2(855,8,95,38),func():
-  if is_instance_valid(host):host.toggle_solution_playback();_update_solver_controls())
- _update_solver_controls()
+ # Hints and solver playback are private tools, never in the play HUD.
  _command_scroll=ScrollContainer.new();t.guard_overlay.add_child(_command_scroll)
  _command_scroll.position=Vector2(12,t.S.y-52);_command_scroll.size=Vector2(t.S.x-24,48)
  _command_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO;_command_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -249,14 +242,10 @@ func _camera_focus(pose:Transform3D,lens:float)->void:
  t.camera_tween.tween_property(t.camera,"transform",pose,.27)
  t.camera_tween.parallel().tween_property(t.camera,"fov",lens,.27)
  t.camera_tween.tween_callback(func():
-  t.view_in_motion=false;t.head_look.wanted=pose;t.head_look._angles(t.camera.basis))
+  t.view_in_motion=false;t.head_look.wanted=pose;t.head_look._angles(t.camera.basis)
+  t._refresh_watch())
 func _update_solver_controls()->void:
- if not is_instance_valid(host) or not is_instance_valid(_hint_button) or is_instance_valid(book_reader):return
- var provider_ok:bool=host.provider!=null and (int(host.record.get("escrow",0))==0 or bool(host.record.get("settled",true)))
- _hint_button.visible=provider_ok and host.provider.has_method("suggest")
- _solution_button.visible=provider_ok and host.provider.has_method("solution") and host.record.get("game","") not in ["mastermind","sprouts"]
- _step_button.visible=host.has_solution() or host.has_hint()
- _auto_button.visible=host.has_solution();_auto_button.text="Пауза" if host._solution_auto else "Авто"
+ pass # No player-accessible solver actions.
 func _button(label:String,rect:Rect2,callback:Callable)->Button:
  return t._guard_overlay_button(label,rect,callback)
 func _commands(actions:Array)->void:
@@ -300,7 +289,7 @@ func _domino_difficulty(variant:String,players:int)->void:
   _choice(["Новичок","Обычный","Сильный"][difficulty-1],func():_domino_stakes(variant,players,difficulty))
 func _domino_stakes(variant:String,players:int,difficulty:int)->void:
  _clear_commands()
- for amount in [0,2,5,10,20]:
+ for amount in ([0,2,5,10,20] if t.campaign_allows_wagers() else [0]):
   _choice("Без ставки" if amount==0 else "$%d"%amount,func():
    if is_instance_valid(host):host.begin(variant,{"zhuchka":true,"players":players,"difficulty":difficulty},amount))
 func _open_book()->void:
@@ -422,16 +411,22 @@ func input(e:InputEvent)->void:
  if press:
   if pointer!=-2:return
   pointer=id;start=at;last=at;started=Time.get_ticks_msec();_glance_started=glancing
-  var table_focus:bool=is_instance_valid(anchor) and anchor.get_parent()!=t.camera
-  var glance_edge:bool=table_focus and (at.x<24. or at.x>float(t.table_hit.size.x)-24. or at.y>float(t.table_hit.size.y)-18.)
+  # The same exterior gesture works for both tabletop and held objects.
+  # Inside the real object, the surface still owns its natural manipulation.
+  var glance_edge:bool=at.x<24. or at.x>float(t.table_hit.size.x)-24. or at.y>float(t.table_hit.size.y)-18.
   board_hit=not glancing and not glance_edge and host.pointer_press(p)
  elif pointer==id and drag:
   var d:=at-last
   if board_hit:host.pointer_drag(p,d/t.table_hit.size*Vector2(t.viewport.size))
-  elif anchor.get_parent()!=t.camera and (glancing or start.distance_to(at)>14.):
+  elif glancing or start.distance_to(at)>14.:
    if not glancing:
     glancing=true;_glance_departed=false;host.set_focus(false);t.camera.transform=glance_pose;t.camera.fov=fov_before;t.head_look._angles(t.camera.basis)
+    # Lower a held puzzle out of view, leave tabletop pieces physically
+    # where they are, and remove only the game controls while looking away.
+    if is_instance_valid(anchor) and anchor.get_parent()==t.camera:anchor.hide()
+    if is_instance_valid(t.guard_overlay):t.guard_overlay.hide()
     _glance_yaw=t.head_look.yaw;_glance_pitch=t.head_look.pitch
+    t._refresh_watch()
    t.head_look.yaw=wrapf(t.head_look.yaw-d.x*t.head_look.look_sensitivity(),-PI,PI)
    t.head_look.pitch=clampf(t.head_look.pitch-d.y*t.head_look.look_sensitivity(),-1.30,1.10)
    glance_pose.basis=Basis(Vector3.UP,t.head_look.yaw)*Basis(Vector3.RIGHT,t.head_look.pitch)
@@ -440,8 +435,14 @@ func input(e:InputEvent)->void:
   last=at
  elif pointer==id:
   if board_hit:host.pointer_release(p,Time.get_ticks_msec()-started)
-  elif glancing and (_glance_departed or _glance_started) and _gaze_delta()<deg_to_rad(14.):
-   glancing=false;_glance_departed=false;host.set_focus(true);_camera_focus(focus_pose,focus_fov)
+  elif glancing and _gaze_delta()<deg_to_rad(14.):
+   glancing=false;_glance_departed=false
+   if is_instance_valid(anchor):anchor.show()
+   if is_instance_valid(t.guard_overlay):t.guard_overlay.show()
+   host.set_focus(true);_camera_focus(focus_pose,focus_fov)
+   # Preserve the physical seated pose; return to one original gaze only.
+   glance_pose=pos_before
+   t._refresh_watch()
   pointer=-2;board_hit=false
 func _gaze_delta()->float:
  return maxf(absf(wrapf(float(t.head_look.yaw)-_glance_yaw,-PI,PI)),absf(float(t.head_look.pitch)-_glance_pitch))
@@ -465,5 +466,12 @@ func close()->void:
  host=null;anchor=null
  t.camera.transform=glance_pose if glancing else pos_before;t.camera.fov=fov_before
  t.head_look.wanted=t.camera.transform;t.head_look.looking=look_before or glancing;t.head_look._angles(t.camera.basis)
- if walking_before and is_instance_valid(t.head_look.walk):t.head_look.walk.resume()
+ if walking_before and is_instance_valid(t.head_look.walk):
+  # Held objects never moved the body; resume at exactly the same standing
+  # position and current eye rotation instead of tweening to the old gaze.
+  var walker=t.head_look.walk
+  walker.reset_input();walker.body.velocity=Vector3.ZERO
+  walker.suspended=false;walker.active=true
+  t.head_look.looking=true;t.head_look.peeking=false
+  t.head_look.wanted=t.camera.transform
  glancing=false;pointer=-2;command_bar=null;_command_scroll=null

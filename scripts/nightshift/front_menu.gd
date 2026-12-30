@@ -1,6 +1,7 @@
 extends Control
 ## Standalone Night Shift title scene. No dependencies on world, faction, or map state.
 signal start_requested
+signal new_game_requested
 signal continue_requested
 signal hub_requested
 signal game_requested(game_id: String)
@@ -26,6 +27,7 @@ var _continue: Button
 var _settings: PanelContainer
 var _setting_title: Label
 var _new: Button
+var _new_game: Button
 var _settings_button: Button
 var _hub_button: Button
 var _help_button: Button
@@ -68,6 +70,7 @@ func set_busy(value: bool) -> void:
  _busy = value
  if _new:
   _new.disabled = value
+  _new_game.disabled = value
   _continue.disabled = value or not save_available
   _settings_button.disabled = value
   _hub_button.disabled = value or _games.is_empty()
@@ -128,6 +131,9 @@ func _ready() -> void:
  _column.add_child(_new)
  _continue = _button("Continue", "Продолжить смену", false, func(): _request_start(true))
  _column.add_child(_continue)
+ _new_game = _button("NewGame", "Новая игра", false, _request_new_game)
+ _new_game.tooltip_text="Полностью новый профиль, без накопленных предметов и партий"
+ _column.add_child(_new_game)
  _save_label = _label("", 13, DIM, READING)
  _save_label.name = "SaveSummary"
  _save_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -158,8 +164,12 @@ func _ready() -> void:
  _update_save()
  resized.connect(_layout)
  _layout()
- if save_available: _continue.grab_focus.call_deferred()
- else: _new.grab_focus.call_deferred()
+ _focus_default.call_deferred()
+
+func _focus_default()->void:
+ if not is_inside_tree() or _detail_open:return
+ var target:Button=_continue if save_available else _new
+ if is_instance_valid(target) and target.is_inside_tree() and not target.disabled:target.grab_focus()
 
 func _label(words: String, px: int, color: Color, font: Font) -> Label:
  var label := Label.new()
@@ -214,6 +224,7 @@ func _button(id: String, caption: String, primary: bool, action: Callable) -> Bu
 
 func _update_save() -> void:
  _new.disabled = _busy
+ _new_game.disabled = _busy
  _continue.disabled = not save_available or _busy
  _save_label.text = save_summary if save_available and not save_summary.is_empty() else ("Ночная вахта сохранена" if save_available else "Пока нет сохранённой смены")
 
@@ -224,9 +235,10 @@ func _layout() -> void:
  var column_width := clampf(w * 0.33, 248.0, 318.0)
  var left := maxf(24, w * 0.042)
  var max_height := h - 54.0
- var scale_factor := minf(1.0, max_height / 455.0)
+ var column_height := maxf(455.0, _column.get_combined_minimum_size().y)
+ var scale_factor := minf(1.0, max_height / column_height)
  _column.scale = Vector2.ONE * scale_factor
- _column.position = Vector2(left, maxf(18.0, (max_height - 455.0 * scale_factor)*0.45))
+ _column.position = Vector2(left, maxf(18.0, (max_height - column_height * scale_factor)*0.45))
  _column.size = Vector2(column_width,0)
  _art.position = Vector2.ZERO if _use_menu_art else Vector2(w*0.26,0)
  _art.size = Vector2(w,h) if _use_menu_art else Vector2(w*0.74,h)
@@ -278,6 +290,19 @@ func _request_start(resume: bool) -> void:
   v.add_child(_button("Back","Отмена",false,_return_to_menu))
   return
  _emit_start(resume)
+
+func _request_new_game() -> void:
+ if _busy:return
+ var v:=_modal("Начать новую игру?")
+ v.add_child(_body_label("Внимание: текущая смена, деньги, припасы, инвентарь, партии, книги и рекорды будут сброшены. Настройки останутся."))
+ v.add_child(_button("ConfirmNewGame","Сбросить и начать",true,_emit_new_game))
+ v.add_child(_button("Back","Отмена",false,_return_to_menu))
+
+func _emit_new_game() -> void:
+ if _busy:return
+ _close_detail()
+ set_busy(true)
+ new_game_requested.emit()
 
 func _emit_start(resume: bool) -> void:
  if _busy:return

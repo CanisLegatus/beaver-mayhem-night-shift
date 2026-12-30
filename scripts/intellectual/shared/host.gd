@@ -6,7 +6,9 @@ const Store=preload("res://scripts/intellectual/shared/store.gd")
 const Worker=preload("res://scripts/cards/shared/async_jobs.gd")
 const Work=preload("res://scripts/intellectual/shared/work.gd")
 const Values=preload("res://scripts/intellectual/shared/value_guard.gd")
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 signal changed(instance_id:String)
+signal victory(game:String,token:String,prize:int)
 signal ready_for_play
 signal hint_ready(result:Dictionary)
 signal solution_ready(result:Dictionary)
@@ -21,6 +23,7 @@ var anchor:Node3D
 var camera:Camera3D
 var extent:=Vector2.ONE
 var wallet:Array=[]
+var allow_wagers:=true
 var provider:Script
 var surface:Node3D
 var descriptor:Dictionary={}
@@ -84,7 +87,7 @@ func begin(variant:String,options:Dictionary={},stake:int=0)->bool:
  for row:Dictionary in descriptor.get("variants",[]):
   if String(row.get("id",""))==variant:known=true;break
  if not known:return false
- if stake<0 or stake>1000 or (stake>0 and (record.game!="domino" or wallet.size()!=2 or int(wallet[0].call())<stake)):return false
+ if stake<0 or stake>1000 or (stake>0 and (not allow_wagers or record.game!="domino" or wallet.size()!=2 or int(wallet[0].call())<stake)):return false
  var o:=options.duplicate(true);o.human_seat=int(o.get("human_seat",0))
  var seed:int=int(record.seed) if record.get("state")==null else hash([record.seed,record.revision,variant])
  var ticket:int=broker.launch(Work,"create",[provider,record.game,variant,seed,o],"int.create")
@@ -173,16 +176,18 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
   if stake>0 and (wallet.size()!=2 or not bool(wallet[1].call(-stake))):
    notice.emit("Не удалось внести игровую ставку.");return
   record.variant=job.variant;record.seed=job.seed;record.seat=int(job.options.get("human_seat",0));record.elapsed=0.;record.moves=0
-  record.recorded=false;record.assisted=false;record.escrow=stake;record.settled=stake==0
+  record.recorded=false;record.assisted=false;record.solution_used=false;record.escrow=stake;record.settled=stake==0
   _clear_solution()
  if job.kind!="resume":
   record.state=result.state;record.revision+=1
   if job.kind=="apply" and String(job.action.get("type",""))!="tick":record.moves+=1
   if job.get("human_tap",false) and OS.has_feature("android"):Input.vibrate_handheld(12,.35)
   if job.get("solution_step",false):
+   record.solution_used=true
    _solution_cursor+=1;_solution_revision=int(record.revision)
    if _solution_cursor>=_solution_path.size():_solution_auto=false
    _solution_delay=.48
+ var was_fresh_finish:bool=job.kind=="apply" and not bool(record.get("recorded",false)) and Store.human_won(record,result.state)
  observation=result.view
  if job.kind in ["create","resume"] and not _mount_surface():return
  _ready_session=true
@@ -192,6 +197,10 @@ func _completed(ticket:int,kind:String,result:Variant)->void:
  if not msg.is_empty():notice.emit(msg)
  Store.record_finish(store,record,result.state)
  _settle()
+ if was_fresh_finish:
+  var practice:bool=bool(record.get("assisted",false)) or bool(record.get("solution_used",false)) or record.has("exercise_key") or bool(record.get("practice",false))
+  if not practice:victory.emit(record.game,"puzzle:%s:%d:%d"%[instance_id,int(record.seed),int(record.revision)],15 if record.game=="fifteen" else 0)
+  VictoryAccent.show_for(self,String(Registry.row(record.game).get("title",record.game)).to_upper()+(" · ТРЕНИРОВКА" if practice else ""),"РЕШЕНО" if result.state.get("status") in ["solved","complete"] else "ПОБЕДА")
  changed.emit(instance_id)
  if job.kind in ["create","resume"]:ready_for_play.emit()
 func _settle()->void:

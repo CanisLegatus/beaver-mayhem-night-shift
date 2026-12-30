@@ -146,15 +146,21 @@ func _update_durak_gaze()->void:
  if is_instance_valid(walk) and walk.active:return
  if not looking or t.view_in_motion or peeking:return
  if wanted.origin.distance_to(t.durak_transform.origin)>.025:return
- var facing:=wanted.basis.z.dot(t.durak_transform.basis.z)
- if t.durak_panel.visible and facing<cos(deg_to_rad(38.)):
+ # Use the same independent head-turn angles as the physical puzzle rig.
+ # A pitched-down view of the cards can rotate its yaw a full 55° while
+ # the forward-vector dot product still looks close; that trapped Durak UI.
+ var home_forward:Vector3=-t.durak_transform.basis.z
+ var home_yaw:=atan2(-home_forward.x,-home_forward.z)
+ var home_pitch:=asin(clampf(home_forward.y,-1.,1.))
+ var gaze_delta:=maxf(absf(wrapf(yaw-home_yaw,-PI,PI)),absf(pitch-home_pitch))
+ if t.durak_panel.visible and gaze_delta>deg_to_rad(38.):
   # close_game marks the real paid hand away, cancels pending dog work and
   # emits closed. Preserve the desired eye rotation through that callback.
   var goal:=wanted
   durak_look_away=true
   t.durak_panel.close_game()
   wanted=goal;_angles(goal.basis)
- elif durak_look_away and not t.durak_panel.visible and facing>cos(deg_to_rad(26.)):
+ elif durak_look_away and not t.durak_panel.visible and gaze_delta<deg_to_rad(26.):
   if t.guard_overlay_open() or t.salt.aimed or t.supply.open_now():return
   durak_look_away=false
   t.durak_panel.open_game()
@@ -253,6 +259,7 @@ func _remember()->void:
  has_history=true
 
 func _leave_focus()->void:
+ if t.minigame_interactive():t.leave_minigame_focus();return
  if is_instance_valid(t.card_game_host):t.close_guard_overlay();return
  if t.view_in_motion or t._guard_asleep():return
  if t.dog_view and is_instance_valid(t.durak_panel) and (not is_instance_valid(t.supply) or not t.supply.open_now()):
@@ -279,10 +286,10 @@ func _draw_virtual_prop()->void:
  if t.tea.phase=="sip":return
  if t.salt.aimed:t.salt.leave();refresh();return
  if t._checkin_required() or t.night.finished or t._guard_asleep() or t.coffee_discard_view:return
- if t.has_method("guard_overlay_open") and t.guard_overlay_open():
-  if not t.solo_interactive():return
-  # Park the deal, then use the unchanged in-world draw path.
-  t.close_guard_overlay()
+ if t.minigame_interactive():
+  # Park the current board/hand first. World draw keeps real chair and gaze.
+  t.leave_minigame_focus()
+ elif t.guard_overlay_open():return
  if retract_peek(_draw_virtual_prop):return
  if is_instance_valid(t.supply) and t.supply.open_now():t.supply.close()
  if t.view_in_motion:
@@ -450,6 +457,43 @@ func _pick_prop()->String:
    best=key;best_score=err
  return best
 
+# Campaign calls share the real rotary phone with the original supply and
+# checkout calls. Never create an independent tap target or accept a remote call.
+func _campaign_phone_status()->Dictionary:
+ var host:Variant=t.get("card_book_board")
+ if not is_instance_valid(host) or not host.has_method("campaign_status"):return {}
+ var state:Variant=host.call("campaign_status")
+ return state if state is Dictionary else {}
+
+func _campaign_phone_reachable()->bool:
+ if tool!="phone" or not is_instance_valid(t.supply) or not is_instance_valid(t.supply.props):return false
+ var phone:Node3D=t.supply.props.phone
+ if not is_instance_valid(phone) or not is_instance_valid(t.camera):return false
+ if is_instance_valid(walk) and walk.active:
+  if walk.outdoor:return false
+  var offset:Vector3=phone.global_position-walk.body.global_position
+  if Vector2(offset.x,offset.z).length_squared()>1.25*1.25:return false
+ return t.camera.global_position.distance_squared_to(phone.global_position)<=4.
+
+func _campaign_phone_action()->bool:
+ var state:=_campaign_phone_status()
+ if not bool(state.get("active",false)):return false
+ # During a short phone conversation the receiver is already occupied.
+ if t.has_meta("campaign_phone_busy"):return true
+ var incoming:=str(state.get("phase",""))=="ringing"
+ var reporting:=bool(state.get("due_report",false))
+ if not incoming and not reporting:return false
+ if not _campaign_phone_reachable():return true
+ var host:Variant=t.get("card_book_board")
+ var action:="campaign_answer_phone" if incoming else "campaign_report"
+ if host.has_method(action) and bool(host.call(action)):
+  # Lock the shared receiver immediately: a second tap between the HUD's
+  # updates cannot skip the assignment and report on the same handset.
+  t.set_meta("campaign_phone_pending","answer" if incoming else "report")
+  t.set_meta("campaign_phone_busy",true)
+  refresh()
+ return true
+
 func _activate()->void:
  if t.tea.phase=="sip":return
  if t.view_in_motion or t._guard_asleep():return
@@ -472,8 +516,8 @@ func _activate()->void:
   if is_instance_valid(walk):walk.sit()
   return
  if tool=="stand":
-  if t.solo_interactive():t.close_guard_overlay()
-  if is_instance_valid(walk):walk.stand_up()
+  if t.minigame_interactive():t.leave_minigame_focus()
+  if is_instance_valid(walk) and not walk.active:walk.stand_up()
   return
  if tool=="deal":
   t._new_deal();return
@@ -489,6 +533,7 @@ func _activate()->void:
   t.open_card_games("library");return
  if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
   t.answer_shift_phone();return
+ if tool=="phone" and _campaign_phone_action():return
  if t.night.finished:
   if tool=="door" and is_instance_valid(walk) and walk.active:walk.toggle_door()
   return
@@ -507,7 +552,9 @@ func _activate()->void:
  _remember()
  match tool:
   "desk":t._set_view(false)
-  "dog","dog_cards":t.open_durak_from_stand()
+  "dog","dog_cards":
+   if tool=="dog_cards" and t.multi_parked():t.open_card_games("multi")
+   else:t.open_durak_from_stand()
   "lever":t._lamp_action()
   "clock":t._alarm()
   "diagnostic":t._diagnostic_action()
@@ -519,12 +566,18 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if tool=="phone" and secondary.text=="Заказать":
+  if t.view_in_motion or t._guard_asleep() or t.night.finished or t.has_meta("campaign_phone_busy") or not _campaign_phone_reachable():return
+  if is_instance_valid(walk) and walk.active:walk.suspend()
+  _remember();t.supply.show_mode("phone");return
  if tool.begins_with("int_slot_") and secondary.text=="Учебник" and is_instance_valid(t.intellectual_venue):
   t.intellectual_venue.open_slot_book(tool);return
  if secondary.text=="Разложить игру" and is_instance_valid(t.intellectual_venue):
   t.intellectual_venue.open_carried();return
  if tool=="dog_cards" and secondary.text=="Другие игры":
   t.open_card_games("multi");return
+ if tool=="dog_cards" and secondary.text=="Дурак":
+  t.open_durak_from_stand();return
  if is_instance_valid(walk) and not walk.active and secondary.text=="Встать":walk.stand_up();return
  if t.checkin_waiting():
   if tool=="dog":t._pet_zhuchka()
@@ -576,6 +629,7 @@ func refresh()->void:
  var game_cards:bool=is_instance_valid(t.durak_panel) and t.durak_panel.visible
  var supply_focus:bool=is_instance_valid(t.supply) and t.supply.open_now()
  var modal:bool=t.has_method("guard_overlay_open") and t.guard_overlay_open()
+ var game_focus:bool=t.minigame_interactive()
  var blocked:bool=t.coffee_view or t.coffee_discard_view or t.diagnostic_view or supply_focus or game_cards or modal
  var battle:bool=t.salt.aimed
  var moving:bool=is_instance_valid(walk) and walk.active
@@ -588,15 +642,20 @@ func refresh()->void:
  # A rear-door peek remains a real free-look viewpoint. Its return and
  # delivery buttons are below the rifle chip, so the draw stays reachable.
  var peek_weapon:bool=supply_focus and peeking and not modal and not game_cards and not t.coffee_view and not t.coffee_discard_view and not t.diagnostic_view
- t.salt.toggle.visible=active and (not blocked or peek_weapon)
+ t.salt.toggle.visible=active and (not blocked or peek_weapon or game_focus)
  t.salt.toggle.disabled=t.view_in_motion or t.tea.phase=="sip"
  Radial.update_weapon_icon(rifle_icon,battle)
  # The shared close-up nearly fills the screen with the felt. Keep both
  # direct actions in the right gutter, clear of the rightmost card and
  # the footer. Glancing away restores the ordinary full radial layout.
- var solo_closeup:bool=active and modal and t.solo_interactive() and t.card_spatial_focused and not battle
+ var solo_closeup:bool=active and game_focus and t.minigame_focused() and not battle
  Radial.position_circle(primary,t.hud_rect(Rect2(887,414,68,68) if solo_closeup else Radial.BATTLE_ACTION if battle else Radial.ACTION,1.,1.))
  Radial.position_circle(t.salt.toggle,t.hud_rect(Rect2(897,326,58,58) if solo_closeup else Radial.RIFLE,1.,1.))
+ var dog_rect:=Rect2(897,240,58,58) if solo_closeup else Radial.DOG
+ Radial.position_circle(t.dogs_button,t.hud_rect(dog_rect,1.,1.))
+ if is_instance_valid(dog_status):
+  var status_rect:Rect2=t.hud_rect(Rect2(862,300,93,19) if solo_closeup else Rect2(dog_rect.position.x-32,dog_rect.end.y+2,122,19),1.,1.)
+  if not dog_status.get_rect().is_equal_approx(status_rect):dog_status.position=status_rect.position;dog_status.size=status_rect.size
  var label_rect:Rect2=t.hud_rect(Rect2(878,389,77,22) if solo_closeup else Radial.BATTLE_CAPTION if battle else Radial.CAPTION,1.,1.)
  if not action_caption.get_rect().is_equal_approx(label_rect):
   action_caption.position=label_rect.position;action_caption.size=label_rect.size
@@ -621,6 +680,9 @@ func refresh()->void:
  # resolve its live state rather than formatting every door and allocating
  # two complete per-refresh dictionaries on every camera drag.
  if active and t.is_at_table() and is_instance_valid(t.intellectual_venue) and (not looking or tool in ["desk","deal"]) and t.intellectual_venue.has_carry():tool="int_workbench" if is_instance_valid(t.intellectual_venue.parked_host) else "int_place"
+ # Putting a handheld puzzle aside does not require the player to walk to
+ # the desk to retrieve it from inventory. Face any clear space to resume.
+ if can_look and moving and active and not battle and tool=="" and is_instance_valid(t.intellectual_venue) and t.intellectual_venue.held_ready():tool="int_workbench"
  var caption:Variant=CONTEXT_TEXT.get(tool)
  if tool=="int_workbench":caption="Продолжить игру"
  if tool=="int_place":caption="Разложить игру"
@@ -638,11 +700,11 @@ func refresh()->void:
    "checkin":caption="Завершить смену" if t.night.finished else "Начать смену"
    "gate":caption="Закрыть калитку" if moving and walk.gate_open else "Открыть калитку"
    "dog","dog_cards":
-    caption="Погладить" if tool=="dog" and moving else ("Продолжить партию" if t._has_live_deal() else "Играть с Жучкой")
+    caption="Погладить" if tool=="dog" and moving else ("Продолжить партию" if t._has_live_deal() or (tool=="dog_cards" and t.multi_parked()) else "Играть с Жучкой")
     if not moving:
      if tool=="dog":alternate="Погладить"
      elif t.dog_view and not game_cards:alternate="Встать"
-    if tool=="dog_cards" and moving and active:alternate="Другие игры"
+    if tool=="dog_cards" and moving and active:alternate="Дурак" if t.multi_parked() else "Другие игры"
    "cup","kettle":
     caption=t.tea.caption()
     alternate="Выбрать напиток"
@@ -655,11 +717,19 @@ func refresh()->void:
     var knocking:bool=t.night.get("delivery",{}).get("phase")=="knock"
     if moving and not walk.outdoor:alternate="Принять заказ" if knocking else "Выглянуть"
     elif not moving and is_instance_valid(t.supply) and knocking:alternate="Принять заказ"
- if tool in ["int_workbench","int_place"]:alternate="Встать"
+ if tool in ["int_workbench","int_place"] and not moving:alternate="Встать"
  # Preserve seated stand fallback even when a wider door target swallowed
  # the empty part of the view. This is decided before check-in overrides.
  if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing() and alternate==null and caption!=null and tool!="stand":
   alternate="Встать"
+ if active and tool=="phone":
+  var state:=_campaign_phone_status()
+  if t.has_meta("campaign_phone_busy"):
+   caption="Телефон занят";alternate=null
+  elif str(state.get("phase",""))=="ringing":
+   caption="Снять трубку";alternate=null
+  elif bool(state.get("due_report",false)):
+   caption="Отзвониться";alternate="Заказать"
  if waiting:
   if not tool.begins_with("int_slot_"):alternate=null
   if tool in NO_CHECKIN_CONTEXT or (tool=="dog" and not moving):caption="Начните смену!"
@@ -682,17 +752,18 @@ func refresh()->void:
   if action_caption.text!=line:action_caption.text=line
  # Give the physical solo table the same direct exit controls as old FreeCell.
  # The radial button is not a request to discard/redeal; the deal remains on felt.
- if active and modal and t.solo_interactive() and not battle:
-  tool="stand";primary.text="Встать";primary.tooltip_text="Встать"
+ if active and game_focus and not battle:
+  var leave_caption:String="К смене" if t.minigame_was_standing() else "Встать"
+  tool="stand";primary.text=leave_caption;primary.tooltip_text=leave_caption
   primary.visible=true;primary.disabled=t.view_in_motion or t.tea.phase=="sip"
-  secondary.visible=false;action_caption.visible=true;action_caption.text="Встать"
+  secondary.visible=false;action_caption.visible=true;action_caption.text=leave_caption
   t.salt.toggle.visible=true
  elif primary.disabled:primary.disabled=false
- var glancing:bool=is_instance_valid(t.card_game_host) and not t.card_spatial_focused
+ var glancing:bool=(is_instance_valid(t.card_game_host) and not t.card_spatial_focused) or (game_focus and not t.minigame_focused())
  if glancing:back.text="К смене"
  elif back.text!="‹  Обзор":back.text="‹  Обзор"
  back.visible=glancing or (not asleep and not t.view_in_motion and not modal and not supply_focus and not t.coffee_view and not t.coffee_discard_view and (game_cards or not looking) and not battle and not moving and not t.is_at_table())
- t.dogs_button.visible=active and not blocked
+ t.dogs_button.visible=active and (not blocked or game_focus)
  var reason:String=t._guard_dog_block_reason()
  t.dogs_button.disabled=not reason.is_empty()
  if is_instance_valid(dog_status):
@@ -710,8 +781,9 @@ func refresh()->void:
   for b:Button in [t.undo_button,t.stack_button,t.reset_button]:b.hide()
   if not moving and t.title_label.text!="СТОРОЖКА":t.title_label.text="СТОРОЖКА"
  if is_instance_valid(dog_satiety):
-  dog_satiety.visible=active and not blocked
+  dog_satiety.visible=active and (not blocked or game_focus)
   var percent:="Сытость %d%%"%floori(clampf(float(t.supply_stock.satiety),0.,100.))
   if dog_satiety.text!=percent:dog_satiety.text=percent
  if is_instance_valid(walk):walk.refresh(blocked,can_look)
+ if game_focus:t.reserve_minigame_controls([primary,t.salt.toggle,t.dogs_button,action_caption,dog_status,back])
  t._refresh_flashlight_button()

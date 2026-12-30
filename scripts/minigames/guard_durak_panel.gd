@@ -48,9 +48,9 @@ var _alert := false
 var _stakes
 var _stake_warning := ""
 
-func bind_wallet(night: Dictionary, read: Callable, change: Callable) -> void:
+func bind_wallet(night: Dictionary, read: Callable, change: Callable, practice:=false) -> void:
 	_stakes = Stakes.new()
-	_stakes.setup(night, read, change)
+	_stakes.setup(night, read, change, practice)
 	_started = _stakes.restore(rules)
 
 func has_live_deal() -> bool:
@@ -81,6 +81,8 @@ func _watch_visibility() -> void:
 func open_game(seed_value := -1) -> void:
 	if not _started and _stakes == null:
 		_start(seed_value if seed_value >= 0 else randi())
+	elif not _started and _stakes.practice:
+		_start_paid(0)
 	if _started and _stakes != null and _stakes.on_return(rules):
 		suspicious_paw.emit()
 	show()
@@ -274,7 +276,7 @@ func _update_header() -> void:
 		Rules.name_card(rules.trump_card), rules.stock.size(), rules.hands[Rules.DOG].size(),
 		watch, "  ·  Двор!" if _alert else ""]
 	if _stakes != null:
-		_header.text += "  ·  Ставка $%d" % _stakes.amount()
+		_header.text += "  ·  Без ставки" if _stakes.amount()==0 else "  ·  Ставка $%d" % _stakes.amount()
 	_header.add_theme_color_override("font_color", Color("#ffac75") if _alert else GOLD)
 
 func _clear(node: Node) -> void:
@@ -407,7 +409,7 @@ func _refresh() -> void:
 	elif rules.result != "live":
 		_status.text = {"win": "Ты выиграл. Жучка требует реванш!", "loss": "Жучка победила!", "draw": "Ничья. Никто не остался с картами."}[rules.result]
 		_note.text = "Можно сыграть ещё. Смена идёт."
-		if _stakes != null:
+		if _stakes != null and _stakes.amount()>0:
 			var amount: int = _stakes.amount()
 			_note.text = {"win": "Получено $%d (из них $%d — выигрыш)." % [2 * amount, amount], "loss": "Ставка $%d проиграна." % amount, "draw": "Ставка $%d возвращена." % amount}[rules.result]
 		_actions.add_child(_button("Новая раздача", _restart, true))
@@ -445,6 +447,9 @@ func _restart() -> void:
 		return
 	if _stakes == null:
 		_start(randi())
+	elif _stakes.practice:
+		_started = false
+		_start_paid(0)
 	else:
 		_started = false
 	_refresh()

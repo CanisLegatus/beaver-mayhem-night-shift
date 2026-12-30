@@ -1,4 +1,5 @@
 extends Control
+const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 signal closed
 const S=preload("res://scripts/backgammon/session.gd")
 const R=preload("res://scripts/backgammon/rules.gd")
@@ -25,6 +26,7 @@ var chosen_die:=0
 var legal:Array=[]
 var delay:=0.0
 var save_enabled:=true
+var save_path:=SAVE
 var animation_serial:=0
 var touch_last:=-10000
 var layout:HBoxContainer
@@ -34,6 +36,7 @@ var active:=false
 func setup(owner,_start:Vector2)->void:
  owner_game=owner
  if is_instance_valid(owner) and "saving_allowed" in owner:save_enabled=owner.saving_allowed
+ if is_instance_valid(owner) and owner.has_method("backgammon_save_path"):save_path=owner.backgammon_save_path()
 
 func _label(text:String,sz:int)->Label:
  var l:=Label.new();l.text=text;l.add_theme_font_override("font",FONT);l.add_theme_font_size_override("font_size",sz)
@@ -124,6 +127,7 @@ func _move(m:Array)->void:
  if not session.play(m):return
  selected=-1;chosen_die=0;delay=.31
  _refresh(m[0],m[1]);_sound(true);_save()
+ if session.victor==R.HUMAN:VictoryAccent.show_for(self,"НАРДЫ · %d ОЧК."%session.result_points)
 
 func _process(dt:float)->void:
  if not active or not is_instance_valid(status) or session.victor!=0:return
@@ -189,13 +193,13 @@ func _show_help()->void:
  col.add_child(_button("Продолжить",_show_help))
 func _save()->void:
  if not save_enabled:return
- var f:=FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
+ var f:=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
  if f==null:return
  f.store_var(session.data());f.flush();f=null
- if DirAccess.rename_absolute(SAVE+".tmp",SAVE)!=OK:DirAccess.remove_absolute(SAVE+".tmp")
+ if DirAccess.rename_absolute(save_path+".tmp",save_path)!=OK:DirAccess.remove_absolute(save_path+".tmp")
 func _restore()->void:
- if not save_enabled or not FileAccess.file_exists(SAVE):return
- var f:=FileAccess.open(SAVE,FileAccess.READ)
+ if not save_enabled or not FileAccess.file_exists(save_path):return
+ var f:=FileAccess.open(save_path,FileAccess.READ)
  if f!=null:session.restore(f.get_var(false))
 func _notification(what:int)->void:
  if what==NOTIFICATION_APPLICATION_PAUSED and active:_save()
