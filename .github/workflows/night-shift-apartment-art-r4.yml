@@ -1,4 +1,4 @@
-name: Night Shift | Apartment art review R5
+name: Night Shift | Apartment art review R6
 on:
   push:
     branches: ['qa/ns-apartment-visual-r4']
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: nightshift-apartment-art-r5-captures
+          name: nightshift-apartment-art-r6-captures
           path: |
             ${{ runner.temp }}/import.log
             ${{ runner.temp }}/capture.log
