@@ -126,6 +126,12 @@ func _draw():
 		draw_line(Vector2(0,i),Vector2(W,i),Color(.35,.25,.13,alpha))
 		draw_line(Vector2(i,0),Vector2(i,H),Color(.35,.25,.13,alpha))
 		draw_line(Vector2(W-i,0),Vector2(W-i,H),Color(.35,.25,.13,alpha))
+	if not cover_only:
+		# Gentle spine contact beats flat white UI without sacrificing contrast.
+		for i in 32:
+			var shade:=.13*pow(1.-float(i)/32.,2.)
+			var x:=W-1-i if number%2==0 else i
+			draw_line(Vector2(x,0),Vector2(x,H),Color(.29,.21,.11,shade))
 	draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
 	var f=ThemeDB.fallback_font
 	if not cover_only:draw_string(f,Vector2(M,62),"‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
