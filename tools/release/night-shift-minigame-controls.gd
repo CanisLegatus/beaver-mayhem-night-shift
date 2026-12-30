@@ -1,0 +1,197 @@
+extends SceneTree
+# Real production guard control path. Inject touch events through the root
+# viewport; no pressed.emit shortcut for the world buttons under test.
+const CardSession=preload("res://scripts/cards/shared/session.gd")
+const CardStats=preload("res://scripts/cards/shared/stats.gd")
+const Store=preload("res://scripts/intellectual/shared/store.gd")
+var checks:=0
+var failures:=0
+func _initialize()->void:_test.call_deferred()
+func ck(ok:bool,label:String)->bool:
+ checks+=1
+ if not ok:failures+=1;printerr("FAIL "+label);quit(1)
+ else:print("OK "+label)
+ return ok
+func wait_for(pred:Callable,ms:int=10000)->bool:
+ var deadline:=Time.get_ticks_msec()+ms
+ while Time.get_ticks_msec()<deadline:
+  if pred.call():return true
+  await process_frame
+ return bool(pred.call())
+func tap(b:Button)->void:
+ var at:=b.get_global_rect().get_center()
+ var e:=InputEventScreenTouch.new();e.index=7;e.position=at;e.pressed=true
+ root.push_input(e,true);await process_frame
+ var up:=InputEventScreenTouch.new();up.index=7;up.position=at;up.pressed=false
+ root.push_input(up,true);await process_frame
+func swipe(dx:float)->void:
+ # Exterior left edge deliberately belongs to looking, not moving tiles.
+ var start:=Vector2(12.,255.) if dx>0 else Vector2(220.,255.)
+ var press:=InputEventScreenTouch.new();press.index=8;press.position=start;press.pressed=true
+ root.push_input(press,true);await process_frame
+ for i in range(1,8):
+  var drag:=InputEventScreenDrag.new();drag.index=8;drag.position=start+Vector2(dx*float(i)/7.,0.);drag.relative=Vector2(dx/7.,0.)
+  root.push_input(drag,true);await process_frame
+ var release:=InputEventScreenTouch.new();release.index=8;release.position=start+Vector2(dx,0.);release.pressed=false
+ root.push_input(release,true);await process_frame
+func aim(t,target:Vector3,pos:Vector3)->void:
+ var head=t.head_look;var walk=head.walk
+ walk._reset_motion(pos);walk.active=true;walk.suspended=false;walk._set_outdoor(false)
+ var eye:Vector3=walk.body.position+Vector3.UP*walk.EYE_HEIGHT
+ var pose:=Transform3D(Basis.looking_at(target-eye,Vector3.UP),eye)
+ t.camera.transform=pose;head.looking=true;head.wanted=pose;head._angles(pose.basis);head.refresh()
+func settle(t)->bool:
+ return await wait_for(func():return not t.view_in_motion,10000)
+func no_hints(node:Node)->bool:
+ for b:Node in node.find_children("*","Button",true,false):
+  if not b.is_visible_in_tree():continue
+  if str(b.text) in ["Подсказка","Решение","Авто","Собрать авто","Тупик?","Ход","Найти решение","Применить подсказку"]:return false
+ return true
+func buttons(t,label:String)->bool:
+ t._refresh_watch()
+ return ck(t.head_look.primary.is_visible_in_tree() and t.salt.toggle.is_visible_in_tree() and t.dogs_button.is_visible_in_tree() and not t.salt.toggle.disabled,label)
+func _test()->void:
+ Input.emulate_mouse_from_touch=false
+ root.size=Vector2i(1200,540)
+ var g=load("res://scenes/main.tscn").instantiate();root.add_child(g);current_scene=g
+ if not ck(await wait_for(func():return is_instance_valid(g.menu)),"actual front menu"):return
+ g.menu.start_requested.emit()
+ if not ck(await wait_for(func():return g.mode=="apartment"),"actual apartment"):return
+ var apt=g.home_room
+ apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
+ await physics_frame
+ if not ck(apt.interact(),"real door exits apartment"):return
+ if not ck(await wait_for(func():return g.mode=="shift" and is_instance_valid(g.table),20000),"real shift mounted"):return
+ var t=g.table
+ if not ck(await wait_for(func():return not t.has_meta("guard_warming"),30000),"real shift prewarmed"):return
+ var head=t.head_look;var walk=head.walk
+ aim(t,t.CHECKIN_TARGET,Vector3(-1.55,.032,-3.18))
+ if not ck(head.tool=="checkin" and t.check_in(),"actual check-in"):return
+ # Physical tabletop Fifteen: exercise is intentionally unfinished.
+ var venue=t.intellectual_venue
+ var target:Vector3=venue.targets()["int_slot_fifteen"][0]
+ aim(t,target,Vector3(1.71,.032,-3.72))
+ if not ck(head.tool=="int_slot_fifteen","real Fifteen reticle"):return
+ await tap(head.primary)
+ if not ck(venue.has_carry(),"real tap takes Fifteen"):return
+ walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false);walk.active=true;walk.sit()
+ if not ck(await settle(t),"seat settles"):return
+ head.refresh()
+ if not ck(head.tool=="int_place","physical desk action"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session and not t.view_in_motion,12000),"physical Fifteen mounted"):return
+ var puzzle=venue.host;var puzzle_state:Dictionary=puzzle.record.state.duplicate(true);var id:String=puzzle.record.id
+ if not buttons(t,"Fifteen has radial dog/holster/stand"):return
+ if not ck(no_hints(t.guard_overlay),"no solver controls in Fifteen"):return
+ var eye0:Vector3=walk.body.position
+ await swipe(150.)
+ if not ck(venue.glancing and not puzzle.focused and not t.guard_overlay.visible and walk.body.position==eye0,"actual drag looks away with fixed body, game controls hidden"):return
+ if not buttons(t,"Fifteen glancing has radial controls"):return
+ await swipe(-150.)
+ if not ck(await wait_for(func():return not venue.glancing and puzzle.focused and not t.view_in_motion),"actual gaze returns to same Fifteen"):return
+ if not ck(puzzle.record.state==puzzle_state,"gaze did not move puzzle"):return
+ # Genuine dog dispatch from the live game.
+ if not ck(not t.dogs_button.disabled,"dog ready in active puzzle"):return
+ await tap(t.dogs_button)
+ if not ck(float(t.night.dogs)>0. and is_instance_valid(venue.host),"actual dog tap dispatches without closing solo puzzle"):return
+ await tap(t.salt.toggle)
+ if not ck(await wait_for(func():return t.salt.aimed and not t.guard_overlay_open()),"actual virtual rifle tap parks puzzle"):return
+ if not ck(is_instance_valid(venue.parked_host) and venue.parked_host.record.id==id and venue.parked_host.record.state==puzzle_state,"same puzzle physically remains on desk"):return
+ await tap(t.salt.toggle)
+ if not ck(not t.salt.aimed,"actual holster tap"):return
+ if not ck(venue.open_carried(),"resume parked physical puzzle"):return
+ if not ck(await settle(t),"puzzle focus settles"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return walk.active and not t.guard_overlay_open()),"actual stand tap leaves puzzle physically parked"):return
+ if not ck(venue.parked_host.record.state==puzzle_state,"standing preserves exact state"):return
+ if not ck(venue.return_to_cabinet(),"put away puzzle"):return
+ # Held Rubik: real look gesture lowers object and returns to same body.
+ var rubik_target:Vector3=venue.targets()["int_slot_rubik"][0]
+ aim(t,rubik_target,Vector3(1.71,.032,-3.72))
+ await tap(head.primary)
+ if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session,12000),"held Rubik actual tap"):return
+ var held_state:Dictionary=venue.host.record.state.duplicate(true);var held_pos:Vector3=walk.body.position
+ if not buttons(t,"held puzzle has radial controls"):return
+ await swipe(150.)
+ if not ck(venue.glancing and not venue.anchor.visible and walk.body.position==held_pos,"held object lowers when looking away"):return
+ await swipe(-150.)
+ if not ck(await wait_for(func():return not venue.glancing and venue.anchor.visible and not t.view_in_motion),"held object returns on gaze"):return
+ await tap(t.salt.toggle)
+ if not ck(await wait_for(func():return walk.active and t.salt.aimed and not t.guard_overlay_open()),"held object parks to inventory on virtual rifle tap"):return
+ print("held resume delta=",walk.body.position-held_pos," state_same=",venue.data.instances[venue.held_id].state==held_state)
+ if not ck(walk.horizontal(walk.body.position,held_pos)<.025 and absf(walk.body.position.y-held_pos.y)<.06 and venue.data.instances[venue.held_id].state==held_state,"held puzzle unchanged at same body position within support tolerance"):return
+ await tap(t.salt.toggle)
+ # Look upward into clear space; the carried puzzle is the fallback action.
+ head.yaw=0.;head.pitch=1.10;head._target();t.camera.transform=head.wanted;head.refresh()
+ if not ck(head.tool=="int_workbench" and head.primary.text=="Продолжить игру","held puzzle can be resumed anywhere"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return is_instance_valid(venue.host) and venue.host._ready_session),"actual carried puzzle resume tap"):return
+ t._refresh_watch()
+ await tap(head.primary)
+ if not ck(walk.active and not t.guard_overlay_open() and walk.horizontal(walk.body.position,held_pos)<.025,"actual leave held puzzle does not move body"):return
+ if not ck(venue.return_to_cabinet(),"return held object"):return
+ # Real extended solitaire, opened from canonical store (not fake control).
+ var solo=CardSession.new()
+ if not ck(solo.start("freecell","classic",99,{"mode":"random"},CardStats.allocate(g.card_games.statistics)),"valid solitaire session"):return
+ g.card_games.slots["guard:solo"]={"session":solo.data,"escrow":0,"settled":false}
+ walk._reset_motion(Vector3(.24,.032,-2.90));walk._set_outdoor(false);walk.active=true;walk.sit()
+ if not ck(await settle(t),"seat for cards"):return
+ if not is_instance_valid(t.card_game_host):t.open_card_games("solo")
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion,12000),"extended solitaire physically mounted"):return
+ var solo_state:Dictionary=t.card_game_host.session.data.state.duplicate(true)
+ if not buttons(t,"extended solitaire has all radial controls") or not ck(no_hints(t.card_game_host),"no hints/auto/deadlock in solitaire"):return
+ await swipe(150.)
+ if not ck(not t.card_spatial_focused and not t.card_game_host.panel.visible,"actual solitaire swipe looks away"):return
+ await swipe(-150.)
+ if not ck(await wait_for(func():return t.card_spatial_focused and t.card_game_host.panel.visible and not t.view_in_motion),"actual solitaire gaze returns"):return
+ print("solo rifle before: rect=",t.salt.toggle.get_global_rect()," visible=",t.salt.toggle.is_visible_in_tree()," disabled=",t.salt.toggle.disabled," motion=",t.view_in_motion," head=",head.pointer," page=",t.card_game_host._page)
+ await tap(t.salt.toggle)
+ print("solo rifle after: aimed=",t.salt.aimed," parked=",t.solo_parked()," overlay=",t.guard_overlay_open()," card_kind=",t.card_spatial_kind," motion=",t.view_in_motion)
+ if not ck(await wait_for(func():return t.salt.aimed and t.solo_parked()),"actual solitaire rifle tap parks physical cards"):return
+ if not ck(g.card_games.slots["guard:solo"].session.state==solo_state and t.card_parked_solo_surface.visible,"same solitaire remains on felt"):return
+ await tap(t.salt.toggle)
+ t.open_card_games("solo")
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion),"resume same solitaire"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return walk.active and t.solo_parked()),"actual solitaire stand keeps card board"):return
+ # Shared multiplayer on Zhuchka's sideboard: use a real turn owned by human.
+ var multi=CardSession.new()
+ if not ck(multi.start("whist","classic",99,{"mode":"random"},CardStats.allocate(g.card_games.statistics)),"valid Whist session"):return
+ # Whist opens with the player after the dealer (seat 1 for the first
+ # deal, independent of seed). Take actual legal AI moves to reach seat 0.
+ for i in 3:
+  var seat:int=multi.active_seat()
+  if seat==0:break
+  var actions:Array=multi.provider.call("legal_actions",multi.data.state,seat)
+  if not ck(not actions.is_empty() and multi.apply_worker(actions[0],int(multi.data.revision),seat),"actual legal Whist opponent move"):return
+ if not ck(multi.active_seat()==0,"real Whist session with human turn"):return
+ g.card_games.slots["guard:multi"]={"session":multi.data,"escrow":0,"settled":false}
+ t.open_card_games("multi")
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion,12000),"physical sideboard mounted"):return
+ var multi_state:Dictionary=t.card_game_host.session.data.state.duplicate(true)
+ if not buttons(t,"multiplayer has radial controls"):return
+ await swipe(150.)
+ if not ck(not t.card_spatial_focused and not t.card_game_host.panel.visible,"multiplayer gaze away"):return
+ await swipe(-150.)
+ if not ck(await wait_for(func():return t.card_spatial_focused and t.card_game_host.panel.visible and not t.view_in_motion),"multiplayer gaze returns"):return
+ await tap(head.primary)
+ if not ck(await wait_for(func():return walk.active and t.multi_parked()),"actual multiplayer stand keeps sideboard"):return
+ if not ck(g.card_games.slots["guard:multi"].session.state==multi_state and t.card_parked_multi_surface.visible and t.solo_parked(),"both physical boards retained separately"):return
+ t.open_card_games("multi")
+ if not ck(await wait_for(func():return is_instance_valid(t.card_game_host) and is_instance_valid(t.card_game_host.panel) and not t.view_in_motion),"same multiplayer resumes"):return
+ await tap(t.salt.toggle)
+ if not ck(await wait_for(func():return t.salt.aimed and t.multi_parked()),"actual multiplayer rifle draw parks sideboard"):return
+ await tap(t.salt.toggle)
+ t.open_durak_from_stand()
+ if not ck(await wait_for(func():return is_instance_valid(t.durak_panel) and t.durak_panel.visible and not t.view_in_motion),"legacy Durak opens on same chair"):return
+ if not buttons(t,"legacy Durak has radial controls"):return
+ var durak_home:Transform3D=t.camera.transform
+ await swipe(150.)
+ print("durak away trace: panel=",t.durak_panel.visible," flag=",head.durak_look_away," looking=",head.looking," yaw=",head.yaw," pitch=",head.pitch," origin delta=",head.wanted.origin.distance_to(t.durak_transform.origin)," camera dot=",t.camera.transform.basis.z.dot(durak_home.basis.z))
+ if not ck(not t.durak_panel.visible and head.durak_look_away and t.camera.transform.basis.z.dot(durak_home.basis.z)<.98,"legacy Durak actual look-away with camera rotation"):return
+ await swipe(-150.)
+ if not ck(await wait_for(func():return t.durak_panel.visible and not head.durak_look_away and t.camera.transform.basis.z.dot(durak_home.basis.z)>.98),"legacy Durak gaze returns to camera’s physical board"):return
+ await tap(t.salt.toggle)
+ if not ck(await wait_for(func():return t.salt.aimed and not t.durak_panel.visible),"legacy Durak actual rifle tap preserves deal"):return
+ print("NIGHTSHIFT_MINIGAME_CONTROLS_OK ",checks)
+ g.queue_free();await process_frame;await process_frame;quit(0)
