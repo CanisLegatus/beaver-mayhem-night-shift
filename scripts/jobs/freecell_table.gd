@@ -2424,7 +2424,8 @@ func _cards_spatial_step(dt:float)->void:
    camera_tween.parallel().tween_property(camera,"h_offset",0.,.27)
    camera_tween.tween_callback(func():
     view_in_motion=false
-    head_look.wanted=camera.transform;head_look._angles(camera.basis))
+    head_look.wanted=camera.transform;head_look._angles(camera.basis)
+    _refresh_watch())
  if page=="book" and is_instance_valid(card_spatial_book):
   var held_book=card_game_host.get("_physical_book")
   if is_instance_valid(held_book):
@@ -2452,7 +2453,8 @@ func _cards_spatial_step(dt:float)->void:
    camera_tween.tween_callback(func():
     view_in_motion=false
     if is_instance_valid(card_game_host):card_game_host.set_spatial_look(true)
-    head_look.wanted=camera.transform;head_look._angles(camera.basis))
+    head_look.wanted=camera.transform;head_look._angles(camera.basis)
+    _refresh_watch())
  elif card_spatial_pointer==-2 and not camera.transform.is_equal_approx(card_spatial_table_pose):
   camera.transform=camera.transform.interpolate_with(card_spatial_table_pose,1.-exp(-dt*13.))
 
@@ -2462,6 +2464,7 @@ func _cards_spatial_drag(delta:Vector2)->void:
   card_game_host.set_spatial_look(false)
   card_spatial_glance=card_spatial_home
   head_look._angles(card_spatial_glance.basis)
+  _refresh_watch()
  # Reuse the legacy seated sensitivity and clamp, not another controller.
  var gain:float=head_look.look_sensitivity()
  head_look.yaw=wrapf(head_look.yaw-delta.x*gain,-PI,PI)

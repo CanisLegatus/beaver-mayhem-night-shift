@@ -144,7 +144,9 @@ func _test()->void:
  if not ck(not t.card_spatial_focused and not t.card_game_host.panel.visible,"actual solitaire swipe looks away"):return
  await swipe(-150.)
  if not ck(await wait_for(func():return t.card_spatial_focused and t.card_game_host.panel.visible and not t.view_in_motion),"actual solitaire gaze returns"):return
+ print("solo rifle before: rect=",t.salt.toggle.get_global_rect()," visible=",t.salt.toggle.is_visible_in_tree()," disabled=",t.salt.toggle.disabled," motion=",t.view_in_motion," head=",head.pointer," page=",t.card_game_host._page)
  await tap(t.salt.toggle)
+ print("solo rifle after: aimed=",t.salt.aimed," parked=",t.solo_parked()," overlay=",t.guard_overlay_open()," card_kind=",t.card_spatial_kind," motion=",t.view_in_motion)
  if not ck(await wait_for(func():return t.salt.aimed and t.solo_parked()),"actual solitaire rifle tap parks physical cards"):return
  if not ck(g.card_games.slots["guard:solo"].session.state==solo_state and t.card_parked_solo_surface.visible,"same solitaire remains on felt"):return
  await tap(t.salt.toggle)

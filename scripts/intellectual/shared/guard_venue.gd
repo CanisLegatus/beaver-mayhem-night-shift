@@ -242,7 +242,8 @@ func _camera_focus(pose:Transform3D,lens:float)->void:
  t.camera_tween.tween_property(t.camera,"transform",pose,.27)
  t.camera_tween.parallel().tween_property(t.camera,"fov",lens,.27)
  t.camera_tween.tween_callback(func():
-  t.view_in_motion=false;t.head_look.wanted=pose;t.head_look._angles(t.camera.basis))
+  t.view_in_motion=false;t.head_look.wanted=pose;t.head_look._angles(t.camera.basis)
+  t._refresh_watch())
 func _update_solver_controls()->void:
  pass # No player-accessible solver actions.
 func _button(label:String,rect:Rect2,callback:Callable)->Button:
