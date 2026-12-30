@@ -17,7 +17,7 @@ float lamp_visibility(vec3 p,vec3 source,float reach) {
  float f=1.-smoothstep(.15,reach,length(source-p));
  return f*f;
 }
-float local_visibility(vec3 p){
+float local_visibility(vec3 p,vec3 camera_pos,mat4 camera_basis){
  float light=0.;
  if ((lamp_mask&1)!=0)light=max(light,lamp_visibility(p,vec3(2.36,3.35,-9.55),8.1));
  if ((lamp_mask&2)!=0)light=max(light,lamp_visibility(p,vec3(-7.21,3.70,-19.58),6.2));
@@ -27,8 +27,8 @@ float local_visibility(vec3 p){
  if ((lamp_mask&32)!=0)light=max(light,lamp_visibility(p,vec3(6.37,2.41,-1.005),6.8));
  if ((lamp_mask&64)!=0)light=max(light,lamp_visibility(p,vec3(0.,2.025,-.71),4.4));
  if (portable_beam){
-  vec3 forward=-normalize(INV_VIEW_MATRIX[2].xyz);
-  vec3 origin=CAMERA_POSITION_WORLD+INV_VIEW_MATRIX[0].xyz*.195-INV_VIEW_MATRIX[1].xyz*.160+forward*.45;
+  vec3 forward=-normalize(camera_basis[2].xyz);
+  vec3 origin=camera_pos+camera_basis[0].xyz*.195-camera_basis[1].xyz*.160+forward*.45;
   vec3 d=p-origin;
   float range=length(d);
   float beam=smoothstep(.9135,.973,dot(d/max(range,.001),forward))*(1.-smoothstep(13.,18.,range))/(1.+range*range*.08);
@@ -46,7 +46,7 @@ void fragment(){
  float lifespan=(1.-smoothstep(.21,.47,phase))*(.36+.64*rain_amount);
  float night=guard_surface?1.-pow(1.-clamp(sky_darkness,0.,1.),2.):0.;
  float local_light=0.;
- if(night>.01) local_light=local_visibility(world_position);
+ if(night>.01) local_light=local_visibility(world_position,CAMERA_POSITION_WORLD,INV_VIEW_MATRIX);
  ALBEDO=mix(vec3(.39,.57,.70),vec3(.049,.073,.092)+vec3(.62,.54,.39)*local_light,night)+vec3(.35,.47,.60)*flash;
  ALPHA=(ripple*.34+crown*.44)*lifespan*rain_amount*mix(1.,.18+.82*max(local_light,flash),night);
 }
