@@ -48,7 +48,7 @@ jobs:
           timeout 240 godot --headless --path . --script tests/nightshift/art_profile.gd -- --frames=150 mass 2>&1 | tee "$out/profile.log"
           timeout 240 godot --headless --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
           if test -f tests/nightshift/verify_materials.gd; then timeout 140 godot --headless --path . --script tests/nightshift/verify_materials.gd 2>&1 | tee "$out/materials.log"; fi
-          for test in tests/nightshift/art_water_surface.gd tests/nightshift/art_contact_ao.gd tests/nightshift/art_furniture_finish.gd tests/nightshift/art/foliage.gd tests/nightshift/art/felt.gd tests/guard_checkout_runtime_r9.gd; do
+          for test in tests/nightshift/art_water_surface.gd tests/nightshift/art_wet_film.gd tests/nightshift/art_hero_props.gd tests/nightshift/art_contact_ao.gd tests/nightshift/art_furniture_finish.gd tests/nightshift/art/foliage.gd tests/nightshift/art/felt.gd tests/guard_checkout_runtime_r9.gd; do
             timeout 180 godot --headless --fixed-fps 30 --path . --script "$test" 2>&1 | tee "$out/$(basename "$test").log"
           done
           if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
@@ -61,9 +61,9 @@ jobs:
           case "${{ matrix.group }}" in
             benchmark) export NIGHTSHIFT_ART_CAPTURE_FILTER="01-workshop-rain,01b-workshop-day,03-front-night,03b-front-blackout"; want=4;;
             interior) export NIGHTSHIFT_ART_CAPTURE_FILTER="07-interior-lit,07b-interior-desk-only,08-interior-blackout,08b-interior-flashlight"; want=4;;
-            cast) export NIGHTSHIFT_ART_CAPTURE_FILTER="07c-interior-props,07d-tea-closeup,11-zhuchka,12-raccoon"; want=4;;
+            cast) export NIGHTSHIFT_ART_CAPTURE_FILTER="07c-interior-props,07d-tea-closeup,11-zhuchka,12-raccoon,12b-raccoon-side"; want=5;;
             environment) export NIGHTSHIFT_ART_CAPTURE_FILTER="02-front-day,04-front-rain,05-rear-yard,06-booth-exterior"; want=4;;
-            events) export NIGHTSHIFT_ART_CAPTURE_FILTER="09-desk-solitaire,13-thief,14-courier,15-pest,16-first-person-rifle,17-first-person-flashlight"; want=6;;
+            events) export NIGHTSHIFT_ART_CAPTURE_FILTER="09-desk-solitaire,13-thief,14-courier,14b-courier-side,15-pest,16-first-person-rifle,17-first-person-flashlight"; want=7;;
           esac
           timeout 540 xvfb-run -a -s '-screen 0 1280x720x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --path . --script tests/nightshift/art_capture.gd 2>&1 | tee "$out/capture.log"
           test "$(find "$out/captures" -name '*.png' | wc -l)" -eq "$want"
