@@ -216,17 +216,27 @@ func campaign_status()->Dictionary:
  status["loan_waiting"]=waiting
  status["safe_repeat"]=CampaignLoan.briefed(shift.night) and not CampaignLoan.unlocked(shift.night)
  var pending:=str(table.get_meta("campaign_phone_pending","")) if is_instance_valid(table) else ""
+ if pending in ["answer","repeat"] and not campaign_phone_subtitle_allowed():
+  status["subtitle"]=""
+  return status
  if pending=="answer" and waiting:
+  status["code_subtitle"]=true
   status["subtitle"]=str(status.get("subtitle",""))+" Комплект в сейфе. Код: "+CampaignLoan.code(shift.night)+"."
  elif pending=="repeat":
+  status["code_subtitle"]=true
   status["subtitle"]="Повторяю код сейфа: "+CampaignLoan.code(shift.night)+"."
   status["subtitle_id"]="safe-repeat:%d"%safe_repeat_serial
  elif status.get("phase")=="assigned" and pending.is_empty():
   status["subtitle"]=""
  return status
 
+func campaign_phone_subtitle_allowed()->bool:
+ if mode!="shift" or not is_instance_valid(table) or table.guard_overlay_open():return false
+ var head:Variant=table.get("head_look")
+ return is_instance_valid(head) and head._campaign_phone_reachable()
+
 func campaign_repeat_code()->bool:
- if mode!="shift" or shift.is_empty() or not CampaignLoan.briefed(shift.night) or CampaignLoan.unlocked(shift.night):return false
+ if mode!="shift" or shift.is_empty() or not CampaignLoan.briefed(shift.night) or CampaignLoan.unlocked(shift.night) or not campaign_phone_subtitle_allowed():return false
  safe_repeat_serial+=1
  return true
 
