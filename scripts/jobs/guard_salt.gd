@@ -2,6 +2,7 @@ extends Control
 # Fictional timing challenge; no external ballistics or simulation.
 const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Group=preload("res://scripts/jobs/guard_raid_group.gd")
 const PROP=preload("res://assets/jobs/guard/salt_keeper.scn")
 var t
 var model:Node3D
@@ -57,6 +58,7 @@ func setup(owner_table):
  report.volume_db=-6.;voice.volume_db=-7.
  refresh()
 func carried()->bool:
+ if Group.has_carry(t.night):return true
  if Radio.active(t.night):
   for actor:Dictionary in t.night.radio.actors:
    if actor.watch.stage=="carry" and Watch.pickup_phase(actor.watch).get("has_contact",false):return true
@@ -140,6 +142,11 @@ func _possible_targets()->Array[Dictionary]:
    if not Watch.active(row.watch):continue
    var actor:Node3D=t.radio_cast.body(row.id)
    if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row})
+ if Group.active(t.night) and is_instance_valid(t.raid_cast):
+  for row:Dictionary in t.night[Group.KEY].actors:
+   if not Watch.active(row.watch):continue
+   var actor:Node3D=t.raid_cast.body(row.id)
+   if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row,"group":true})
  if is_instance_valid(t.raccoons):
   for i in t.raccoons.actors.size():
    var source:Dictionary=t.raccoons.state.actors[i];var node:Node3D=t.raccoons.actors[i].node
@@ -156,6 +163,7 @@ func _target_in_sight(origin:Vector3,direction:Vector3,distance:float)->Dictiona
    distance=reach
    best={"actor":actor,"distance":reach,"row":row.get("row",{})}
    if row.has("raccoon"):best.raccoon=row.raccoon
+   if row.get("group",false):best.group=true
  return best
 
 func wave_target()->Dictionary:
@@ -213,6 +221,7 @@ func shoot()->void:
  if effect_hit:t._set_notice("Енот испугался попадания и покидает двор." if chosen.has("raccoon") else "Попадание. Мешок остался во дворе.",t.AQUA)
  t.yard.observe(t.night,0.)
  if is_instance_valid(t.radio_cast):t.radio_cast.sync(t.night,0.)
+ if is_instance_valid(t.raid_cast):t.raid_cast.sync(t.night,0.)
  refresh()
  if is_instance_valid(t.head_look):t.head_look.refresh()
 
@@ -221,7 +230,8 @@ func _settle_shot(chosen:Dictionary,hit:bool)->void:
   if hit and is_instance_valid(t.raccoons):t.raccoons.hit_raccoon(int(chosen.raccoon))
   return
  var wave:Dictionary=chosen.get("row",{})
- if not wave.is_empty():Radio.free_shot(t.night,wave,hit)
+ if chosen.get("group",false):Group.react(t.night,wave,hit,t.yard)
+ elif not wave.is_empty():Radio.free_shot(t.night,wave,hit)
  elif Watch.free_shot(t.night,hit):t.night["salt_used"]=t.night.index
 
 func _process(dt):

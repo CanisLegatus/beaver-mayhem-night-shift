@@ -1,0 +1,275 @@
+extends RefCounted
+## Fictional independent visitor appointments. The global watch still owns
+## the exact generated schedule and the bag ledger; this module owns only
+## the bounded live cast, movement, and the wait/retry lifecycle.
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
+const Supply=preload("res://scripts/jobs/guard_supply.gd")
+const KEY:="thief_group"
+const MAX_LIVE:=5
+const CLOSE_M:=1.45
+
+static func attach(n:Dictionary)->void:
+ if n.get("schema",1)!=2:return
+ if not n.has(KEY):n[KEY]={"schema":1,"last":float(n.seconds),"queue":[],"actors":[],"dog_id":-1,"dog_due":0.}
+
+static func active(n:Dictionary)->bool:
+ for row:Dictionary in n.get(KEY,{}).get("actors",[]):
+  if Watch.active(row.watch):return true
+ return false
+
+static func has_carry(n:Dictionary)->bool:
+ for row:Dictionary in n.get(KEY,{}).get("actors",[]):
+  if row.watch.stage=="carry" and Watch.pickup_phase(row.watch).get("has_contact",false):return true
+ return false
+
+static func _reserved(n:Dictionary)->Array[int]:
+ var used:Array[int]=[]
+ if Watch.active(n):used.append(int(n.get("current_bag",Watch.next_bag(n))))
+ for row:Dictionary in n.get("radio",{}).get("actors",[]):
+  if Watch.active(row.watch):used.append(int(row.bag))
+ for row:Dictionary in n.get(KEY,{}).get("actors",[]):
+  used.append(int(row.bag))
+ return used
+
+static func available_bags(n:Dictionary)->Array[int]:
+ var bags:Array[int]=Watch.spares(n)
+ for id:int in _reserved(n):bags.erase(id)
+ return bags
+
+static func route_choice(n:Dictionary,id:int,route_count:int)->int:
+ if route_count<=0:return -1
+ # Ensure each ordinary shift still includes the classic direct visitor;
+ # it prevents a permanent outdoor camp from disabling the entire roster.
+ if id<Watch.MAX_VISITS and id==posmod(hash([n.seed,"direct-anchor"]),maxi(1,Watch.visit_count(n))):return -1
+ return posmod(hash([n.seed,"route-index",id]),route_count) if posmod(hash([n.seed,"thief-route-v1",id]),100)<68 else -1
+
+static func _spawn(n:Dictionary,g:Dictionary,entry:Dictionary,bag:int,slot:int,route_count:int)->void:
+ var pattern:Array=entry.row.duplicate()
+ # The old direct route remains an exact, first-class archetype. New cautious
+ # paths use their own authored checkpoints and a readable walking pace.
+ var route:=route_choice(n,int(entry.id),route_count)
+ if route>=0:
+  for attempt in route_count:
+   if not g.actors.any(func(a):return a.route==route):break
+   route=(route+1)%route_count
+  pattern[1]=maxi(14,int(pattern[1]))
+ var watch:=Watch.create(posmod(hash([n.seed,entry.id,"visitor"]),1000000000))
+ if Watch.duration(n)!=Watch.DURATION:watch.span=Watch.duration(n)
+ watch.raids=[pattern];watch.seconds=float(pattern[0]);watch.started=watch.seconds;watch.stage="approach";watch.current_bag=0
+ # A local mini-watch owns one abstract bag; the real global bag is owned by
+ # this actor row, so simultaneous visits cannot charge the same bag twice.
+ g.actors.append({"id":entry.id,"slot":slot,"bag":bag,"radio":entry.radio,"route":route,"watch":watch,
+  "recorded":false,"mode":"travel","retreat_to":0.,"ready_at":-1.,"landings":0,"done_at":-1.})
+
+static func _set_progress(row:Dictionary,p:float)->void:
+ var watch:Dictionary=row.watch
+ watch.progress=clampf(p,0.,1.)
+ # This is a local approach animation timeline, never the shift clock. It
+ # can run backward during a genuine retreat and is persisted exactly.
+ watch.seconds=float(watch.started)+float(watch.progress)*Watch.phase_seconds(watch,"approach")
+
+static func _prior_hide(shape:Dictionary,p:float,allow_same:=false)->float:
+ var result:=float(shape.get("min_retreat",0.)) if p>=float(shape.get("min_retreat",2.)) else 0.
+ for h:float in shape.hides:
+  if h<p-.0001 or (allow_same and h<=p+.0001):result=maxf(result,h)
+  else:break
+ return minf(result,p)
+
+static func _next_hide(shape:Dictionary,p:float)->float:
+ for h:float in shape.hides:
+  if h>=p-.0001:return h
+ return -1.
+
+static func _begin_retreat(row:Dictionary,shape:Dictionary,now:float)->void:
+ if row.mode=="retreat" or row.watch.stage!="approach":return
+ var p:float=row.watch.progress
+ var target:=_prior_hide(shape,p)
+ if p<=target+.0001:
+  row.mode="hide";row.ready_at=now+1.4
+  return
+ row.mode="retreat";row.retreat_to=target;row.ready_at=-1.
+
+static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,outdoors:bool,guard_pos:Vector3,obstacles:Array)->Array:
+ var watch:Dictionary=row.watch
+ var p:float=watch.progress
+ var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
+ var grounded:bool=float(sample.get("climb",-1.))<0. and float(sample.get("jump",-1.))<0.
+ # Only a genuinely nearby game avatar provokes the rapid retreat; a broad
+ # outdoor flag alone sends a cautious visitor to a marked hiding point.
+ if outdoors and grounded:
+  if guard_pos.distance_squared_to(sample.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(sample.position,guard_pos):_begin_retreat(row,shape,now)
+ var budget:=dt/maxf(1.,Watch.phase_seconds(watch,"approach"))
+ if float(sample.get("jump",-1.))>=0.:budget*=3.1
+ if row.mode=="retreat":
+  p=move_toward(p,float(row.retreat_to),budget*2.35)
+  if p<=float(row.retreat_to)+.0001:
+   row.mode="hide";row.ready_at=now+1.4+.25*float(posmod(hash([row.id,"retreat-wait"]),4))
+ elif row.mode=="hide":
+  if outdoors:row.ready_at=-1.
+  else:
+   if float(row.ready_at)<0.:row.ready_at=now+.55+.13*float(posmod(hash([row.id,"leave-wait"]),6))
+   if now>=float(row.ready_at):row.mode="travel";row.ready_at=-1.
+ elif outdoors and grounded:
+  var next:=_next_hide(shape,p)
+  if next<0.:
+   var prior:=_prior_hide(shape,p,true)
+   if prior>0. and prior<p-.0001:
+    row.mode="retreat";row.retreat_to=prior
+   else:p=minf(1.,p+budget)
+  else:
+   p=minf(next,p+budget)
+   if p>=next-.0001:row.mode="hide";row.ready_at=-1.
+ else:p=minf(1.,p+budget)
+ var old:float=watch.progress
+ # Keep the older slot's right of way at shared aisle points. A visitor
+ # pauses, rather than snapping sideways through authored scene geometry.
+ if p>old and not obstacles.is_empty():
+  var next_sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
+  for other:Vector3 in obstacles:
+   if other.distance_squared_to(next_sample.position)<.58*.58 and other.distance_squared_to(sample.position)>.35*.35:
+    p=old
+    if row.mode=="hide" and _next_hide(shape,old)>old+.0001:row.mode="travel"
+    break
+ _set_progress(row,p)
+ var signals:=[]
+ for q:float in shape.get("jump_ends",[]):
+  if old<q and p>=q:
+   row.landings+=1;signals.append("landing")
+ if p>=1.:
+  row.mode="travel";Watch._enter(watch,"carry")
+ return signals
+
+static func react(n:Dictionary,row:Dictionary,hit:bool,yard:Node3D)->bool:
+ if not Watch.active(row.watch):return false
+ if not hit and row.route>=0 and row.watch.stage=="approach":
+  var shape:Dictionary=yard.cautious_shape(row.route,row.bag)
+  var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,float(row.watch.progress))
+  # Let a committed airborne or climbing segment land before reversing.
+  if float(sample.get("jump",-1.))>=0. or float(sample.get("climb",-1.))>=0.:row.pending_scare=true
+  else:_begin_retreat(row,shape,float(n.seconds))
+  return true
+ if not Watch.free_shot(row.watch,hit):return false
+ if hit:Ledger.note_interception(n,"rifle")
+ return true
+
+static func dog_eligible(n:Dictionary)->bool:
+ if n.dogs>0.:return false
+ for row:Dictionary in n.get(KEY,{}).get("actors",[]):
+  if Watch.active(row.watch) and (not row.radio or not n.radio.get("dog_used",false)):return true
+ return false
+static func send_dog(n:Dictionary,stock:Dictionary,automatic:bool,miss:=false)->int:
+ if not dog_eligible(n) or (not automatic and not n.outside):return 0
+ var satiety:=float(stock.satiety)
+ if Supply.dog_mode(satiety)=="refuse":return 0
+ var g:Dictionary=n[KEY]
+ var targets:Array[Dictionary]=[]
+ for row:Dictionary in g.actors:
+  if Watch.active(row.watch) and (not row.radio or not n.radio.get("dog_used",false)) and (not miss or Watch.pickup_phase(row.watch).get("has_contact",false)):targets.append(row)
+ targets.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
+  if a.watch.stage!=b.watch.stage:return a.watch.stage=="carry"
+  return float(a.watch.progress)>float(b.watch.progress))
+ if targets.is_empty():return 0
+ var count:=0
+ var multi:bool=targets[0].radio
+ var limit:=3 if satiety>=80. else 2
+ for row:Dictionary in targets:
+  if count>=limit or (count>0 and (not multi or not row.radio)):break
+  if not Watch.intercept(row.watch,"dogs",true,Supply.dog_cooldown(satiety),miss and count==0):continue
+  if not (miss and count==0):Ledger.note_interception(n,"dog")
+  if count==0:g.dog_id=row.id
+  if row.radio:n.radio.dog_used=true
+  row.watch.dog_slow=satiety<50.
+  count+=1
+ if count>0:
+  g.dog_due=0.;n.dogs=Supply.dog_cooldown(satiety)
+  stock.satiety=maxf(0.,satiety-Supply.CHASE_COST-2.*float(count-1))
+ return count
+
+static func dog_step(n:Dictionary,stock:Dictionary)->int:
+ if not dog_eligible(n):return 0
+ var g:Dictionary=n[KEY]
+ if Supply.dog_mode(stock.satiety)=="auto":return send_dog(n,stock,true)
+ if g.dog_due<=0. or n.seconds<g.dog_due:return 0
+ return send_dog(n,stock,true,posmod(hash([n.seed,g.dog_due,"slow-group-dog"]),2)==0)
+
+static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,released:Callable=Callable())->Array:
+ var cues:=[]
+ if not n.has(KEY):return cues
+ var g:Dictionary=n[KEY]
+ var now:float=n.seconds
+ var dt:=maxf(0.,now-float(g.last));g.last=now
+ if n.finished:
+  g.queue.clear();g.actors.clear();g.dog_id=-1;g.dog_due=0.
+  if n.get("radio",{}).get("group_managed",false):n.radio.done=true
+  return cues
+ if g.actors.is_empty() and g.queue.is_empty() and not n.get("radio",{}).get("group_managed",false):g.dog_due=0.;return cues
+ # Retired rows stay in their slots until the real dog return animation no
+ # longer owns them. Hidden waiting visitors remain live and visible.
+ for i in range(g.actors.size()-1,-1,-1):
+  var row:Dictionary=g.actors[i]
+  if row.watch.index!=0:
+   if not released.is_valid() or bool(released.call(int(row.id))):
+    if g.dog_id==row.id:g.dog_id=-1
+    g.actors.remove_at(i)
+   continue
+  var w:Dictionary=row.watch
+  if (Watch.sack_mask(n)&(1<<int(row.bag)))!=0 and not row.recorded and Watch.active(w):
+   # Another genuine incident already destroyed this specific sack. Withdraw
+   # on the same path without a duplicate loss or a phantom pickup.
+   Watch._explicit_retreat(w)
+  var signals:Array=[]
+  if dt>0.:
+   var was_cautious:bool=row.route>=0 and w.stage=="approach"
+   if was_cautious:
+    var shape:Dictionary=yard.cautious_shape(row.route,row.bag)
+    if shape.is_empty():row.route=-1
+    else:
+     var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,float(w.progress))
+     if row.get("pending_scare",false) and float(sample.get("jump",-1.))<0. and float(sample.get("climb",-1.))<0.:
+      row.erase("pending_scare");_begin_retreat(row,shape,now)
+     var obstacles:Array=[]
+     for other:Dictionary in g.actors:
+      if other.slot>=row.slot or other.watch.index!=0 or other.route<0 or other.watch.stage!="approach":continue
+      obstacles.append(yard.cautious_route_sample(other.route,other.bag,float(other.watch.progress)).position)
+     signals=_journey(row,shape,yard,now,dt,outdoors,guard_pos,obstacles)
+   if not was_cautious or row.route<0:
+    # If cautious movement reaches the sack, the lift starts next frame.
+    w.front_guard=bool(n.get("front_guard",false)) if row.route<0 else outdoors;signals.append_array(Watch.tick(w,dt))
+  if "loss" in signals and not row.recorded:
+   row.recorded=true
+   if Watch.register_loss(n,int(row.bag)):
+    if row.radio:n.radio.lost+=1
+    cues.append("loss")
+  if "warning" in signals:cues.append({"kind":"warning","actor":row.id})
+  if "landing" in signals:cues.append({"kind":"landing","actor":row.id})
+  if w.index!=0:row.done_at=now
+ if n.lost>=Watch.LOT:g.queue.clear()
+ var slots:Array[int]=[]
+ for id in MAX_LIVE:slots.append(id)
+ for row:Dictionary in g.actors:slots.erase(int(row.slot))
+ var legacy:=int(Watch.active(n))
+ for row:Dictionary in n.get("radio",{}).get("actors",[]):
+  if row.watch.index==0:legacy+=1
+ var free:=available_bags(n)
+ var capacity:=maxi(0,MAX_LIVE-legacy)
+ var route_count:int=yard.cautious_route_count()
+ while not g.queue.is_empty() and not free.is_empty() and not slots.is_empty() and g.actors.size()<capacity:
+  var cautious_count:=0
+  for a:Dictionary in g.actors:
+   if a.route>=0:cautious_count+=1
+  var chosen:=-1
+  for i in g.queue.size():
+   # Keep one slot available for ordinary routes. A long outdoor camp may
+   # hold four cautious visitors at cover, never the entire cast indefinitely.
+   if route_choice(n,int(g.queue[i].id),route_count)<0 or cautious_count<MAX_LIVE-1:
+    chosen=i;break
+  if chosen<0:break
+  var queued:Dictionary=g.queue.pop_at(chosen)
+  _spawn(n,g,queued,free.pop_front(),slots.pop_front(),route_count)
+ var radio:Dictionary=n.get("radio",{})
+ if radio.get("group_managed",false) and radio.started and not radio.done:
+  var pending:bool=g.queue.any(func(e):return e.radio) or g.actors.any(func(a):return a.radio and a.watch.index==0)
+  if not pending:radio.done=true
+ if not active(n):g.dog_due=0.
+ return cues

@@ -248,9 +248,12 @@ func _portal_breach(cue:Dictionary)->bool:
 func _sack_items()->Array:
  var result:Array=[]
  var intact:=Watch.spares(table.night)
- var protected_id:int=table.night.get("current_bag",-1) if Watch.active(table.night) else -1
+ var protected:Array[int]=[]
+ if Watch.active(table.night):protected.append(int(table.night.get("current_bag",-1)))
+ for row:Dictionary in table.night.get("thief_group",{}).get("actors",[]):
+  if Watch.active(row.watch):protected.append(int(row.bag))
  for i in table.yard.sack_spots.size():
-  result.append({"index":i,"pos":to_local(table.yard.to_global(table.yard.sack_spots[i])),"intact":i in intact and i!=protected_id})
+  result.append({"index":i,"pos":to_local(table.yard.to_global(table.yard.sack_spots[i])),"intact":i in intact and i not in protected})
  return result
 
 func hit_raccoon(id:int)->bool:

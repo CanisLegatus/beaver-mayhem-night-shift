@@ -68,6 +68,9 @@ func observe(night:Dictionary,kettle_heating:bool,lamp_on:bool,dt:float)->void:
  var intruder:=stage in ["approach","carry"]
  var profile:=preload("res://scripts/jobs/guard_night.gd").visitor_style(night)
  var cue_ready:bool=profile=="rush" and stage=="approach" and float(night.seconds)-float(night.started)>=.65
+ for row:Dictionary in night.get("thief_group",{}).get("actors",[]):
+  if row.watch.stage in ["approach","carry"] and row.get("mode","travel")!="hide":intruder=true
+  if row.route<0 and row.watch.stage=="approach" and preload("res://scripts/jobs/guard_night.gd").visitor_style(row.watch)=="rush" and float(row.watch.seconds)-float(row.watch.started)>=.65:cue_ready=true
  if cue_ready and _last_stage!="rush_cue":
   behavior.event(&"outdoor_rustle");behavior.event(&"stranger")
  if cue_ready:stage="rush_cue"

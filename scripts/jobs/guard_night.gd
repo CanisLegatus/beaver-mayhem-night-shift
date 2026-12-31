@@ -432,6 +432,11 @@ static func tick(n:Dictionary,dt:float)->Array:
    continue
   match n.stage:
    "quiet":
+    if n.has("thief_group") and n.schema==2:
+     # Same integer appointment, dispatched once to an independent actor.
+     n.thief_group.queue.append({"id":int(n.index),"row":n.raids[n.index].duplicate(),"radio":false})
+     n.index+=1;_enter(n,"quiet")
+     continue
     _enter(n,"approach");n.last="";n.current_bag=next_bag(n)
    "approach":n.erase("presence_ready");_enter(n,"carry")
    "carry":
@@ -445,6 +450,44 @@ static func tick(n:Dictionary,dt:float)->Array:
     if n.lost>=LOT:n.index=visit_count(n)
  if not n.finished:_presence_step(n)
  return cues
+
+# Validate independent actor saves without loading any scene or introducing a
+# dependency cycle. Actor watches are plain original one-visit dictionaries.
+static func _valid_thief_group(n:Dictionary)->bool:
+ var g:Variant=n.get("thief_group")
+ if not g is Dictionary or g.get("schema")!=1:return false
+ if not g.get("last") is float or not is_finite(g.last) or g.last<0. or g.last>n.seconds:return false
+ if not g.get("dog_due") is float or not is_finite(g.dog_due) or g.dog_due<0.:return false
+ if not g.get("dog_id") is int or g.dog_id< -1 or g.dog_id>=MAX_VISITS+5:return false
+ if not g.get("queue") is Array or g.queue.size()>MAX_VISITS+5 or not g.get("actors") is Array or g.actors.size()>5:return false
+ var ids:={};var slots:={};var bags:={}
+ for entry:Variant in g.queue:
+  if not entry is Dictionary or not entry.get("id") is int or not entry.get("radio") is bool or ids.has(entry.id):return false
+  if entry.id<0 or entry.id>=MAX_VISITS+5 or (entry.radio != (entry.id>=MAX_VISITS)):return false
+  if not _valid_plan([entry.get("row",[])],duration(n)):return false
+  if not entry.radio and (entry.id>=n.index or entry.id>=visit_count(n) or entry.row!=n.raids[entry.id]):return false
+  ids[entry.id]=true
+ for row:Variant in g.actors:
+  if not row is Dictionary or not row.get("id") is int or not row.get("radio") is bool or ids.has(row.id):return false
+  if row.id<0 or row.id>=MAX_VISITS+5 or (row.radio != (row.id>=MAX_VISITS)):return false
+  if not row.radio and (row.id>=n.index or row.id>=visit_count(n)):return false
+  ids[row.id]=true
+  if not row.get("slot") is int or row.slot<0 or row.slot>=5 or slots.has(row.slot):return false
+  slots[row.slot]=true
+  if not row.get("bag") is int or row.bag<0 or row.bag>=LOT or bags.has(row.bag):return false
+  bags[row.bag]=true
+  if not row.get("route") is int or row.route< -1 or row.route>255:return false
+  if not row.get("recorded") is bool or row.get("mode") not in ["travel","hide","retreat"]:return false
+  if not row.get("watch") is Dictionary or row.watch.has("thief_group") or not valid(row.watch,true):return false
+  # Per-actor route clocks are virtual: waiting freezes them, moving
+  # along a physical jump can advance them faster than the shift clock.
+  # The nested watch validator bounds them independently.
+  if row.watch.schema!=2 or row.watch.raids.size()!=1:return false
+  for key in ["retreat_to","ready_at","done_at"]:
+   if not row.get(key) is float or not is_finite(row[key]):return false
+  if row.retreat_to<0. or row.retreat_to>1. or not row.get("landings") is int or row.landings<0:return false
+  if row.has("pending_scare") and not row.pending_scare is bool:return false
+ return true
 
 static func valid(n:Variant,allow_end:=false)->bool:
  if not n is Dictionary or n.get("schema") not in [1,2]:return false
@@ -462,6 +505,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
   if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration") not in [SHIFT_DURATION,DURATION,LEGACY_DURATION] or gate.get("cost")!=0:return false
   if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
   if gate.phase=="finished" and not n.finished:return false
+ if n.has("thief_group") and not _valid_thief_group(n):return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if n.has(Ledger.KEY):
   if not n.has("checkin") or not Ledger.valid(n):return false

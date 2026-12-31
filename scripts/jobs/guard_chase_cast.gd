@@ -424,3 +424,39 @@ func pose_fence_climb(p:float,rail_x:float,rail_y:float,carrying:bool)->void:
    thief_skin.set_bone_pose_rotation(sack_joint,thief_skin.get_bone_pose_rotation(sack_joint).slerp(Quaternion(Vector3.FORWARD,.20*crest),w))
    thief_skin.set_bone_pose_scale(sack_joint,Vector3.ONE)
   else:thief_skin.set_bone_pose_scale(sack_joint,payload_scale)
+
+# A genuine low stationary pose on the existing flat skinned raincoat rig.
+# Feet stay planted, knees bend via the same two-bone contact solve used by
+# the climb, and the head/torso are lowered rather than scaling the actor.
+func pose_hide()->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
+ player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
+ _low_visitor_pose(.29,0.)
+
+func pose_airborne(at:float)->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin):return
+ var tuck:=sin(PI*clampf(at,0.,1.))
+ if tuck<.001:return
+ _low_visitor_pose(.16*tuck,.25*tuck)
+
+func _low_visitor_pose(lower:float,tuck:float)->void:
+ var rest_pelvis:=Vector3(0.,.88,0.)
+ var pelvis:=rest_pelvis-Vector3.UP*lower+Vector3(-.06,0.,0.)
+ var lean:=Quaternion(Vector3.FORWARD,.24+lower*.45)
+ for part:String in ["pelvis","spine","chest","head","tail_1","tail_2","upper_arm_L","upper_arm_R","forearm_L","forearm_R"]:
+  var i:=thief_skin.find_bone(part)
+  if i<0:continue
+  var bind:=thief_skin.get_bone_global_rest(i)
+  _climb_bone(part,pelvis+lean*(bind.origin-rest_pelvis),lean*bind.basis.get_rotation_quaternion(),1.)
+ for side:String in ["L","R"]:
+  var thigh_name:="thigh_"+side;var shin_name:="shin_"+side;var foot_name:="foot_"+side
+  var t:=thief_skin.find_bone(thigh_name);var s:=thief_skin.find_bone(shin_name);var f:=thief_skin.find_bone(foot_name)
+  if mini(t,mini(s,f))<0:continue
+  var rt:=thief_skin.get_bone_global_rest(t);var rs:=thief_skin.get_bone_global_rest(s);var rf:=thief_skin.get_bone_global_rest(f)
+  var hip:=pelvis+lean*(rt.origin-rest_pelvis)
+  var planted:=rf.origin+Vector3(.09,tuck,0.)
+  var pair:=_climb_joint(hip,planted,rt.origin.distance_to(rs.origin),rs.origin.distance_to(rf.origin),Vector3.RIGHT)
+  _climb_link(thigh_name,hip,pair[0],rt.origin,rs.origin,1.)
+  _climb_link(shin_name,pair[0],pair[1],rs.origin,rf.origin,1.)
+  _climb_bone(foot_name,pair[1],rf.basis.get_rotation_quaternion(),1.)
+ if sack_joint>=0 and not external_payload:thief_skin.set_bone_pose_scale(sack_joint,Vector3.ONE*.001)

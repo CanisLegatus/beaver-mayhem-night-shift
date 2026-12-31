@@ -82,6 +82,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var active:=stage in ["approach","carry","flee","escaped"]
  thief.visible=active
  if not active:
+  vis.hide_pose=false
   style.tick("quiet","",0.,dt,thief,yard,-1.,false,-1.,leads_dog)
   return
  var p:=clampf(float(a.progress),0.,1.)
@@ -102,10 +103,12 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var place:=entry
  var route:Dictionary={}
  var reaction:=Watch.presence_motion(a)
- var outgoing:=stage!="approach" or reaction=="retreat"
+ var cautious:=int(row.get("route",-1))>=0
+ var mode:=String(row.get("mode","travel"))
+ var outgoing:=stage!="approach" or reaction=="retreat" or (cautious and mode=="retreat")
  match stage:
   "approach":
-   route=yard.visitor_route_sample(entry,sack,p,approach_curve,align)
+   route=yard.cautious_route_sample(row.route,id,p) if cautious else yard.visitor_route_sample(entry,sack,p,approach_curve,align)
    if Watch.visitor_style(a)=="rush" and p<.85:presented="jog"
   "carry":
    bone_phase=float(phase.carry_progress)
@@ -116,7 +119,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   "flee":
    var old:=Watch.interrupted_phase(a)
    if old.get("leg")=="approach":
-    route=yard.visitor_route_sample(entry,sack,float(old.approach_progress)*(1.-p),approach_curve,align)
+    route=yard.cautious_escape_sample(row.route,id,float(old.approach_progress),p) if cautious else yard.visitor_route_sample(entry,sack,float(old.approach_progress)*(1.-p),approach_curve,align)
    else:
     route=yard.visitor_route_sample(exit,sack,(1.-float(old.get("carry_progress",0.)))*(1.-p),exit_curve,align)
    if a.last in ["salt_miss","dogs_miss"]:presented="escaped"
@@ -126,10 +129,12 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  if not route.is_empty():place=route.position
  var delta:=place-thief.position
  thief.position=place
- if reaction=="retreat":presented="jog"
+ if reaction=="retreat" or (stage=="approach" and cautious and mode=="retreat"):presented="jog"
  elif reaction=="wait":presented="quiet"
+ elif stage=="approach" and cautious and mode=="hide":presented="hide"
+ if float(route.get("jump",-1.))>=0.:presented="jog"
  if climb>=0.:
-  var travel:=Vector3(float(route.side)*(1. if outgoing else -1.),0.,0.)
+  var travel:Vector3=Vector3(route.dir)*(-1. if outgoing and not route.get("outbound",false) else 1.) if route.has("dir") else Vector3(float(route.side)*(1. if outgoing else -1.),0.,0.)
   thief.rotation.y=atan2(-travel.x,-travel.z)
  elif presented=="pickup":
   thief.rotation.y=facing
@@ -138,9 +143,20 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   thief.rotation.y=lerp_angle(thief.rotation.y,yaw,clampf(dt*17.,0.,1.))
  var label:=String(a.last)
  if label=="dogs" and a.get("dog_slow",false):label="dogs_slow"
- style.tick(presented,label,bone_phase,dt,thief,yard,float(phase.get("pickup_elapsed",-1.)),carry,-1.,leads_dog)
+ if presented=="hide":
+  # The same frozen pose is retained without re-solving skeleton contacts
+  # every frame. Leaving the checkpoint restores the original walk clip.
+  if not vis.get("hide_pose",false):
+   style.tick("approach",label,bone_phase,0.,thief,yard,-1.,false,-1.,leads_dog)
+   style.pose_hide();vis.hide_pose=true
+ else:
+  vis.hide_pose=false
+  style.tick(presented,label,bone_phase,dt,thief,yard,float(phase.get("pickup_elapsed",-1.)),carry,-1.,leads_dog)
+  if float(route.get("jump",-1.))>=0.:style.pose_airborne(float(route.jump))
  if climb>=0.:
-  style.pose_fence_climb(climb if not outgoing else 1.-climb,(yard.CLIMB_WALL_X*float(route.side)-place.x)*float(route.side)*(1. if outgoing else -1.),yard.CLIMB_TOP-place.y,carry or stage=="flee" and a.last in ["salt_miss","dogs_miss"])
+  var rail_x:float=(Vector3(route.rail)-place).dot(Vector3(route.dir))*(-1. if outgoing and not route.get("outbound",false) else 1.) if route.has("rail") else (yard.CLIMB_WALL_X*float(route.side)-place.x)*float(route.side)*(1. if outgoing else -1.)
+  var rail_y:float=Vector3(route.rail).y-place.y if route.has("rail") else yard.CLIMB_TOP-place.y
+  style.pose_fence_climb(climb if not outgoing or route.get("outbound",false) else 1.-climb,rail_x,rail_y,carry or stage=="flee" and a.last in ["salt_miss","dogs_miss"])
  elif stage=="flee" and a.last=="salt_hit":
   var age:=float(a.seconds)-float(a.started)
   if age<1.17:style.pose_salt_recovery(age)

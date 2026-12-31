@@ -743,3 +743,154 @@ func observe(n:Dictionary,dt:float)->void:
     sack.rotation=Vector3(0.,lerp_angle(float(recovery.yaw),_sack_yaw(id),ratio),-.30*(1.0-ratio))
  if stage=="flee" and prev_stage!="flee" and n.get("last")=="bang":flash=1.0
  prev_stage=stage
+
+# Authored cautious approaches use actual scene-local points. Keep the
+# original visitor_route() untouched for the direct archetype and old saves.
+var _cautious_routes:Array=[]
+var _cautious_routes_loaded:=false
+var _cautious_shapes:Dictionary={}
+var _cautious_shape_keys:Array=[]
+func cautious_route_count()->int:
+ if not _cautious_routes_loaded:
+  _cautious_routes_loaded=true
+  const PATH="res://scripts/jobs/guard_thief_routes.gd"
+  if ResourceLoader.exists(PATH):
+   var provider:Script=load(PATH)
+   if provider!=null:_cautious_routes=provider.routes()
+ return _cautious_routes.size()
+
+func cautious_shape(route_id:int,bag:int)->Dictionary:
+ if route_id<0 or route_id>=cautious_route_count() or bag<0 or bag>=sack_spots.size():return {}
+ var key:=Vector2i(route_id,bag)
+ if _cautious_shapes.has(key):return _cautious_shapes[key]
+ var source:Dictionary=_cautious_routes[route_id]
+ var points:PackedVector3Array=source.points.duplicate()
+ if points.size()<2:return {}
+ var facing:=_sack_yaw(bag)
+ var grip:Vector3=sack_spots[bag]+Basis(Vector3.UP,facing)*cast.ground_sack_grip_local()
+ var target:=grip-Basis(Vector3.UP,facing)*cast.pickup_grasp_local();target.y=HEAP_FLOOR
+ var alignment:=PICKUP_ALIGNMENT if bag<3 else -PICKUP_ALIGNMENT
+ # The authored approach ends in the actual sack-side aisle; the same
+ # planted grip/lead used by direct visitors remains exact.
+ points.append(Vector3(points[points.size()-1].x,PAVING_FLOOR,target.z+alignment))
+ points.append(Vector3(target.x,PAVING_FLOOR,target.z+alignment));points.append(target)
+ var cumulative:=PackedFloat64Array([0.]);var total:=0.
+ for i in range(1,points.size()):
+  total+=points[i-1].distance_to(points[i]);cumulative.append(total)
+ if total<=.001:return {}
+ var hides:Array[float]=[]
+ for index:int in source.hides:
+  if index>0 and index<source.points.size():hides.append(float(cumulative[index])/total)
+ hides.sort()
+ var ranges:Array=[]
+ if int(source.get("climb_first",-1))>=0:ranges.append(Vector2i(source.climb_first,source.climb_last))
+ for extra in source.get("climbs",[]):ranges.append(Vector2i(extra))
+ var dirs:PackedVector3Array=source.get("climb_dirs",PackedVector3Array())
+ var rails:PackedVector3Array=source.get("climb_rails",PackedVector3Array())
+ var climbs:=[]
+ for i in ranges.size():
+  var span:Vector2i=ranges[i]
+  if span.x<0 or span.y>=points.size() or span.y<=span.x:continue
+  var dir:=dirs[i] if i<dirs.size() else points[span.y]-points[span.x]
+  dir.y=0.;dir=dir.normalized()
+  if dir.length_squared()<.01:continue
+  var rail:=rails[i] if i<rails.size() else points[(span.x+span.y)/2]
+  climbs.append({"first":span.x,"last":span.y,"dir":dir,"rail":rail})
+ var jumps:Array[int]=[];var jump_ends:Array[float]=[]
+ for destination:int in source.get("jumps",[]):
+  if destination>0 and destination<source.points.size():
+   jumps.append(destination);jump_ends.append(float(cumulative[destination])/total)
+ var shape:={"points":points,"distance":cumulative,"total":total,"hides":hides,"climbs":climbs,"jumps":jumps,"jump_ends":jump_ends,
+  "min_retreat":float(jump_ends.back()) if not jump_ends.is_empty() else 2.,"jump_lift":float(source.get("jump_lift",.27)),"source":source}
+ # Bounded cache, no per-frame mesh creation or pathfinder allocation.
+ if _cautious_shape_keys.size()>=16:_cautious_shapes.erase(_cautious_shape_keys.pop_front())
+ _cautious_shape_keys.append(key);_cautious_shapes[key]=shape
+ return shape
+
+func cautious_route_sample(route_id:int,bag:int,p:float)->Dictionary:
+ var shape:=cautious_shape(route_id,bag)
+ if shape.is_empty():return {"position":Vector3.ZERO,"climb":-1.,"jump":-1.}
+ var wanted:=clampf(p,0.,1.)*float(shape.total)
+ var points:PackedVector3Array=shape.points
+ var distance:PackedFloat64Array=shape.distance
+ for i in range(1,points.size()):
+  var length:=float(distance[i]-distance[i-1])
+  if length<.00001:continue
+  if wanted<=float(distance[i]):
+   var u:=clampf((wanted-float(distance[i-1]))/length,0.,1.)
+   var place:=points[i-1].lerp(points[i],u)
+   var jump:=-1.
+   if i in shape.jumps:
+    jump=u;place.y+=4.*u*(1.-u)*float(shape.jump_lift)
+   var sample:={"position":place,"climb":-1.,"jump":jump,"side":0.}
+   for climb:Dictionary in shape.climbs:
+    if i>climb.first and i<=climb.last:
+     var first:=float(distance[climb.first]);var last:=float(distance[climb.last])
+     sample.climb=clampf(inverse_lerp(first,last,wanted),0.,1.)
+     sample.dir=climb.dir;sample.rail=climb.rail
+     break
+   return sample
+ return {"position":points[points.size()-1],"climb":-1.,"jump":-1.,"side":0.}
+
+
+# A terminal interruption after committing a one-way rooftop jump can never
+# play that jump backwards. Finish the authored arc if airborne, then take
+# the separately approved ground/exit route. Cache a single shape per origin.
+var _roof_escape_cache:Dictionary={}
+func cautious_escape_sample(route_id:int,bag:int,origin:float,p:float)->Dictionary:
+ var shape:=cautious_shape(route_id,bag)
+ if shape.is_empty() or shape.jumps.is_empty():return cautious_route_sample(route_id,bag,origin*(1.-p))
+ var destination:int=shape.jumps[0]
+ var start_jump:=float(shape.distance[destination-1])/float(shape.total)
+ var end_jump:=float(shape.distance[destination])/float(shape.total)
+ if origin<start_jump:return cautious_route_sample(route_id,bag,origin*(1.-p))
+ var source:Dictionary=shape.source
+ if not source.has("post_jump_escape"):return cautious_route_sample(route_id,bag,origin*(1.-p))
+ var key:=[route_id,bag,origin]
+ var escape:Dictionary=_roof_escape_cache.get(key,{})
+ if escape.is_empty():
+  var points:=PackedVector3Array([cautious_route_sample(route_id,bag,origin).position])
+  if origin<end_jump:
+   for i in range(1,9):points.append(cautious_route_sample(route_id,bag,lerpf(origin,end_jump,float(i)/8.)).position)
+  else:
+   for i in range(shape.points.size()-1,destination-1,-1):
+    if float(shape.distance[i])/float(shape.total)<origin-.000001:points.append(shape.points[i])
+  var offset:=points.size()-1
+  var tail:PackedVector3Array=source.post_jump_escape
+  for i in range(1,tail.size()):points.append(tail[i])
+  var cumulative:=PackedFloat64Array([0.]);var total:=0.
+  for i in range(1,points.size()):total+=points[i-1].distance_to(points[i]);cumulative.append(total)
+  var climbs:=[]
+  var rails:PackedVector3Array=source.get("post_jump_rails",PackedVector3Array())
+  var spans:Array=source.get("post_jump_climbs",[])
+  for i in spans.size():
+   var span:=Vector2i(spans[i])+Vector2i(offset,offset)
+   var dir:=points[span.y]-points[span.x];dir.y=0.;dir=dir.normalized()
+   var rail:=rails[i] if i<rails.size() else points[(span.x+span.y)/2]
+   climbs.append({"first":span.x,"last":span.y,"dir":dir,"rail":rail})
+  escape={"points":points,"distance":cumulative,"total":total,"climbs":climbs}
+  if _roof_escape_cache.size()>=4:_roof_escape_cache.erase(_roof_escape_cache.keys()[0])
+  _roof_escape_cache[key]=escape
+ var wanted:=clampf(p,0.,1.)*float(escape.total)
+ for i in range(1,escape.points.size()):
+  var length:=float(escape.distance[i]-escape.distance[i-1])
+  if length<.00001:continue
+  if wanted<=float(escape.distance[i]):
+   var u:=clampf((wanted-float(escape.distance[i-1]))/length,0.,1.)
+   var place:Vector3=escape.points[i-1].lerp(escape.points[i],u)
+   var sample:={"position":place,"climb":-1.,"jump":-1.,"outbound":true,"side":0.}
+   for climb:Dictionary in escape.climbs:
+    if i>climb.first and i<=climb.last:
+     sample.climb=clampf(inverse_lerp(float(escape.distance[climb.first]),float(escape.distance[climb.last]),wanted),0.,1.)
+     sample.dir=climb.dir;sample.rail=climb.rail;break
+   return sample
+ return {"position":escape.points[escape.points.size()-1],"climb":-1.,"jump":-1.,"outbound":true,"side":0.}
+
+
+func visitor_near_unblocked(place:Vector3,guard_point:Vector3)->bool:
+ if not guard_point.is_finite():return false
+ if place.distance_squared_to(guard_point)<.15*.15:return true
+ var world:=get_world_3d()
+ if world==null:return true
+ var route:=PhysicsRayQueryParameters3D.create(to_global(place+Vector3.UP*.85),to_global(guard_point+Vector3.UP*.85),1<<25)
+ return world.direct_space_state.intersect_ray(route).is_empty()

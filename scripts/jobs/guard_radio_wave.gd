@@ -40,6 +40,7 @@ static func valid(raw:Variant,clock:float,span:=Watch.SHIFT_DURATION)->bool:
  if not raw.get("actors") is Array or raw.actors.size()>raw.wanted:return false
  if raw.started and raw.begin>clock:return false
  if raw.warned and raw.warn_at>clock:return false
+ if raw.get("group_managed",false):return raw.started and raw.actors.is_empty() and raw.get("group_managed") is bool
  if not raw.started and not raw.actors.is_empty():return false
  var bag_ids:Dictionary={}
  var lost:=0
@@ -89,7 +90,7 @@ static func _cast(n:Dictionary,r:Dictionary)->void:
 
 static func active(n:Dictionary)->bool:
  var r:Dictionary=n.get("radio",{})
- return r.get("started",false) and not r.get("done",true)
+ return r.get("started",false) and not r.get("done",true) and not r.get("group_managed",false)
 
 static func armed(n:Dictionary,actor:Dictionary)->bool:
  var a:Dictionary=actor.watch
@@ -116,9 +117,19 @@ static func step(n:Dictionary)->Array[String]:
  if not r.warned and n.seconds>=r.warn_at:
   r.warned=true;signals.append("radio")
  if not r.started and n.seconds>=r.begin:
+  if n.has("thief_group"):
+   var rng:=RandomNumberGenerator.new();rng.seed=hash(["guard/radio/cast",n.seed,r.begin,r.wanted])
+   var origin:=rng.randi_range(0,5)
+   for i in int(r.wanted):
+    var side:=posmod(origin+i,6)
+    var pace:=rng.randi_range(0,2)
+    var approach:=rng.randi_range(4,5) if pace==0 else rng.randi_range(8,11) if pace==1 else rng.randi_range(14,17)
+    var escape:=rng.randi_range(4,5) if pace==0 else rng.randi_range(6,7) if pace==1 else rng.randi_range(7,8)
+    n.thief_group.queue.append({"id":Watch.MAX_VISITS+i,"radio":true,"row":[int(r.begin),approach,escape,side,side,rng.randi_range(-100,100),rng.randi_range(-80,80)]})
+   r.started=true;r.group_managed=true;signals.append("wave");return signals
   _cast(n,r)
   if not r.done:signals.append("wave")
- if not r.started or r.done:return signals
+ if not r.started or r.done or r.get("group_managed",false):return signals
  var still_here:=0
  for actor:Dictionary in r.actors:
   var a:Dictionary=actor.watch

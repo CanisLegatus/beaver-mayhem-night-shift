@@ -20,6 +20,8 @@ const GuardRadio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const GuardRaccoons=preload("res://scripts/jobs/guard_raccoons.gd")
 const GuardChatter=preload("res://scripts/jobs/guard_radio_chatter.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
+const GuardRaidGroup=preload("res://scripts/jobs/guard_raid_group.gd")
+const GuardRaidCast=preload("res://scripts/jobs/guard_raid_cast.gd")
 const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
 const GuardGrid=preload("res://scripts/jobs/guard_power_grid.gd")
@@ -174,6 +176,7 @@ var booth:Node3D
 var supply_stock:Dictionary={}
 var supply:GuardSupplyFlow
 var radio_cast:GuardRadioActors
+var raid_cast:GuardRaidCast
 var raccoons:GuardRaccoons
 var tea
 var sky
@@ -290,8 +293,15 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    tea.supplies_changed.connect(supply.sync)
    tea.refill_started.connect(supply.start_refill)
    GuardRadio.attach(night)
+   # Existing in-flight direct/radio visits are kept on old saves; future
+   # appointments in the Night Shift campaign use the bounded shared cast.
+   if night.has(Payroll.KEY) and night.has("campaign"):
+    GuardRaidGroup.attach(night)
+    raid_cast=GuardRaidCast.new();raid_cast.setup(yard)
+    if is_instance_valid(sound):
+     raid_cast.foot_voice.bus=sound.bed_bus;raid_cast.audible=func():return sound._available()
    if night.has(Payroll.KEY):GuardChatter.attach(night)
-   if not night.radio.is_empty():
+   if not night.radio.is_empty() and (not night.has(GuardRaidGroup.KEY) or (night.radio.get("started",false) and not night.radio.get("group_managed",false) and not night.radio.get("done",false))):
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)
    if night.has(Payroll.KEY):
     raccoons=GuardRaccoons.new();raccoons.setup(self)
@@ -1439,6 +1449,7 @@ func _guard_dog_block_reason()->String:
  if _guard_dog_in_motion():return "Жучка ещё во дворе."
  if GuardNight.active(night) and int(night.get("dog_wait_visit",-1))==int(night.index):return "Жучка уже выходит…"
  if GuardRadio.active(night) and float(night.radio.dog_due)>0.0:return "Жучка уже выходит…"
+ if GuardRaidGroup.active(night) and float(night.get(GuardRaidGroup.KEY,{}).get("dog_due",0.))>0.:return "Жучка уже выходит…"
  return ""
 
 func _guard_dog_action_ready()->bool:
@@ -1457,6 +1468,8 @@ func _intercept(action:String)->void:
    if appetite=="refuse":_set_notice("Жучка слишком голодна. Она не выйдет.",GOLD);return
    # Put a shared hand down while its actual opponent patrols; solo stays open.
    if (is_instance_valid(card_game_host) and card_spatial_kind=="multi" and minigame_interactive()) or (is_instance_valid(durak_panel) and durak_panel.visible):leave_minigame_focus()
+   if GuardRaidGroup.dog_eligible(night):
+    _group_dogs();return
    if GuardRadio.dog_eligible(night):
     _wave_dogs();return
    if not GuardNight.active(night):
@@ -1491,6 +1504,26 @@ func _send_zhuchka(automatic:bool,miss:bool)->void:
  if is_instance_valid(sound):sound.cue("dogs")
  if not _guard_asleep():_set_notice("Вор убежал с мешком: Жучка не успела." if miss else "Жучка сама погналась за вором." if automatic else "Жучка спугнула вора.",GOLD if miss else AQUA)
  _refresh_watch()
+
+func _group_dogs()->void:
+ if not GuardRaidGroup.dog_eligible(night):return
+ var appetite:=GuardSupply.dog_mode(supply_stock.satiety)
+ if appetite=="refuse":_set_notice("Жучка голодна и не выйдет.",GOLD);return
+ if appetite=="slow":
+  if night[GuardRaidGroup.KEY].dog_due<=0.:night[GuardRaidGroup.KEY].dog_due=float(night.seconds)+GuardSupply.SLOW_RESPONSE
+  _set_notice("Жучка медленно поднимается…",GOLD);return
+ var count:=GuardRaidGroup.send_dog(night,supply_stock,true)
+ if count>0:_wave_dog_cue(count)
+
+func _raid_events()->void:
+ if not is_instance_valid(raid_cast):return
+ var pos:=Vector3.INF
+ if is_instance_valid(head_look) and is_instance_valid(head_look.walk) and is_instance_valid(head_look.walk.body):pos=yard.to_local(head_look.walk.body.global_position)
+ var outdoors:bool=is_instance_valid(head_look) and is_instance_valid(head_look.walk) and head_look.walk.active and head_look.walk.outdoor
+ var cues:=GuardRaidGroup.step(night,yard,outdoors,pos,raid_cast.released)
+ if "loss" in cues and not _guard_asleep():_set_notice("Мешок унесли · −⅙ заработка." if night.has(Payroll.KEY) else "Мешок унесли · −$%d."%GuardNight.PENALTY,GOLD)
+ var scared:=GuardRaidGroup.dog_step(night,supply_stock) if _zhuchka_available() and not _guard_dog_in_motion() and (not is_instance_valid(raccoons) or not raccoons.busy()) else 0
+ if scared>0:_wave_dog_cue(scared)
 
 func _wave_dogs()->void:
  if not GuardRadio.dog_eligible(night):return
@@ -1535,7 +1568,12 @@ func _dog_supply()->void:
 func _audible_watch_warning()->bool:
  # No omniscient "thief" indicator while a real quiet visitor slips by or
  # thunder ate the approach cue. Zhuchka can still visibly prick her ears.
- return not _guard_asleep() and not diagnostic_view and night.stage=="approach" and night.seconds>=night.started+.65 and GuardWeather.step_heard(night,weather.rain,weather.rumble,sound.has_open_aperture() if is_instance_valid(sound) else false)
+ if _guard_asleep() or diagnostic_view:return false
+ var aperture:bool=sound.has_open_aperture() if is_instance_valid(sound) else false
+ if night.stage=="approach" and night.seconds>=night.started+.65 and GuardWeather.step_heard(night,weather.rain,weather.rumble,aperture):return true
+ for row:Dictionary in night.get(GuardRaidGroup.KEY,{}).get("actors",[]):
+  if row.route<0 and row.watch.stage=="approach" and row.watch.seconds>=row.watch.started+.65 and GuardWeather.step_heard(row.watch,weather.rain,weather.rumble,aperture):return true
+ return false
 
 func _refresh_watch()->void:
  if night.is_empty() or not is_instance_valid(view_button):return
@@ -1547,7 +1585,8 @@ func _refresh_watch()->void:
  var modern:=is_instance_valid(head_look)
  var at_table:=is_at_table()
  var wave:=GuardRadio.active(night)
- var available:bool=(GuardRadio.dog_eligible(night) if wave else GuardNight.active(night)) and night.outside and not night.finished
+ var grouped:=GuardRaidGroup.active(night)
+ var available:bool=(GuardRaidGroup.dog_eligible(night) if grouped else GuardRadio.dog_eligible(night) if wave else GuardNight.active(night)) and night.outside and not night.finished
  if salt!=null:salt.refresh()
  var cooldown:=ceili(night.dogs)
  var caption_view:="К столу" if night.outside else "Во двор"
@@ -1555,7 +1594,7 @@ func _refresh_watch()->void:
  if not modern:dogs_button.visible=night.outside
  var zhuchka_present:=_zhuchka_available()
  var diet:=GuardSupply.dog_mode(supply_stock.get("satiety",100.)) if not supply_stock.is_empty() else ""
- var hungry_wait:bool=(night.radio.dog_due>0. and not night.radio.dog_used) if wave else int(night.get("dog_wait_visit",-1))==int(night.index) and GuardNight.active(night)
+ var hungry_wait:bool=float(night.get(GuardRaidGroup.KEY,{}).get("dog_due",0.))>0. if grouped else (night.radio.dog_due>0. and not night.radio.dog_used) if wave else int(night.get("dog_wait_visit",-1))==int(night.index) and GuardNight.active(night)
  if not modern:dogs_button.disabled=not available or cooldown>0 or not zhuchka_present or hungry_wait or diet=="refuse"
  var caption_dogs:="Жучка недоступна" if not zhuchka_present else ("Жучка · %d с"%cooldown if cooldown>0 else "Позвать Жучку")
  if diet=="refuse":caption_dogs="Жучка голодна"
@@ -1951,7 +1990,8 @@ func _process(dt:float)->void:
   if is_instance_valid(raccoons):raccoons.advance(dt)
   if guard_profile_enabled:_profile_slice("raccoons")
   _radio_events()
-  if not GuardRadio.active(night):_dog_supply()
+  _raid_events()
+  if not GuardRadio.active(night) and not GuardRaidGroup.active(night):_dog_supply()
   if not had_morning:GuardSupply.hunger(supply_stock,tick_time)
   supply.advance(dt,_guard_asleep())
  if guard_profile_enabled:_profile_slice("delivery_radio")
@@ -1967,6 +2007,7 @@ func _process(dt:float)->void:
  if is_instance_valid(yard):
   yard.observe(night,dt)
   if is_instance_valid(radio_cast):radio_cast.sync(night,dt)
+  if is_instance_valid(raid_cast):raid_cast.sync(night,dt)
   if guard_profile_enabled:_profile_slice("yard")
   quiet_paint-=dt
   if quiet_paint<=0.0:

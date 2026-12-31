@@ -182,6 +182,10 @@ func _warm()->void:
    _show(body)
    body.position=Vector3(-1.9+.9*i,.02,-7.7)
    i+=1
+ if is_instance_valid(table.raid_cast):
+  var i:=0
+  for body:Node3D in table.raid_cast.warm_bodies():
+   _show(body);body.position=Vector3(-1.9+.9*i,.02,-7.7);i+=1
  # Prime both real worker material/skin instances behind the loading HUD.
  var walker=table.head_look.get("walk") if is_instance_valid(table.head_look) else null
  if is_instance_valid(walker):
