@@ -102,25 +102,76 @@ func _housing()->void:
  _print(door,"СЕЙФ КПП",Vector3(.190,.125,.035),.00104,Color("#f4e3b9"),34)
 
 func _puzzle_case()->void:
- # Compact physical board carrying case; warm wood frame, hinged lid,
- # leather grip and authentic tile grid readable behind its front trim.
- _box(kit,"Puzzle transport case",Vector3(.452,.376,.09),Vector3(0,-.008,.01),wood,.009)
- _box(kit,"Inset lacquered lid",Vector3(.427,.349,.017),Vector3(0,-.008,.064),Paint.finish(&"cabin_sage",0),.005)
- _box(kit,"Printed work order",Vector3(.30,.14,.004),Vector3(0,.035,.075),paper,.002)
- _print(kit,"ПЯТНАШКИ\nКОМПЛЕКТ 01",Vector3(0,.035,.078),.00104,Color("#303c36"),35)
- for x:float in [-.17,.17]:
-  _box(kit,"Brass latch",Vector3(.045,.035,.016),Vector3(x,-.183,.070),brass,.004)
- _box(kit,"Leather carrying grip",Vector3(.090,.017,.024),Vector3(0,-.16,.086),Paint.get_material(&"leather",1),.005)
- for x:float in [-.039,.039]:_box(kit,"Grip anchor",Vector3(.018,.022,.015),Vector3(x,-.16,.078),brass,.003)
+ # Real fitted carrying case: two wood shells, recessed lid and seam.
+ var edge:=Paint.get_material(&"old_wood",1)
+ var dark_wood:StandardMaterial3D=wood.duplicate()
+ dark_wood.albedo_color=Color("#654332")
+ _box(kit,"Hardwood case body",Vector3(.452,.376,.064),Vector3(0,-.008,-.004),wood,.010)
+ _box(kit,"Recessed perimeter joint",Vector3(.449,.373,.007),Vector3(0,-.008,.031),dark_wood,.002)
+ _box(kit,"Fitted hardwood lid",Vector3(.452,.376,.032),Vector3(0,-.008,.052),wood,.009)
+ _box(kit,"Recessed central lid panel",Vector3(.419,.342,.006),Vector3(0,-.008,.067),edge,.002)
+ _decor(kit,"Printed Fifteen lid",Vector2(.398,.321),Vector3(0,-.008,.0703),_puzzle_art())
+ _print(kit,"ПЯТНАШКИ",Vector3(0,.103,.071),.00160,Color("#f4e8cc"),36)
+ _print(kit,"ЛОГИЧЕСКАЯ ИГРА  ·  15",Vector3(0,-.116,.071),.00069,Color("#f4e8cc"),30)
+ for x:float in [-.145,.145]:
+  _box(kit,"Brass upper hinge leaf",Vector3(.055,.023,.012),Vector3(x,.174,.057),brass,.003)
+  _box(kit,"Brass lower hinge leaf",Vector3(.055,.018,.012),Vector3(x,.174,.016),brass,.003)
+  _box(kit,"Case hinge barrel",Vector3(.052,.013,.013),Vector3(x,.183,.034),brass,.004)
+  _box(kit,"Case clasp backing",Vector3(.040,.034,.010),Vector3(x,-.171,.073),brass,.004)
+  _box(kit,"Clasp hook",Vector3(.023,.037,.014),Vector3(x,-.185,.071),rim,.003)
+  _box(kit,"Latch lever",Vector3(.025,.013,.018),Vector3(x,-.177,.081),brass,.003)
+ _box(kit,"Leather carrying grip",Vector3(.090,.017,.024),Vector3(0,-.173,.082),Paint.get_material(&"leather",1),.006)
+ for x:float in [-.045,.045]:_box(kit,"Grip anchor",Vector3(.018,.022,.015),Vector3(x,-.17,.078),brass,.003)
 
 func _card_packet()->void:
- # A single issued packet contains two normal 52-card decks, enough for
- # every supported solitaire including the 104-card variants.
- _box(kit,"Closed card transport box",Vector3(.255,.155,.13),Vector3(0,-.118,.015),wood,.008)
- _box(kit,"Lid",Vector3(.257,.039,.132),Vector3(0,-.044,.015),Paint.finish(&"cabin_sage",0),.005)
- _box(kit,"Printed sleeve",Vector3(.214,.083,.005),Vector3(0,-.113,.083),paper,.003)
- _print(kit,"КАРТЫ\n2 × 52",Vector3(0,-.113,.086),.00085,Color("#303a33"),34)
- _box(kit,"Latch",Vector3(.030,.033,.015),Vector3(0,-.045,.084),brass,.003)
+ # Wide two-deck carton, with a fitted telescopic lid and kraft edge reveal.
+ var card:=Paint.get_material(&"cardboard",1)
+ var wrap:StandardMaterial3D=card.duplicate()
+ wrap.albedo_color=Color("#e6d7ae")
+ var red:StandardMaterial3D=card.duplicate()
+ red.albedo_color=Color("#723b32")
+ _box(kit,"Kraft two-deck carton body",Vector3(.330,.177,.128),Vector3(0,-.107,.010),wrap,.005)
+ _box(kit,"Folded lid seam",Vector3(.333,.005,.131),Vector3(0,-.052,.010),red,.001)
+ _box(kit,"Telescopic cardboard cap",Vector3(.337,.048,.134),Vector3(0,-.026,.010),wrap,.004)
+ # Print wraps the front as ink and crosses no physical opening seam.
+ _decor(kit,"Solitaire printed carton face",Vector2(.319,.140),Vector3(0,-.124,.0744),_cards_art())
+ _decor(kit,"Printed cap band",Vector2(.321,.038),Vector3(0,-.026,.0774),_cap_art())
+ _print(kit,"ПАСЬЯНС",Vector3(0,-.027,.078),.00122,Color("#faeccb"),33)
+ _print(kit,"2 × 52  ·  ИГРАЛЬНЫЕ КАРТЫ",Vector3(0,-.172,.0752),.00068,Color("#f7e6be"),28)
+ for x:float in [-.158,.158]:
+  _box(kit,"Folded carton edge",Vector3(.006,.17,.004),Vector3(x,-.107,.074),wrap,.001)
+
+# Artwork is original vector ink on the surface, not floating UI or game tiles.
+# One cached tiny texture per design; material stays naturally lit.
+static var _printed_materials:Dictionary={}
+func _decor(parent:Node3D,label:String,size:Vector2,at:Vector3,svg:String)->void:
+ if not _printed_materials.has(label):
+  var image:=Image.new()
+  if image.load_svg_from_string(svg)!=OK:return
+  image.generate_mipmaps()
+  var m:=StandardMaterial3D.new();m.albedo_texture=ImageTexture.create_from_image(image)
+  m.roughness=.86;m.metallic=0.;m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+  _printed_materials[label]=m
+ var node:=MeshInstance3D.new();node.name=label
+ var mesh:=QuadMesh.new();mesh.size=size;node.mesh=mesh
+ node.material_override=_printed_materials[label];node.position=at;parent.add_child(node)
+
+func _puzzle_art()->String:
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="516" viewBox="0 0 640 516"><rect width="640" height="516" fill="#364b40"/><rect x="14" y="14" width="612" height="488" rx="8" fill="none" stroke="#cfb47d" stroke-width="8"/><rect x="28" y="28" width="584" height="460" rx="5" fill="none" stroke="#9c946a" stroke-width="2"/><path d="M37 110H603 M37 414H603" stroke="#ccb278" stroke-width="3"/><path d="M90 180l-42 64 42 64 42-64zM550 180l-42 64 42 64 42-64z" fill="#ad9d70"/><rect x="185" y="126" width="270" height="272" rx="10" fill="#251e1a" stroke="#daaf6e" stroke-width="7"/>'
+ for row in 4:
+  for col in 4:
+   if row==3 and col==3:continue
+   var x:=199+col*63;var y:=140+row*63
+   svg+='<rect x="%d" y="%d" width="56" height="56" rx="5" fill="%s" stroke="#543e2e" stroke-width="3"/><path d="M%d %dh43" stroke="#e9ce95" stroke-width="3"/>'%[x,y,["#bd8b52","#c49c64","#d1b07b"][(row+col)%3],x+6,y+5]
+   # Engraved-like marks are printed only, deliberately not playable tiles.
+   svg+='<circle cx="%d" cy="%d" r="4" fill="#50392c"/>'%[x+28,y+28]
+ return svg+'</svg>'
+
+func _cards_art()->String:
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="280" viewBox="0 0 640 280"><rect width="640" height="280" fill="#723b32"/><rect x="10" y="10" width="620" height="260" rx="9" fill="#ced2aa" stroke="#f0d7a2" stroke-width="7"/><path d="M20 220H620V265H20Z" fill="#435849"/><g transform="translate(220 115) rotate(-17)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -37C-16 -57 -40 -37 -26 -12L0 19 26 -12C40 -37 16 -57 0 -37Z" fill="#9d3932"/></g><g transform="translate(315 100) rotate(-3)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -46C-20 -17 -38 -3 -20 12C-8 21 -3 8 0 5C3 8 8 21 20 12C38 -3 20 -17 0 -46ZM-7 8L-16 31H16L7 8Z" fill="#27352e"/></g><g transform="translate(413 114) rotate(14)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -45L29 0 0 45 -29 0Z" fill="#a83c31"/></g><path d="M75 60L113 110 75 160 37 110Z M565 60L603 110 565 160 527 110Z" fill="#723b32"/><path d="M80 89C57 64 42 90 55 108L80 140 105 108C118 90 103 64 80 89Z" fill="#e1cda4"/><path d="M565 82C548 100 525 119 543 128Q555 135 565 118Q575 135 587 128C605 119 582 100 565 82ZM558 123L551 141H579L572 123Z" fill="#e1cda4"/></svg>'
+
+func _cap_art()->String:
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="76"><rect width="640" height="76" fill="#435849"/><path d="M0 5H640M0 71H640" stroke="#cdb482" stroke-width="5"/><path d="M26 38L42 15 58 38 42 61Z M582 38L598 15 614 38 598 61Z" fill="#cdb482"/></svg>'
 
 func _print(parent:Node3D,words:String,at:Vector3,pixel:float,color:Color,font_px:int)->void:
  var label:=Label3D.new()
