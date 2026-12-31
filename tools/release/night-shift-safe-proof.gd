@@ -55,6 +55,15 @@ func focus_company(t)->bool:
   if head.tool=="company_loan":return true
  return false
 
+func cold_safe(instance,opened:bool,taken:bool)->bool:
+ var save:="user://safe-proof-%d.dat"%Time.get_ticks_usec()
+ instance.save_path=save;instance.saving_allowed=true;instance.save_local()
+ var cold=load("res://scripts/nightshift/root.gd").new()
+ cold.save_path=save;cold.restore_local()
+ var ok:bool=not cold.shift.is_empty() and CampaignLoan.code(cold.shift.night)==CampaignLoan.code(instance.shift.night) and CampaignLoan.opened(cold.shift.night)==opened and CampaignLoan.taken(cold.shift.night,cold.inventory)==taken
+ cold.free();instance.saving_allowed=false;DirAccess.remove_absolute(save)
+ return ok
+
 func tap_key(t,key:String)->bool:
  for node in t.guard_overlay.find_children("*","Button",true,false):
   if node is Button and node.text==key:node.pressed.emit();return true
@@ -65,6 +74,7 @@ func pick_company(instance,day:int)->bool:
  var assigned_id:String=instance.campaign_loan_id()
  var code:=CampaignLoan.code(instance.shift.night)
  if not check(code.length()==4 and not instance.campaign_safe_open(),"registered code, closed safe"):return false
+ if DisplayServer.get_name()=="headless" and not check(cold_safe(instance,false,false),"cold root restore locked safe"):return false
  if not check(focus_company(t) and t.head_look.primary.text=="Ввести код","safe target and keypad action"):return false
  await capture("day%d-closed"%day)
  t.head_look.primary.pressed.emit()
@@ -83,6 +93,7 @@ func pick_company(instance,day:int)->bool:
  tap_key(t,"✓")
  if not check(instance.campaign_safe_open() and not t.guard_overlay_open(),"correct code opens safe"):return false
  if not check(await wait_for(func():return t.company_cell.available(),10000),"door fully opened before pickup"):return false
+ if DisplayServer.get_name()=="headless" and not check(cold_safe(instance,true,false),"cold root restore open unclaimed safe"):return false
  if not check(focus_company(t),"open safe target"):return false
  await capture("day%d-open"%day)
  t.head_look.primary.pressed.emit()
@@ -91,6 +102,7 @@ func pick_company(instance,day:int)->bool:
  if not check(focus_company(t),"empty safe target"):return false
  t.head_look.primary.pressed.emit()
  if not check(not instance.campaign_safe_open(),"close empty safe"):return false
+ if DisplayServer.get_name()=="headless" and not check(cold_safe(instance,false,true),"cold root restore empty closed safe"):return false
  return true
 
 func own_ok(instance)->bool:
