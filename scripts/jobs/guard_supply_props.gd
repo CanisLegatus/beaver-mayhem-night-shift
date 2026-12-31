@@ -120,6 +120,7 @@ var tea_lid:Node3D
 var coffee_lid:Node3D
 var drawer:Node3D
 var phone:Node3D
+var phone_cord
 var radio:Node3D
 var radio_lamp:StandardMaterial3D
 var radio_voice:AudioStreamPlayer3D
@@ -347,6 +348,8 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  drawer=_mount("drawer-r11",self,AMMO_AT);_warm_cabinet(drawer)
  phone=_mount("phone-r11",self,PHONE_AT,-.15)
  handset=_node3d(phone,"Handset");dial=_node3d(phone,"NumberplateStage")
+ phone_cord=preload("res://scripts/jobs/guard_phone_cord.gd").new();phone.add_child(phone_cord)
+ phone_cord.bind_receiver(handset)
  radio=_mount("radio-r11",self,RADIO_AT,-.26)
  _prepare_radio_voice()
  var bulb:=_node3d(radio,"RadioLamp")
@@ -1055,6 +1058,7 @@ func _step(s:bool)->void:
  _sound("step_%d"%(last_step%3),courier.position,-13.)
 
 func _process(dt:float)->void:
+ if is_instance_valid(phone_cord):phone_cord.refresh()
  if is_instance_valid(radio_voice) and radio_voice.playing and mute.is_valid() and bool(mute.call()):radio_voice.stop()
  _sync_rear_environment()
  clock+=dt

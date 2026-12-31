@@ -90,7 +90,7 @@ func setup_ceiling()->void:
  var task:=load("res://assets/jobs/guard/keeper-anglepoise-r11.glb") as PackedScene
  task_fixture=task.instantiate() as Node3D
  task_fixture.name="WorkshopAnglepoise"
- add_child(task_fixture);task_fixture.position=Vector3(.66,.80,-4.20)
+ add_child(task_fixture);task_fixture.position=Vector3(.50,.80,-4.20)
  var task_glass:=task_fixture.find_child("DeskGlassBulb",true,false) as MeshInstance3D
  if task_glass:
   task_bulb=task_glass.get_active_material(0).duplicate() as StandardMaterial3D
