@@ -42,25 +42,18 @@ def panel_mask():
  d.polygon([(68,7),(171,7),(171,184),(111,210),(111,236),(8,236),(8,59),(68,33)],fill=255)
  return mask
 MASK=panel_mask()
-def framed_illustration(tile,art):
- image=ImageOps.fit(art,(164,230),Image.Resampling.LANCZOS)
- canvas=Image.new('RGB',(TW,TH),navy);canvas.paste(image,(8,7))
+def framed_illustration(tile,art,whole=False):
+ image=ImageOps.contain(art,(164,230),Image.Resampling.LANCZOS) if whole else ImageOps.fit(art,(164,230),Image.Resampling.LANCZOS)
+ canvas=Image.new('RGB',(TW,TH),navy);canvas.paste(image,((TW-image.width)//2,(TH-image.height)//2))
  tile.paste(canvas,(0,0),MASK)
  d=ImageDraw.Draw(tile)
  d.line([(68,7),(171,7),(171,184),(111,210),(111,236),(8,236),(8,59),(68,33),(68,7)],fill=copper,width=1)
 def court_art(rank,suit_index):
  cell=court_sheet.crop((suit_index*256,(rank-11)*384,(suit_index+1)*256,(rank-10)*384))
- # Classical two-headed courts use one original individual portrait twice,
- # rotated exactly 180 degrees. A diagonal join preserves head silhouettes.
- # Fit the upright portrait within a generous upper frame. The left-to-right
- # diagonal divides the original and rotated portrait.
- a=ImageOps.fit(cell,(164,150),Image.Resampling.LANCZOS,centering=(.5,.10))
- panel=Image.new('RGB',(164,230),navy);panel.paste(a,(0,0))
- mirror=Image.new('RGB',(164,230),navy);mirror.paste(a.rotate(180),(0,80))
- diag=Image.new('L',(164,230));ImageDraw.Draw(diag).polygon([(0,0),(163,0),(163,83),(0,147)],fill=255)
- panel=Image.composite(panel,mirror,diag)
- d=ImageDraw.Draw(panel);d.line((0,147,163,83),fill=(234,204,147),width=2)
- return panel
+ # These purpose-made source panels are complete two-way court cards:
+ # both waist-up bodies, garments, arms and props are already composed.
+ # Never enlarge/crop a head independently, which destroys rank silhouette.
+ return cell
 def indices(tile,rank,suit,col,illustrated):
  # Hard deterministic index size and count, independent of AI imagery.
  c=Image.new('RGBA',(TW,TH));q=ImageDraw.Draw(c)
@@ -96,7 +89,7 @@ for i in range(53):
    art=ace_sheet.crop((si*256,0,(si+1)*256,384))
    framed_illustration(tile,art)
   elif r>=11:
-   framed_illustration(tile,court_art(r,si))
+   framed_illustration(tile,court_art(r,si),True)
   else:
    # Numeric cards retain classic exact pip counts. Delicate corner
    # engraving is subordinate to rank/suit readability on small screens.
