@@ -23,6 +23,7 @@ static func build(h:Node3D)->void:
  m.kitchen_blue=h._mat("4e7881",.45,.08)
  m.kitchen_red=h._mat("9e5b47",.48,.08)
  m.kitchen_glaze=h._mat("c7bca0",.39,.06)
+ m.kitchen_diffuser=m.diffuser.duplicate()
  m.kitchen_curtain=h._cloth("dfd0b1",Vector2(2.,2.))
  m.kitchen_curtain.cull_mode=BaseMaterial3D.CULL_DISABLED
  m.kitchen_towel=h._cloth("bb705b",Vector2(3.,4.))
@@ -481,7 +482,7 @@ static func _details(h:Node3D,m:Dictionary)->void:
  h._pipe(lamp+Vector3(0,.24,0),lamp+Vector3(0,.06,0),.012,m.dark)
  h._piece(_lathe([Vector2(.035,.06),Vector2(.075,.025),Vector2(.205,-.085),Vector2(.21,-.105),Vector2(.20,-.111),Vector2(.191,-.090),Vector2(.068,.018),Vector2(.029,.053)]),m.kitchen_green,lamp)
  h._torus(lamp+Vector3(0,-.104,0),.204,.008,m.kitchen_white)
- h._ellipsoid(lamp+Vector3(0,-.055,0),Vector3(.081,.113,.081),m.diffuser)
+ h._ellipsoid(lamp+Vector3(0,-.055,0),Vector3(.081,.113,.081),m.kitchen_diffuser)
 
 # Revolved profile with wall thickness, real internal bowl and rim.
 static func _lathe(profile:Array,segments:int=22)->ArrayMesh:
@@ -552,3 +553,5 @@ static func set_phase(h:Node3D,phase:String)->void:
    w.light_color=Color("c7d7e8");w.light_energy=.38
    p.light_energy=.48
  p.visible=h.light_is_on("kitchen")
+ h.mats.kitchen_diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED if p.visible else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+ h.mats.kitchen_diffuser.emission_energy_multiplier=.09 if p.visible else 0.
