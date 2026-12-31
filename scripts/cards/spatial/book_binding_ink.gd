@@ -78,9 +78,9 @@ func _draw():
 	_centered(BACK,title,34,BACK.position.y+BACK.size.y*.32)
 	_centered(BACK,"BEAVER MAYHEM",24,BACK.end.y-72)
 	# Restrained publisher ink in the bottom outside corner of the back cover.
-	Brand.draw_stamp(self,BACK.end-Vector2(86,75),54.,true,.8)
-	if cover==null:Brand.draw_stamp(self,FRONT.end-Vector2(86,75),54.,true,.8)
-	else:Brand.draw_stamp(self,FRONT.position+Vector2(396,78),54.,true,.82)
+	Brand.draw_stamp(self,BACK.end-Vector2(116,112),80.,true)
+	if cover==null:Brand.draw_stamp(self,FRONT.end-Vector2(116,112),80.,true)
+	else:Brand.draw_stamp(self,FRONT.position+Vector2(365,70),80.,true)
 	_centered(SPINE,title,55,SPINE.position.y+100)
 static func strip_labels(node:Node):
 	for child in node.get_children():

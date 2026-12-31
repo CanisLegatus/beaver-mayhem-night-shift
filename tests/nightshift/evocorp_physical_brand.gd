@@ -64,7 +64,7 @@ func _test()->void:
   var leaf:=paper.find_child("PrintedFrontLeaf",true,false) as MeshInstance3D
   expect(is_instance_valid(leaf) and leaf.material_override.albedo_texture==paper.print_viewport.get_texture(),"physical page has printed leaf viewport: "+str(paper.name))
   expect(paper.find_children("*","Label3D",true,false).is_empty(),"no floating lettering: "+str(paper.name))
- expect(Stamp.INK.get_width()==192 and Stamp.FOIL.get_width()==192,"small shared vector artwork")
+ expect(Stamp.INK.get_width()==256 and Stamp.FOIL.get_width()==256 and Stamp.WORD_INK.get_width()==384,"small shared exact reference ink masks")
  t.set_process(false);t.space.process_mode=Node.PROCESS_MODE_DISABLED;t.head_look.walk.set_physics_process(false);t.head_look.set_process(false)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS

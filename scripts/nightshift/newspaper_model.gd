@@ -123,7 +123,7 @@ func _draw_front()->void:
   canvas.draw_string(hand,Vector2(182,350),"БЛОКНОТ",HORIZONTAL_ALIGNMENT_LEFT,-1,62,ink)
   canvas.draw_string(hand,Vector2(182,435),"ПЕРЕСМЕНКИ",HORIZONTAL_ALIGNMENT_LEFT,-1,53,ink)
   canvas.draw_string(hand,Vector2(182,500),"КПП • Палыч",HORIZONTAL_ALIGNMENT_LEFT,-1,34,ink)
-  Brand.draw_stamp(canvas,Vector2(742,828),72.,true)
+  Brand.draw_stamp(canvas,Vector2(690,807),108.,true)
   return
  canvas.draw_rect(Rect2(0,0,PRINT_W,PRINT_H),Color("#e9e1c9"))
  canvas.draw_rect(Rect2(16,16,PRINT_W-32,PRINT_H-32),Color("#aca087"),false,1.8)
@@ -132,7 +132,7 @@ func _draw_front()->void:
  if not front_data.is_empty():Layout.draw_page(canvas,front_data,36,PRINT_W,PRINT_H,38,930)
  canvas.draw_line(Vector2(38,958),Vector2(PRINT_W-38,958),Color("#9a907a"),1.5)
  canvas.draw_string(f,Vector2(38,988),str(issue.get("issue","")),HORIZONTAL_ALIGNMENT_LEFT,-1,22,Color("#665c4d"))
- Brand.draw_stamp(canvas,Vector2(PRINT_W-115,965),60.)
+ Brand.draw_stamp(canvas,Vector2(PRINT_W-228,965),72.,false,1.,true)
 
 func ray_hit(camera:Camera3D,screen:Vector2)->bool:
  if not is_instance_valid(camera) or not is_visible_in_tree():return false
