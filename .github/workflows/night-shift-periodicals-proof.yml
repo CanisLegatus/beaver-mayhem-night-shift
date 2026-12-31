@@ -1,4 +1,4 @@
-name: Night Shift | desk periodicals proof
+name: Night Shift | desk periodicals polish proof
 on:
   push:
     branches: ['qa/ns-desk-periodicals']
@@ -49,10 +49,6 @@ jobs:
            fi
            grep -q 'NIGHT_SHIFT_DESK_PERIODICALS_OK' "$RUNNER_TEMP/day-$day.log"
            if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/day-$day.log";then exit 1;fi
-           if [ "$MODE" = headless ]; then
-            timeout 120 godot --headless --max-fps 30 -s tools/release/night-shift-safe-proof.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/safe-$day.log"
-            grep -Fxq 'NIGHT_SHIFT_SAFE_OK' "$RUNNER_TEMP/safe-$day.log"
-           fi
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

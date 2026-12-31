@@ -164,7 +164,7 @@ func _paper_block(parent:Node3D,dim:Vector3,pos:Vector3,c:Color)->MeshInstance3D
 				for corner:Vector2 in order:
 					var uv:=Vector2((float(ix)+corner.x)/10.,(float(iz)+corner.y)/12.)
 					var edge:=.0010*sin(uv.y*13.)*pow(absf(uv.x-.5)*2.,9.)
-					var wave:=.00075*sin(uv.x*9.+uv.y*11.)+.00135*pow(absf(uv.y-.5)*2.,7.)
+					var wave:=.00010*sin(uv.x*9.+uv.y*11.)+.00008*pow(absf(uv.y-.5)*2.,7.)
 					st.set_uv(Vector2(uv.x if face>0 else 1.-uv.x,uv.y))
 					st.add_vertex(Vector3((uv.x-.5)*dim.x+edge,y+wave,(uv.y-.5)*dim.z))
 	st.generate_normals()
@@ -327,7 +327,7 @@ func _plane(parent:Node3D,pos:Vector3,angle:float)->MeshInstance3D:
 		for i in verts.size():
 			var outer:=clampf(verts[i].x*sign_side/_size_half.x+.5,0.,1.)
 			verts[i].x+=.0012*sin(verts[i].z*31.)*pow(outer,8.)
-			verts[i].y+=.0012*pow(1.-outer,4.)+.0010*sin(verts[i].z*24.)*pow(outer,6.)
+			verts[i].y+=.00065*pow(1.-outer,4.)+.00030*(1.+sin(verts[i].z*24.))*pow(outer,6.)
 	else:
 		for i in verts.size():
 			var u=(verts[i].x*_size_half.x/-_size_half.x if sign_side>0 else verts[i].x)/_size_half.x+.5
@@ -349,6 +349,7 @@ func _bind(surface:int,slot:int):
 	_surfaces[surface].material_override=m
 func _paint(slot:int,i:int):
 	var pg:Dictionary=_pages[i] if i>=0 and i<_pages.size() else {}
+	if pg.is_empty() and bool(_legacy_style.get("notebook",false)):pg={"notebook":true,"blank":true,"title":"","rows":[]}
 	_slots[slot].page.paint(pg,i,_pages.size(),str(_book.title),_font_px(),not pg.is_empty() and _mark_key(i) in _record().get("marks",[]))
 	_slots[slot].viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 func _display(i:int):

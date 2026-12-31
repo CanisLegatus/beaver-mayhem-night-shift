@@ -8,6 +8,7 @@ const END=930
 const INK=Color("#253139")
 const ACC=Color("#77513c")
 const NEWSPAPER="res://scripts/nightshift/newspaper_page_layout.gd"
+const HAND_FONT=preload("res://assets/ui/fonts/Caveat-Bold.ttf")
 const CARD_WIDTH=96
 const CARD_HEIGHT=134
 static func _news_layout()->Script:
@@ -51,7 +52,10 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 		var notebook:=bool(record.content.get("notebook",false))
 		var heading:=str(record.content.get("heading",record.title)) if notebook else str(record.title)
 		var rows=[]
-		for line in _wrap(str(record.content.text),font,px,W-M*2-(36 if notebook else 0)):rows.append({"kind":"text","text":line,"px":px,"height":step})
+		var write_font:Font=HAND_FONT if notebook else font
+		var write_px:int=px+7 if notebook else px
+		var write_step:int=write_px+4 if notebook else step
+		for line in _wrap(str(record.content.text),write_font,write_px,W-M*2-(36 if notebook else 0)):rows.append({"kind":"text","text":line,"px":write_px,"height":write_step})
 		for ex in record.content.get("examples",[]):
 			for line in _wrap(str(ex.title),font,px,W-M*2):rows.append({"kind":"heading","text":line,"px":px,"height":step})
 			for zone in ex.zones:
@@ -71,13 +75,14 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 		var picture=str(record.content.get("illustration",""))
 		if not picture.is_empty() and ResourceLoader.exists(picture):
 			rows.append({"kind":"image","path":picture,"height":436})
-		var title_lines=_wrap(heading,font,px+5,W-M*2)
-		var room=END-120-title_lines.size()*(px+11)
+		var title_lines=_wrap(heading,write_font,write_px+6,W-M*2)
+		var room:int=END-120-title_lines.size()*(px+11)
+		if notebook:room=END-96-title_lines.size()*(write_px+12)-write_px+write_step
 		var used=0;var sub=0
 		var page={"title":heading,"chapter":record.chapter,"local":record.page,"sub":sub,"rows":[],"notebook":notebook}
 		for row in rows:
 			if used+int(row.height)>room and not page.rows.is_empty():
-				out.append(page);sub+=1;used=0;page={"title":record.title,"chapter":record.chapter,"local":record.page,"sub":sub,"rows":[]}
+				out.append(page);sub+=1;used=0;page={"title":heading+" (продолжение)" if notebook else str(record.title),"chapter":record.chapter,"local":record.page,"sub":sub,"rows":[],"notebook":notebook}
 			page.rows.append(row);used+=int(row.height)
 		out.append(page)
 	# Sources remain physical printable pages, not an external menu.
@@ -124,8 +129,7 @@ func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)-
 	queue_redraw()
 func _body_start()->int:return 96+_wrap(str(data.get("title","")),ThemeDB.fallback_font,font_px+5,W-M*2).size()*(font_px+11)
 func _draw_notebook(f:Font)->void:
-	var hand:=FontVariation.new();hand.base_font=f
-	hand.variation_transform=Transform2D(Vector2(1.,0.),Vector2(-.16,1.),Vector2.ZERO)
+	var hand:Font=HAND_FONT
 	var ink:=Color("#263b54")
 	if cover_only:
 		draw_rect(Rect2(0,0,W,H),Color("#46574b"))
@@ -139,10 +143,13 @@ func _draw_notebook(f:Font)->void:
 	draw_rect(Rect2(0,0,W,H),Color("#efe8d2"))
 	draw_line(Vector2(34,80),Vector2(34,948),Color("#b87972"),2.)
 	var y:=96
-	for line in _wrap(str(data.get("title","")),f,font_px+5,W-M*2):
-		draw_string(hand,Vector2(M+8,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,ink);y+=font_px+11
-	var step:int=font_px+10
-	var rule:int=y+font_px+7
+	var body_px:int=font_px+7
+	var title_px:int=body_px+6
+	if not bool(data.get("blank",false)):
+		for line in _wrap(str(data.get("title","")),hand,title_px,W-M*2):
+			draw_string(hand,Vector2(M+8,y+title_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,title_px,ink);y+=body_px+12
+	var step:int=body_px+4
+	var rule:int=y+body_px+5
 	while rule<940:
 		draw_line(Vector2(26,rule),Vector2(W-23,rule),Color("#a8b7b3"),1.2)
 		rule+=step
@@ -152,7 +159,7 @@ func _draw():
 	if bool(data.get("notebook",false)):
 		var notebook_font:Font=ThemeDB.fallback_font
 		_draw_notebook(notebook_font)
-		if not cover_only:
+		if not cover_only and not bool(data.get("blank",false)):
 			draw_string(notebook_font,Vector2(M,62),"‹ К началу",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 			draw_string(notebook_font,Vector2(W-270,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 			draw_line(Vector2(M,958),Vector2(W-M,958),Color("#a8b7b3"))
