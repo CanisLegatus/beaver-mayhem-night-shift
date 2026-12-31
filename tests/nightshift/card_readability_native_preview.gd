@@ -57,12 +57,33 @@ func _test()->void:
  for i in [7,8]:
   if (t.power_grid.mask()&(1<<i))==0:t.toggle_guard_breaker("breaker_"+str(i))
  t._refresh_environment();t._refresh_watch()
- var venue=t.intellectual_venue
- var rec:=IStore.create(venue.data,"guard","workbench","fifteen",123)
- if not check(not rec.is_empty() and venue.open_kit(rec.id,"solo"),"actual Fifteen guard venue"):quit(1);return
- if not check(await wait_for(func():return is_instance_valid(venue.host) and is_instance_valid(venue.host.surface) and not venue.host.busy() and not t.view_in_motion),"actual Fifteen rendered"):quit(1);return
- var stamp:Node=venue.host.surface.find_child("FifteenFactoryStampedRail",true,false)
- if not check(is_instance_valid(stamp),"exact ink mounted in body material"):quit(1);return
- await shot("04-fifteen")
+ t.open_card_games("solo")
+ if not check(is_instance_valid(t.card_game_host),"actual card host mounted"):quit(1);return
+ await wait_for(func():return not t.view_in_motion);await frames(3)
+ t.card_game_host._start_async("klondike","draw1","random",271,0)
+ if not check(await _await_game(),"actual seeded Klondike"):quit(1);return
+ await create_timer(.8).timeout
+ var before:Dictionary=t.card_game_host.session.snapshot()
+ var cards:Dictionary=t.card_spatial_surface._active
+ for id:int in [25,24,39,49,0]:
+  if not check(cards.has("c%d"%id) and cards["c%d"%id].visible,"actual illustrated face "+str(id)):quit(1);return
+ await shot("01-institute-live-legal-deal")
+ # Supplemental test inspection only: same real physical deal, geometry,
+ # materials and scene light, camera close for print detail.
+ var saved_pose:Transform3D=t.camera.transform;var saved_fov:float=t.camera.fov
+ var one:Node3D=cards["c25"];var two:Node3D=cards["c24"]
+ var focus:Vector3=(one.global_position+two.global_position)*.5
+ var eye:=focus+Vector3(0,.29,.02)
+ t.camera.transform=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye);t.camera.fov=51.
+ await shot("02-institute-courts-test-inspection")
+ var stock:Node3D
+ for node:Node3D in cards.values():
+  if node.get_meta("zone","")=="stock" and (stock==null or node.position.y>stock.position.y):stock=node
+ if not check(is_instance_valid(stock),"actual hidden stock"):quit(1);return
+ focus=stock.global_position;eye=focus+Vector3(0,.23,.02)
+ t.camera.transform=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye)
+ await shot("03-institute-back-test-inspection")
+ t.camera.transform=saved_pose;t.camera.fov=saved_fov
+ if not check(t.card_game_host.session.snapshot().state==before.state,"visual inspection preserved legal session"):quit(1);return
  print("TABLETOP_VISUAL_PROOF_COMPLETE")
  quit()
