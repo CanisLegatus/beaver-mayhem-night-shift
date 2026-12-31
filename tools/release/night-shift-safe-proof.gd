@@ -157,7 +157,8 @@ func _probe()->void:
  var copy:Dictionary=bytes_to_var(var_to_bytes(instance.shift.night))
  if not check(CampaignLoan.unlocked(copy) and not CampaignLoan.opened(copy) and CampaignLoan.code(copy)==CampaignLoan.code(instance.shift.night),"empty closed state persisted"):return
  print("NIGHT_SHIFT_SAFE_OK")
- instance.queue_free();current_scene=null
- await process_frame
+ if is_instance_valid(t.company_cell.hinge):await t.company_cell.hinge.finished
+ instance.queue_free();current_scene=null;instance=null
+ for i in 12:await process_frame
  quit(0)
 
