@@ -3,6 +3,7 @@ extends Node3D
 ## batched static surfaces and separate collision proxies/interactive door.
 const BASE="res://assets/nightshift/art/materials/"
 const LAYER=1<<25
+const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
 const Entry=preload("res://scripts/nightshift/apartment_entry.gd")
 const DOOR_CENTER=Entry.DOOR_CENTER
 var entry_lights:Array[OmniLight3D]=[]
@@ -10,6 +11,8 @@ var interior_doors:Dictionary={}
 var switches:Dictionary={}
 var light_states={"bedroom":true,"entry":true,"kitchen":true}
 var current_phase:="evening"
+var current_hour:=18.0
+var current_palette:Array=[]
 var kitchen:Script
 var door_stream=preload("res://assets/audio/jobs/guard/foley/front_open.ogg")
 var close_stream=preload("res://assets/audio/jobs/guard/foley/front_close_move.ogg")
@@ -1402,6 +1405,10 @@ func _lighting()->void:
  environment=Environment.new()
  environment.background_mode=Environment.BG_SKY
  var sky_res=Sky.new()
+ # The sky is a smooth gradient: low-frequency radiance at 64px is ample,
+ # and incremental processing avoids an expensive all-at-once refresh.
+ sky_res.radiance_size=Sky.RADIANCE_SIZE_64
+ sky_res.process_mode=Sky.PROCESS_MODE_INCREMENTAL
  sky=ProceduralSkyMaterial.new()
  sky_res.sky_material=sky
  environment.sky=sky_res
@@ -1450,61 +1457,56 @@ func _lighting()->void:
  add_child(desk_lamp)
  desk_lamp.look_at(Vector3(.23,.79,-1.36),Vector3.UP)
 
+# Palette entries: top/horizon/ambient, ambient energy, sun/energy,
+# bedroom window/energy, ceiling/energy, desk/energy, street and facade.
+const PALETTES={
+ "night":["121f39","314b6d","b9c9de",.10,"a7bddf",.23,"91b5e3",.40,"ffe5c5",.70,"ffd8ad",.66,1.18,.94],
+ "dawn":["7996b0","e7c2a8","e1e0d9",.41,"f7dfc8",.65,"cbe4ef",.60,"ffe5c7",.11,"ffe0bc",.14,.28,.32],
+ "day":["6b96b5","dce5e2","ede7da",.44,"fff3df",.86,"e2eff5",.55,"ffe9ca",.025,"ffe5c1",.055,0.,0.],
+ "evening":["435b80","bf907f","dedbd7",.36,"f7cba2",.52,"b1cbeb",.46,"ffe1bd",.70,"ffd3a7",.59,.65,.58]
+}
 func set_phase(phase:String)->void:
+ set_time(ApartmentTime.start_hour(phase),true)
+
+func set_time(hour:float,force:bool=false)->void:
  if not is_instance_valid(environment):return
- current_phase=phase
- var lantern_power=0.
- var window_power=0.
- match phase:
-  "night":
-   sky.sky_top_color=Color("121f39");sky.sky_horizon_color=Color("314b6d")
-   environment.ambient_light_color=Color("b9c9de");environment.ambient_light_energy=.10 # local night practicals, never grey fill
-   sun.light_color=Color("a7bddf");sun.light_energy=.23
-   window_light.light_color=Color("91b5e3");window_light.light_energy=.40
-   lamp.light_color=Color("ffe5c5");lamp.light_energy=.70
-   desk_lamp.light_color=Color("ffd8ad");desk_lamp.light_energy=.66
-   lantern_power=1.18
-   window_power=.94
-  "dawn":
-   sky.sky_top_color=Color("7996b0");sky.sky_horizon_color=Color("e7c2a8")
-   environment.ambient_light_color=Color("e1e0d9");environment.ambient_light_energy=.41
-   sun.light_color=Color("f7dfc8");sun.light_energy=.65
-   window_light.light_color=Color("cbe4ef");window_light.light_energy=.60
-   lamp.light_color=Color("ffe5c7");lamp.light_energy=.11
-   desk_lamp.light_color=Color("ffe0bc");desk_lamp.light_energy=.14
-   lantern_power=.28
-   window_power=.32
-  "day":
-   sky.sky_top_color=Color("6b96b5");sky.sky_horizon_color=Color("dce5e2")
-   environment.ambient_light_color=Color("ede7da");environment.ambient_light_energy=.44
-   sun.light_color=Color("fff3df");sun.light_energy=.86
-   window_light.light_color=Color("e2eff5");window_light.light_energy=.55
-   lamp.light_color=Color("ffe9ca");lamp.light_energy=.025
-   desk_lamp.light_color=Color("ffe5c1");desk_lamp.light_energy=.055
-  _:
-   sky.sky_top_color=Color("435b80");sky.sky_horizon_color=Color("bf907f")
-   environment.ambient_light_color=Color("dedbd7");environment.ambient_light_energy=.36
-   sun.light_color=Color("f7cba2");sun.light_energy=.52
-   window_light.light_color=Color("b1cbeb");window_light.light_energy=.46
-   lamp.light_color=Color("ffe1bd");lamp.light_energy=.70
-   desk_lamp.light_color=Color("ffd3a7");desk_lamp.light_energy=.59
-   lantern_power=.65
-   window_power=.58
+ current_hour=fposmod(hour,24.)
+ current_phase=ApartmentTime.phase(current_hour)
+ var mix:Array=ApartmentTime.palette(current_hour)
+ var palette_changed:bool=mix!=current_palette
+ if not force and not palette_changed:return
+ current_palette=mix
+ var a:Array=PALETTES[mix[0]]
+ var b:Array=PALETTES[mix[1]]
+ var t:float=float(mix[2])
+ if palette_changed:
+  sky.sky_top_color=Color(a[0]).lerp(Color(b[0]),t)
+  sky.sky_horizon_color=Color(a[1]).lerp(Color(b[1]),t)
+  environment.ambient_light_color=Color(a[2]).lerp(Color(b[2]),t)
+  environment.ambient_light_energy=lerpf(float(a[3]),float(b[3]),t)
+  sun.light_color=Color(a[4]).lerp(Color(b[4]),t)
+  sun.light_energy=lerpf(float(a[5]),float(b[5]),t)
+  window_light.light_color=Color(a[6]).lerp(Color(b[6]),t)
+  window_light.light_energy=lerpf(float(a[7]),float(b[7]),t)
+  lamp.light_color=Color(a[8]).lerp(Color(b[8]),t)
+ lamp.light_energy=lerpf(float(a[9]),float(b[9]),t) if light_is_on("bedroom") else 0.
+ desk_lamp.light_color=Color(a[10]).lerp(Color(b[10]),t)
+ desk_lamp.light_energy=lerpf(float(a[11]),float(b[11]),t) if light_is_on("bedroom") else 0.
+ var lantern_power:=lerpf(float(a[12]),float(b[12]),t)
+ var window_power:=lerpf(float(a[13]),float(b[13]),t)
  lamp.shadow_enabled=false
  mats.diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED if light_is_on("bedroom") else BaseMaterial3D.SHADING_MODE_PER_PIXEL
  mats.diffuser.emission_energy_multiplier=.09 if light_is_on("bedroom") else 0.
- if not light_is_on("bedroom"):
-  lamp.light_energy=0.
-  desk_lamp.light_energy=0.
- Entry.set_phase(self,phase)
- if kitchen!=null:kitchen.set_phase(self,phase)
- mats.street_lit.emission_energy_multiplier=lantern_power*.72
- mats.house_lit.emission_energy_multiplier=window_power
- for practical in street_lights:
-  practical.light_energy=lantern_power
-  practical.visible=lantern_power>.01
- sky.ground_bottom_color=Color("494641")
- sky.ground_horizon_color=sky.sky_horizon_color
+ Entry.set_phase_mix(self,str(mix[0]),str(mix[1]),t)
+ if kitchen!=null:kitchen.set_phase_mix(self,str(mix[0]),str(mix[1]),t)
+ if palette_changed:
+  mats.street_lit.emission_energy_multiplier=lantern_power*.72
+  mats.house_lit.emission_energy_multiplier=window_power
+  for practical in street_lights:
+   practical.light_energy=lantern_power
+   practical.visible=lantern_power>.01
+  sky.ground_bottom_color=Color("494641")
+  sky.ground_horizon_color=sky.sky_horizon_color
 
 ## Reusable local door and switch state. Physics animations share the existing FPS
 ## scene tree pause lifetime, and the hinge collision follows the actual leaf.
@@ -1547,7 +1549,7 @@ func toggle_light(id:String)->bool:
  rocker.rotation=r+Vector3(.10 if light_is_on(id) else -.12,0,.10 if light_is_on(id) else -.12)
  var p=AudioStreamPlayer3D.new();p.bus=&"SFX";p.stream=switch_on if light_is_on(id) else switch_off;p.volume_db=-26.
  p.position=info.anchor;add_child(p);p.play();p.finished.connect(p.queue_free)
- set_phase(current_phase)
+ set_time(current_hour,true)
  return true
 
 func door_is_open(id:String)->bool:
@@ -1612,4 +1614,4 @@ func restore_layout(state:Dictionary)->void:
   var sw:Dictionary=switches[id]
   var r:Vector3=sw.closed_rotation
   sw.rocker.rotation=r+Vector3(.10 if light_is_on(id) else -.12,0,.10 if light_is_on(id) else -.12)
- set_phase(current_phase)
+ set_time(current_hour,true)

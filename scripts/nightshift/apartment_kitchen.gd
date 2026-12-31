@@ -534,24 +534,24 @@ static func _lighting(h:Node3D,m:Dictionary)->void:
  practical.light_cull_mask=8;practical.shadow_enabled=false
  h.add_child(practical)
 
+const LIGHT_PALETTE={
+ "night":["9fb5cf",.14,.92],
+ "day":["e2eff5",.59,.05],
+ "dawn":["cbe4ef",.56,.12],
+ "evening":["c7d7e8",.38,.48]
+}
 static func set_phase(h:Node3D,phase:String)->void:
+ set_phase_mix(h,phase,phase,0.)
+static func set_phase_mix(h:Node3D,a:String,b:String,t:float)->void:
  var w=h.get_node_or_null("KitchenWindowLight") as OmniLight3D
  var p=h.get_node_or_null("KitchenCeilingLight") as OmniLight3D
  if w==null or p==null:return
+ var aa:Array=LIGHT_PALETTE.get(a,LIGHT_PALETTE.evening)
+ var bb:Array=LIGHT_PALETTE.get(b,LIGHT_PALETTE.evening)
  p.light_color=Color("ffe7c9")
- match phase:
-  "night":
-   w.light_color=Color("9fb5cf");w.light_energy=.14
-   p.light_energy=.92
-  "day":
-   w.light_color=Color("e2eff5");w.light_energy=.59
-   p.light_energy=.05
-  "dawn":
-   w.light_color=Color("cbe4ef");w.light_energy=.56
-   p.light_energy=.12
-  _:
-   w.light_color=Color("c7d7e8");w.light_energy=.38
-   p.light_energy=.48
+ w.light_color=Color(aa[0]).lerp(Color(bb[0]),t)
+ w.light_energy=lerpf(float(aa[1]),float(bb[1]),t)
+ p.light_energy=lerpf(float(aa[2]),float(bb[2]),t)
  p.visible=h.light_is_on("kitchen")
  h.mats.kitchen_diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED if p.visible else BaseMaterial3D.SHADING_MODE_PER_PIXEL
  h.mats.kitchen_diffuser.emission_energy_multiplier=.09 if p.visible else 0.

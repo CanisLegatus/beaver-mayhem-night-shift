@@ -288,13 +288,11 @@ static func _contact(h:Node3D)->void:
   var pl=PlaneMesh.new();pl.size=Vector2(q.z,q.w)
   h._piece(pl,m,Vector3(q.x,.031,q.y))
 
+const LIGHT_POWER={"day":.20,"dawn":.36,"night":.78,"evening":.53}
 static func set_phase(h:Node3D,phase:String)->void:
- var power=.38
- match phase:
-  "day":power=.20
-  "dawn":power=.36
-  "night":power=.78
-  _:power=.53
+ set_phase_mix(h,phase,phase,0.)
+static func set_phase_mix(h:Node3D,a:String,b:String,t:float)->void:
+ var power:=lerpf(float(LIGHT_POWER.get(a,.53)),float(LIGHT_POWER.get(b,.53)),t)
  h.mats.entry_diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED if h.light_is_on("entry") else BaseMaterial3D.SHADING_MODE_PER_PIXEL
  h.mats.entry_diffuser.emission_energy_multiplier=.09 if h.light_is_on("entry") else 0.
  for l in h.entry_lights:l.light_energy=power if h.light_is_on("entry") else 0.

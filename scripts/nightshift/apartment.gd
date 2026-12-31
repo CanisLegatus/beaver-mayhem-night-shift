@@ -4,6 +4,7 @@ extends Control
 signal exit_requested()
 signal fixtures_changed(state:Dictionary)
 var fixture_state:Dictionary={}
+const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
 const News=preload("res://scripts/nightshift/newspaper_issue.gd")
 const NewspaperModel=preload("res://scripts/nightshift/newspaper_model.gd")
@@ -50,6 +51,7 @@ var current_position:=Vector3.ZERO
 var foot_bob:=0.
 var input_paused:=false
 var elapsed=0.
+var start_hour:=18.0
 var clock_tick=-1
 var step_distance:float:
  get:return steps.pace
@@ -60,6 +62,12 @@ var clock_audio:AudioStreamPlayer3D
 var room_audio:AudioStreamPlayer
 var outside_audio:AudioStreamPlayer3D
 var kitchen_outside_audio:AudioStreamPlayer3D
+var outside_spare:AudioStreamPlayer3D
+var kitchen_outside_spare:AudioStreamPlayer3D
+var outdoor_recordings:Dictionary={}
+var outdoor_key:=""
+var outdoor_fade:= -1.0
+const OUTDOOR_FADE_SECONDS:=3.0
 var exiting=false
 var door_tween:Tween
 var enabled:=true:
@@ -75,10 +83,11 @@ func configure(value:int,low:bool=false,time_of_day:String="evening",publication
  if previous_issue!=str(newspaper_issue.id):newspaper_mark=0
  if is_instance_valid(newspaper_model):newspaper_model.setup(newspaper_issue)
  low_quality=low
- phase=time_of_day if time_of_day in ["day","evening","night","dawn"] else "evening"
- if is_instance_valid(art):
-  art.set_phase(phase)
-  if is_instance_valid(outside_audio):_outside()
+ var requested:=time_of_day if time_of_day in ["day","evening","night","dawn"] else "evening"
+ start_hour=ApartmentTime.start_hour(requested)
+ elapsed=0.;clock_tick=-1
+ phase=ApartmentTime.phase(start_hour)
+ if is_instance_valid(art):_sync_apartment_time(true)
 
 func _ready()->void:
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -127,6 +136,7 @@ func _ready()->void:
  step_player=FPS.make_step_player(body)
  steps.rng.seed=hash([day,"apartment-walk-foley"])
  _setup_sound()
+ _sync_apartment_time(true)
  hud=Control.new()
  hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(hud);hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -161,33 +171,70 @@ func _setup_sound()->void:
  room_audio.bus=&"SFX";room_audio.volume_db=-30.;add_child(room_audio)
  room_audio.stream=_recording(SOUND_DIR+"room.ogg",true)
  if room_audio.stream!=null:room_audio.play()
- outside_audio=AudioStreamPlayer3D.new();outside_audio.name="RecordedCourtyard"
- outside_audio.bus=&"SFX";outside_audio.volume_db=-25.
- outside_audio.unit_size=1.4;outside_audio.max_distance=6.
- outside_audio.position=Vector3(0,1.55,-1.80);space.add_child(outside_audio)
- kitchen_outside_audio=AudioStreamPlayer3D.new();kitchen_outside_audio.name="KitchenCourtyardRecording"
- kitchen_outside_audio.bus=&"SFX";kitchen_outside_audio.volume_db=-28.
- kitchen_outside_audio.unit_size=1.4;kitchen_outside_audio.max_distance=4.2
- kitchen_outside_audio.position=Vector3(3.82,1.55,2.1);space.add_child(kitchen_outside_audio)
+ # Both banks are prepared at entry: no node creation or disk load when
+ # the phase changes. Outgoing voices keep playing during the crossfade.
+ for key in ["dawn","evening","night"]:
+  outdoor_recordings[key]=_recording("res://assets/audio/jobs/guard/"+key+".ogg",true)
+ outside_audio=_window_voice("RecordedCourtyard",Vector3(0,1.55,-1.80),6.,-25.)
+ outside_spare=_window_voice("RecordedCourtyardSpare",Vector3(0,1.55,-1.80),6.,-80.)
+ kitchen_outside_audio=_window_voice("KitchenCourtyardRecording",Vector3(3.82,1.55,2.1),4.2,-28.)
+ kitchen_outside_spare=_window_voice("KitchenCourtyardSpare",Vector3(3.82,1.55,2.1),4.2,-80.)
  _outside()
 
+func _window_voice(label:String,at:Vector3,reach:float,db:float)->AudioStreamPlayer3D:
+ var player=AudioStreamPlayer3D.new()
+ player.name=label;player.bus=&"SFX";player.volume_db=db
+ player.unit_size=1.4;player.max_distance=reach;player.position=at
+ space.add_child(player)
+ return player
+
 func _outside()->void:
- var filename="evening.ogg"
- if phase=="night":filename="night.ogg"
- elif phase in ["dawn","day"]:filename="dawn.ogg"
- outside_audio.stream=_recording("res://assets/audio/jobs/guard/"+filename,true)
- if outside_audio.stream!=null:outside_audio.play()
- if is_instance_valid(kitchen_outside_audio):
-  kitchen_outside_audio.stream=outside_audio.stream
-  if kitchen_outside_audio.stream!=null:kitchen_outside_audio.play()
+ var key:=ApartmentTime.recording(_clock_hour())
+ if key==outdoor_key or not is_instance_valid(outside_audio):return
+ var clip:=outdoor_recordings.get(key) as AudioStream
+ if clip==null:return
+ if outdoor_key.is_empty():
+  outdoor_key=key
+  outside_audio.stream=clip;kitchen_outside_audio.stream=clip
+  outside_audio.play();kitchen_outside_audio.play()
+  return
+ outdoor_key=key
+ outside_spare.stop();kitchen_outside_spare.stop()
+ var old:=outside_audio;outside_audio=outside_spare;outside_spare=old
+ old=kitchen_outside_audio;kitchen_outside_audio=kitchen_outside_spare;kitchen_outside_spare=old
+ outside_audio.stream=clip;kitchen_outside_audio.stream=clip
+ outside_audio.volume_db=-80.;kitchen_outside_audio.volume_db=-80.
+ outside_audio.play();kitchen_outside_audio.play()
+ outdoor_fade=0.
+
+func _fade_outside(dt:float)->void:
+ if outdoor_fade<0.:return
+ outdoor_fade=minf(OUTDOOR_FADE_SECONDS,outdoor_fade+dt)
+ var t:=outdoor_fade/OUTDOOR_FADE_SECONDS
+ var incoming:=sin(t*PI*.5)
+ var outgoing:=cos(t*PI*.5)
+ outside_audio.volume_db=-25.+linear_to_db(maxf(incoming,.001))
+ kitchen_outside_audio.volume_db=-28.+linear_to_db(maxf(incoming,.001))
+ outside_spare.volume_db=-25.+linear_to_db(maxf(outgoing,.001))
+ kitchen_outside_spare.volume_db=-28.+linear_to_db(maxf(outgoing,.001))
+ if t>=1.:
+  outside_spare.stop();kitchen_outside_spare.stop()
+  outdoor_fade=-1.
 
 func _clock_hour()->float:
- var start=18.0
- match phase:
-  "dawn":start=6.0
-  "day":start=12.0
-  "night":start=1.0
- return start+elapsed/3600.
+ return ApartmentTime.hour(start_hour,elapsed)
+
+func _sync_apartment_time(force:bool=false)->void:
+ if not is_instance_valid(art):return
+ var hour:=_clock_hour()
+ phase=ApartmentTime.phase(hour)
+ art.update_clock(hour,hour*3600.)
+ # Clock hands update during ordinary simulation. Lighting/sky updates are
+ # sampled once per real second and skipped entirely on held palettes.
+ if force or int(elapsed)!=clock_tick:
+  clock_tick=int(elapsed)
+  art.set_time(hour,force)
+  _outside()
 
 func _physics_process(dt:float)->void:
  if not is_instance_valid(body):return
@@ -206,10 +253,10 @@ func _physics_process(dt:float)->void:
  _advance_clock(dt)
 
 func _advance_clock(dt:float)->void:
- elapsed+=dt
- if int(elapsed)!=clock_tick:
-  clock_tick=int(elapsed)
-  art.update_clock(_clock_hour(),elapsed)
+ if get_tree().paused or input_paused or exiting:return
+ elapsed+=maxf(0.,dt)
+ _fade_outside(dt)
+ _sync_apartment_time()
 
 func _process(dt:float)->void:
  if not is_instance_valid(camera) or not is_instance_valid(body):return
