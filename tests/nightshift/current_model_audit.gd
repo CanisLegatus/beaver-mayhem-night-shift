@@ -129,6 +129,8 @@ func _test()->void:
   if forecast.kind=="storm":chosen=i;break
  apt.exit_requested.connect(func():seed(chosen),CONNECT_ONE_SHOT)
  if not expect(apt.interact(),"real physical door interaction"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="warming" and is_instance_valid(game.table),30000),"production guard mounted"):quit(1);return
+ game.table.viewport.disable_3d=true
  if not expect(await wait_for(func():return game.mode=="intro",240000),"actual warmup then chapter"):quit(1);return
  if not expect(await wait_for(func():return game.mode=="shift" and is_instance_valid(game.table),30000),"real guard scene mounted"):quit(1);return
  t=game.table;n=t.night
