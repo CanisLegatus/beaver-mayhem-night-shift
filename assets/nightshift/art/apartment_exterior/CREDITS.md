@@ -1,0 +1,2 @@
+# Apartment courtyard exterior
+Original scripted stylized 3D geometry, custom compact plaster and vintage saloon trim PBR atlases authored for Night Shift; includes 96×128 physical house number plaque using the project's existing licensed bold font. Foliage reuses the already authored Guard sculpted foliage shader and offline bake functions, with separate deterministic apartment courtyard placement. No external raster imagery or prerendered scenery. Bake sources in tools/nightshift/art/bake_apartment_exterior.gd and bake_apartment_exterior_pbr.py.

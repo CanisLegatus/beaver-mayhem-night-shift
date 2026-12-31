@@ -210,16 +210,34 @@ func _node(id:String,at:Vector3)->Node3D:
 	var n=Node3D.new();_world.add_child(n);n.position=at;n.set_meta("pick",id);_moving_parts[id]=n;return n
 func _pickbox(parent:Node3D,id:String,dim:Vector3,offset:Vector3=Vector3.ZERO):
 	parent.set_meta("pick",id);parent.set_meta("box",AABB(offset-dim*.5,dim))
-func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true):
-	_shape(_world,Vector3(w+.035,.026,d+.035),Vector3(0,-.013,0),Color("#70472c"))
+func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true,stamp_near:=false):
+	var apron:float=.013 if stamp_near else 0.
+	_shape(_world,Vector3(w+.035,.026,d+.035+apron),Vector3(0,-.013,apron*.5),Color("#70472c"))
 	if deck:_shape(_world,Vector3(w,.008,d),Vector3(0,.001,0),Color("#bd986b"))
 	if rails:
 		for side in [-1,1]:
-			_shape(_world,Vector3(.013,.023,d+.022),Vector3(side*(w*.5+.006),.012,0),Color("#5e3826"))
+			_shape(_world,Vector3(.013,.023,d+.022+apron),Vector3(side*(w*.5+.006),.012,apron*.5),Color("#5e3826"))
 			if side>0 and gate>0.:
 				var lip=(w-gate)*.5
 				for e in [-1,1]:_shape(_world,Vector3(lip,.023,.013),Vector3(e*(gate*.5+lip*.5),.012,d*.5+.006),Color("#5e3826"))
-			else:_shape(_world,Vector3(w,.023,.013),Vector3(0,.012,side*(d*.5+.006)),Color("#5e3826"))
+			else:
+				var extra:float=apron if side>0 else 0.
+				var rail:=_shape(_world,Vector3(w,.023,.013+extra),Vector3(0,.012,side*(d*.5+.006)+extra*.5),Color("#5e3826"))
+				if stamp_near and side>0:_stamp_fifteen_rail(rail,w)
+func _stamp_fifteen_rail(rail:MeshInstance3D,w:float)->void:
+	# Original transparent ink mask, exactly flush to the rail's flat top.
+	# No backdrop, billboarding, collision or label; 0.05 mm depth bias
+	# prevents z-fighting and is imperceptible even when inspected obliquely.
+	const PATH="res://assets/nightshift/branding/evocorp-print-lockup-light.png"
+	if not ResourceLoader.exists(PATH):return
+	var mark:=MeshInstance3D.new();mark.name="FifteenFactoryStampedRail"
+	var print_quad:=PlaneMesh.new();print_quad.size=Vector2(.035,.0178)
+	var ink:=StandardMaterial3D.new();ink.albedo_texture=load(PATH)
+	ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR;ink.alpha_scissor_threshold=.32
+	ink.roughness=.92;mark.mesh=print_quad;mark.material_override=ink
+	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.position=Vector3(w*.5-.026,.01155,0.)
+	rail.add_child(mark)
 func _center(x:float,y:float,w:int,h:int)->Vector3:return Vector3((x-(w-1)*.5)*_board_cell,.015,(y-(h-1)*.5)*_board_cell)
 func _geometry_key(v:Dictionary)->String:
 	var key=[game,v.variant,extent.x,extent.y]
@@ -455,7 +473,7 @@ func _show_fifteen(previous:Dictionary,v:Dictionary,animate:bool)->void:
 		for id:String in targets:_moving_parts[id].position=targets[id]
 
 func _fifteen():
-	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n)
+	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n,true,0.,true,true)
 	for i in observation.tiles.size():
 		var a=int(observation.tiles[i])
 		if a==0:continue

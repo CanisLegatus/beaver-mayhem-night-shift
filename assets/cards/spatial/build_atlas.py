@@ -3,12 +3,12 @@ Pillow + DejaVu Serif, deterministic atlas. Regenerate: python3 build_atlas.py.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-import random,math
+import random,math,os
 W=192;H=256;SIZE=2048;PAD=6
 atlas=Image.new('RGB',(SIZE,SIZE),(229,218,191))
 f='/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
 s='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
-dark=(27,43,59);red=(148,46,43);green=(36,78,83);gold=(203,153,83)
+dark=(19,30,39);red=(143,27,34);green=(36,78,83);gold=(203,153,83)
 def font(size,path=f):return ImageFont.truetype(path,size)
 def pip(d,x,y,sz,suit,col):
  d.text((x,y),suit,font=font(sz,s),fill=col,anchor='mm')
@@ -37,6 +37,11 @@ def court(d,rank,clr,suit):
 positions={2:[(90,60),(90,184)],3:[(90,48),(90,122),(90,196)],4:[(62,59),(118,59),(62,185),(118,185)],5:[(62,59),(118,59),(90,122),(62,185),(118,185)],6:[(62,y) for y in (58,122,186)]+[(118,y) for y in (58,122,186)],7:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86)],8:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86),(90,158)],9:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,122)],10:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,73),(90,171)]}
 suits='♠♥♣♦';ranks=['A','2','3','4','5','6','7','8','9','10','J','Q','K']
 rng=random.Random(6108)
+# Exact transparent ink extracted from the owner's original printed logo.
+# Baked at authoring time; the game still requires only one atlas.
+brand_path=Path(os.environ.get('EVOCORP_MARK', str(Path(__file__).resolve().parents[2]/'nightshift/branding/evocorp-print-lockup-light.png')))
+brand=Image.open(brand_path).convert('RGBA')
+brand.thumbnail((36,20),Image.Resampling.LANCZOS)
 for i in range(53):
  tile=Image.new('RGB',(180,244));px=tile.load()
  for y in range(244):
@@ -64,6 +69,12 @@ for i in range(53):
   d.line((79,136,101,136),fill=gold,width=3)
   # symmetric interlaced dam motif
   d.arc((42,96,136,149),10,70,fill=gold,width=2);d.arc((42,96,136,149),190,250,fill=gold,width=2)
+  # The exact printer's stamp occupies 20% of card width, not the central ornament.
+  d.rectangle((127,17,163,39),fill=green)
+  tile.paste(brand,(127,18),brand)
+  reverse=brand.rotate(180)
+  d.rectangle((16,204,52,226),fill=green)
+  tile.paste(reverse,(17,244-18-brand.height),reverse)
  else:
   r=i%13+1;su=suits[i//13];col=red if i//13 in (1,3) else dark
   d.rounded_rectangle((3,3,176,240),radius=8,outline=(196,175,141),width=1)
@@ -71,8 +82,10 @@ for i in range(53):
    c=Image.new('RGBA',(180,244));q=ImageDraw.Draw(c)
    corner_font=font(39, '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
    if r==10:corner_font=font(35, '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
-   q.text((27 if r==10 else 23,23),ranks[r-1],font=corner_font,fill=col,anchor='mm')
-   pip(q,23,52,29,su,col)
+   # Rank and suit live in the same short exposed strip so both are
+   # identifiable in stacked columns without floating glyph overlays.
+   q.text((9,4),ranks[r-1],font=corner_font,fill=col,anchor='lt')
+   pip(q,64 if r==10 else 47,19,30,su,col)
    return c
   c=corner();tile.paste(c,(0,0),c);rev=c.rotate(180);tile.paste(rev,(0,0),rev)
   if r==1:pip(d,90,122,86,su,col)

@@ -1,6 +1,7 @@
 extends Node3D
 ## Authored modular bedroom set. True 3D shell, bevelled joinery, woven forms,
 ## batched static surfaces and separate collision proxies/interactive door.
+const ExteriorArt=preload("res://scripts/nightshift/apartment_exterior_art.gd")
 const BASE="res://assets/nightshift/art/materials/"
 const LAYER=1<<25
 const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
@@ -45,6 +46,7 @@ func setup(low:bool, phase:String)->void:
  low_quality=low
  rng.seed=71134
  _materials()
+ ExteriorArt.prepare(self)
  _setup_printed_atlas()
  _shell()
  _exterior_storey_returns()
@@ -289,12 +291,6 @@ func _materials()->void:
   var leaf=_textured("foliage",c,Vector2.ONE,.96)
   leaf.cull_mode=BaseMaterial3D.CULL_DISABLED
   mats.street_leaf.append(leaf)
- mats.car_paint=_mat("5e8587",.38,.22)
- mats.car_windows=_mat("435e69",.27,.20)
- mats.car_trim=_mat("c0bdb0",.46,.63)
- mats.car_tire=_mat("30302e",.92)
- mats.car_tail=_mat("9e422d",.45)
- mats.car_glass=_mat("e8d5b9",.33,.12)
 
 # Rounded cuboid constructed from six smoothly bevelled patches. Dimensions
 # remain the authored collision dimensions; no flat BoxMesh placeholders.
@@ -535,34 +531,44 @@ func _exterior_storey_returns()->void:
   _box(Vector3(5.234,y,3.84),Vector3(.055,.105,3.74),mats.apartment_band,.008)
   _box(Vector3(3.78,y,1.876),Vector3(2.86,.105,.055),mats.apartment_band,.008)
 
+ ExteriorArt.own_reveals(self)
+
+# Bedroom-only imported visual set. Physical collision boxes and the room's
+# controller/layout remain exactly the commissioned dimensions.
+func _bedroom_model(path:String,at:Vector3,name_:String)->Node3D:
+ var scene:PackedScene=load(path)
+ var node:=scene.instantiate() as Node3D
+ node.name=name_;node.position=at;add_child(node)
+ return node
+
+func _bedroom_finish(kind:String,tint:String,repeat:Vector2,roughness:float,metallic:=0.)->StandardMaterial3D:
+ var m:=_textured(kind,tint,repeat,roughness,metallic)
+ var orm_path=BASE+kind+"_orm.png"
+ if ResourceLoader.exists(orm_path):
+  var orm:Texture2D=load(orm_path)
+  m.ao_enabled=true;m.ao_texture=orm;m.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+  m.roughness_texture=orm;m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+ m.normal_scale=.18
+ return m
+
+func _bedroom_materials()->void:
+ mats.bedroom_wood=_bedroom_finish("desk_chestnut","e1b990",Vector2(1.35,1.9),.63)
+ mats.bedroom_edge=_bedroom_finish("desk_chestnut","a58260",Vector2(1.35,2.1),.70)
+ mats.bedroom_panel=_bedroom_finish("cabin_wall","c6aa80",Vector2(1.15,1.75),.68)
+ mats.bedroom_metal=_bedroom_finish("brass","c09b63",Vector2.ONE,.48,.45)
+ mats.bedroom_paper=_bedroom_finish("paper","e0d1b3",Vector2(2.,2.),.93)
+ mats.bedroom_red=_cloth("9e5e46",Vector2(2.,2.),.95)
+ var cloth_orm:Texture2D=load(BASE+"fabric_orm.png")
+ mats.bedroom_red.ao_enabled=true;mats.bedroom_red.ao_texture=cloth_orm;mats.bedroom_red.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+ mats.bedroom_red.roughness_texture=cloth_orm;mats.bedroom_red.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+ mats.bedroom_book=[]
+ for c in ["986451","a6996b","84987f","647e89","695449","b3a68a","79566c","786d58"]:
+  mats.bedroom_book.append(_cloth(c,Vector2(1.6,1.6),.86))
+
 func _bed()->void:
- var x=-1.65
- var z=-.21
- # Side rail, headboard with panel + posts, turned legs and mattress piping.
- _box(Vector3(x,.35,z),Vector3(1.14,.25,2.11),mats.wood,.032)
- _box(Vector3(x,.53,z),Vector3(1.09,.23,2.02),mats.linen,.085)
- for dx in [-.48,.48]:
-  for dz in [-.94,.94]:
-   _cyl(Vector3(x+dx,.18,z+dz),.065,.36,mats.wood_dark,Vector3.ZERO,.05)
- for dz in [-1.025,1.025]:
-  var head=dz<0.
-  var ht=.72 if head else .35
-  var cy=.45+ht*.5
-  _box(Vector3(x,cy,z+dz),Vector3(1.15,ht,.09),mats.wood,.025)
-  _box(Vector3(x,cy,z+dz+( .052 if head else -.052)),Vector3(.96,ht*.72,.025),mats.wood_dark,.014)
-  _box(Vector3(x,cy,z+dz+(.068 if head else -.068)),Vector3(.85,ht*.58,.017),mats.wood_light,.013)
-  for dx in [-.56,.56]:
-   _cyl(Vector3(x+dx,cy,z+dz),.052,ht+.08,mats.wood_dark)
-   _ellipsoid(Vector3(x+dx,cy+ht*.53,z+dz),Vector3(.12,.13,.12),mats.wood)
- # quilt overlaps mattress and drapes at edge. Low amplitude wavy folds.
- _quilt(Vector3(x,.665,z+.26),1.11,1.55,mats.quilt)
- _pillow(Vector3(x,.67,z-.72),.79,.43)
- _box(Vector3(x,.705,z-.34),Vector3(.99,.10,.27),mats.blanket,.035)
- _box(Vector3(x,.737,z-.239),Vector3(.93,.034,.055),mats.blanket,.014)
- _box(Vector3(x,.645,z-.217),Vector3(.94,.036,.035),mats.quilt_edge,.010)
- for dx in [-.44,.44]:
-  _box(Vector3(x+dx,.54,z+.27),Vector3(.07,.20,1.55),mats.quilt,.025)
- _floor_proxy(Vector3(x,.46,z),Vector3(1.18,.92,2.18))
+ _bedroom_materials()
+ _bedroom_model("res://assets/nightshift/apartment/bedroom/bedroom_bed.glb",Vector3(-1.65,0.,-.21),"BedroomBedAuthored")
+ _floor_proxy(Vector3(-1.65,.46,-.21),Vector3(1.18,.92,2.18))
 
 func _pillow_point(u:float,v:float,w:float,d:float,top:float)->Vector3:
  var x=(u-.5)*w*(.91+.09*sin(v*PI))
@@ -625,51 +631,38 @@ func _quilt(pos:Vector3,width:float,length:float,mat:Material)->void:
  for z in [-length*.485,length*.485]:
   _box(pos+Vector3(0,.005,z),Vector3(width*.96,.014,.018),mats.quilt_edge,.006)
 
+func _bedroom_pull(pos:Vector3,width:float)->void:
+ var metal:Material=mats.bedroom_metal
+ for x in [-width*.43,width*.43]:
+  _cyl(pos+Vector3(x,0,0),.015,.016,metal,Vector3(PI*.5,0,0))
+ var pts=PackedVector3Array()
+ for i in range(9):
+  var u=float(i)/8.
+  pts.append(pos+Vector3((u-.5)*width*.86,-.018*sin(u*PI),.008+.025*sin(u*PI)))
+ for i in range(pts.size()-1):_pipe(pts[i],pts[i+1],.0055,metal)
+
 func _desk()->void:
  var c=Vector3(.02,0.,-1.42)
- _box(c+Vector3(0,.758,0),Vector3(1.48,.105,.71),mats.wood,.026)
- _box(c+Vector3(0,.697,.342),Vector3(1.40,.054,.045),mats.wood_light,.009)
- _box(c+Vector3(0,.64,-.25),Vector3(1.24,.15,.035),mats.wood_dark,.01)
+ var m:Material=mats.bedroom_wood
+ var edge:Material=mats.bedroom_edge
+ var panel:Material=mats.bedroom_panel
+ # Separate laminated top, mortised rails and pedestal joinery.
+ _box(c+Vector3(0,.758,0),Vector3(1.48,.105,.71),m,.026)
+ _box(c+Vector3(0,.712,.343),Vector3(1.40,.035,.038),edge,.011)
+ _box(c+Vector3(0,.677,.332),Vector3(1.37,.025,.030),m,.009)
+ _box(c+Vector3(0,.64,-.25),Vector3(1.24,.15,.035),edge,.01)
  for x in [-.64,.64]:
-  _box(c+Vector3(x,.395,0),Vector3(.105,.69,.58),mats.wood_dark,.018)
-  _box(c+Vector3(x,.05,.22),Vector3(.14,.075,.115),mats.wood,.014)
- _box(c+Vector3(.39,.43,0),Vector3(.40,.58,.64),mats.wood,.022)
+  _box(c+Vector3(x,.395,0),Vector3(.105,.69,.58),m,.018)
+  for z in [-.235,.235]:
+   _box(c+Vector3(x,.39,z),Vector3(.115,.68,.045),edge,.011)
+  _box(c+Vector3(x,.05,.22),Vector3(.14,.075,.115),edge,.014)
+ _box(c+Vector3(.39,.43,0),Vector3(.40,.58,.64),m,.022)
  for y in [.19,.38,.57]:
-  _box(c+Vector3(.39,y,.332),Vector3(.37,.16,.045),mats.wood_light,.016)
-  _handle(c+Vector3(.39,y,.366),.16)
+  _box(c+Vector3(.39,y,.332),Vector3(.37,.16,.045),edge,.016)
+  _box(c+Vector3(.39,y,.357),Vector3(.319,.127,.013),panel,.008)
+  _bedroom_pull(c+Vector3(.39,y,.371),.15)
  _floor_proxy(c+Vector3(0,.40,0),Vector3(1.44,.81,.70))
- # Beige late-Soviet CRT station, monitor moulding, vents, LEDs, keys.
- var p=c+Vector3(-.25,.80,.0)
- _box(p+Vector3(0,.045,-.005),Vector3(.43,.090,.35),mats.plastic,.03)
- _cyl(p+Vector3(0,.12,-.02),.135,.085,mats.plastic)
- _box(p+Vector3(0,.34,-.03),Vector3(.56,.43,.40),mats.plastic,.055)
- _box(p+Vector3(0,.34,-.235),Vector3(.46,.35,.15),mats.plastic,.045)
- _box(p+Vector3(0,.36,.175),Vector3(.455,.34,.06),mats.rubber,.035)
- _box(p+Vector3(0,.36,.208),Vector3(.404,.289,.039),mats.screen,.041)
- for i in range(5):
-  _box(p+Vector3(.286,.40-i*.035,-.08),Vector3(.012,.012,.20),mats.rubber,.003)
- for i in range(4):
-  _cyl(p+Vector3(.115+i*.045,.155,.19),.008,.012,mats.dark,Vector3(PI*.5,0,0))
- _cyl(p+Vector3(.216,.16,.19),.007,.014,mats.green,Vector3(PI*.5,0,0))
- _sign("БМ-ЭВМ",p+Vector3(-.155,.155,.197),.009,mats.dark.albedo_color)
- _sign("СИСТЕМА\nГОТОВА",p+Vector3(-.015,.37,.231),.028,Color("bedcaa"))
- # keyboard base and individual divided key rows, numpad and spacebar
- var k=c+Vector3(-.24,.816,.216)
- _box(k,Vector3(.50,.047,.18),mats.plastic,.020,Vector3(-.10,0,0))
- for j in range(4):
-  for i in range(13):
-   _box(k+Vector3((i-6)*.033,.032+(3-j)*.003,(j-1.5)*.034),Vector3(.028,.014,.026),mats.key,.0035)
- _box(k+Vector3(-.069,.037,.075),Vector3(.19,.012,.026),mats.key,.003)
- _ellipsoid(c+Vector3(.151,.831,.225),Vector3(.073,.075,.124),mats.plastic)
- _box(c+Vector3(.151,.866,.225),Vector3(.006,.004,.060),mats.rubber,.001)
- # System box has separate front plates, disk slots and a real case seam.
- _box(c+Vector3(.50,.925,-.012),Vector3(.28,.225,.225),mats.plastic,.023)
- for y in [.89,.947,.995]:
-  _box(c+Vector3(.50,y,.103),Vector3(.237,.049,.015),mats.cream_enamel,.006)
-  _box(c+Vector3(.50,y+.004,.112),Vector3(.182,.011,.005),mats.rubber,.002)
-  _box(c+Vector3(.589,y-.012,.116),Vector3(.024,.012,.008),mats.iron,.002)
- _cyl(c+Vector3(.57,.84,.105),.011,.010,mats.green,Vector3(PI*.5,0,0))
- for i in range(5):_box(c+Vector3(.645,.94+i*.013,-.012),Vector3(.006,.005,.13),mats.rubber,.002)
+ _bedroom_model("res://assets/nightshift/apartment/bedroom/bedroom_workstation.glb",c,"BedroomWorkstationAuthored")
  # Lamp moved behind the computer, no shaft through the plastic casing.
  var l=c+Vector3(.60,.804,-.235)
  _cyl(l+Vector3(0,.015,0),.086,.027,mats.blue_enamel)
@@ -689,13 +682,16 @@ func _desk()->void:
  _ellipsoid(note+Vector3(.103,.037,.085),Vector3(.012,.012,.026),mats.dark)
  # chair turned off-axis to leave a generous walking aisle
  var chair=Vector3(.18,0.,-.64)
- _box(chair+Vector3(0,.455,0),Vector3(.46,.095,.46),mats.red,.035)
+ _box(chair+Vector3(0,.425,0),Vector3(.46,.048,.46),mats.bedroom_wood,.019)
+ _box(chair+Vector3(0,.465,0),Vector3(.448,.074,.448),mats.bedroom_red,.042)
+ for x in [-.207,.207]:_box(chair+Vector3(x,.452,0),Vector3(.012,.012,.39),mats.bedroom_edge,.005)
  for x in [-.19,.19]:
   for z in [-.18,.18]:
    _pipe(chair+Vector3(x,.43,z),chair+Vector3(x*1.1,.035,z*1.12),.030,mats.wood_dark)
-  _pipe(chair+Vector3(x,.45,.19),chair+Vector3(x,.94,.26),.028,mats.wood_dark)
- _box(chair+Vector3(0,.815,.245),Vector3(.45,.24,.055),mats.wood,.026)
- _box(chair+Vector3(0,.815,.210),Vector3(.37,.16,.034),mats.red,.018)
+  _pipe(chair+Vector3(x,.45,.19),chair+Vector3(x,.94,.26),.028,mats.bedroom_edge)
+  _pipe(chair+Vector3(x,.17,-.18),chair+Vector3(x,.17,.18),.018,mats.bedroom_wood)
+ _box(chair+Vector3(0,.815,.245),Vector3(.45,.24,.055),mats.bedroom_wood,.026)
+ _box(chair+Vector3(0,.815,.210),Vector3(.37,.16,.034),mats.bedroom_red,.018)
  _floor_proxy(chair+Vector3(0,.42,0),Vector3(.46,.84,.48))
 
 # A spun hollow shade with real thickness and contrasting pale inside.
@@ -724,52 +720,82 @@ func _handle(pos:Vector3,width:float)->void:
  _box(pos+Vector3(0,0,.025),Vector3(width,.032,.024),mats.gold,.010)
 
 func _shelf()->void:
- # Shelves face into the room from the right, with book spines modeled
- # individually and page block exposed between the front/back covers.
  var p=Vector3(1.98,0.,-.84)
- _box(p+Vector3(.19,1.055,0),Vector3(.075,2.12,1.05),mats.wood_dark,.013)
+ var wood:Material=mats.bedroom_wood;var edge:Material=mats.bedroom_edge;var panel:Material=mats.bedroom_panel
+ _box(p+Vector3(.19,1.055,0),Vector3(.075,2.12,1.05),edge,.013)
  for z in [-.50,.50]:
-  _box(p+Vector3(-.018,1.05,z),Vector3(.52,2.15,.085),mats.wood,.018)
-  _box(p+Vector3(-.284,1.05,z),Vector3(.036,2.13,.11),mats.wood_light,.009)
+  _box(p+Vector3(-.018,1.05,z),Vector3(.52,2.15,.085),wood,.018)
+  _box(p+Vector3(-.284,1.05,z),Vector3(.036,2.13,.11),edge,.009)
  for y in [.11,.65,1.11,1.56,2.06]:
-  _box(p+Vector3(-.012,y,0),Vector3(.51,.078,1.08),mats.wood_light,.012)
+  _box(p+Vector3(-.012,y,0),Vector3(.51,.078,1.08),wood,.012)
+  _box(p+Vector3(-.275,y,0),Vector3(.028,.052,1.02),edge,.012)
+ _box(p+Vector3(-.014,2.135,0),Vector3(.55,.056,1.13),edge,.017)
+ # Closed hardbacks have distinct cloth cover boards, cream paper blocks and
+ # physical spine. Preserve the existing once-rendered title atlas.
+ var old_quality=low_quality;low_quality=true
  for row in range(3):
   var base=[.69,1.15,1.60][row]
   var z=-.405
-  for i in range(10):
-   var w=rng.randf_range(.047,.084)
-   var h=rng.randf_range(.24,.39)
+  for i in range(8):
+   var w=rng.randf_range(.047,.075)
+   var h=rng.randf_range(.238,.365)
    var zc=z+w*.5
-   var book=mats.book[(i+row*3)%mats.book.size()]
-   _box(p+Vector3(-.11,base+h*.5,zc),Vector3(.31,h,w),book,.012)
-   _box(p+Vector3(-.12,base+h-.012,zc),Vector3(.277,.013,w*.78),mats.paper,.003)
-   for line in [.095,h-.065]:
-    _box(p+Vector3(-.269,base+line,zc),Vector3(.008,.010,w*.81),mats.gold,.002)
+   var book:Material=mats.bedroom_book[(i+row*3)%mats.bedroom_book.size()]
+   var depth=rng.randf_range(.275,.314)
+   var front=-.270+rng.randf_range(-.005,.009)
+   _box(p+Vector3(front+depth*.52,base+h*.50,zc),Vector3(depth*.94,h-.018,w-.012),mats.bedroom_paper,.004)
+   for dz in [-w*.5+.003,w*.5-.003]:
+    _box(p+Vector3(front+depth*.50,base+h*.50,zc+dz),Vector3(depth,h,.006),book,.0025)
+   _box(p+Vector3(front+.008,base+h*.50,zc),Vector3(.019,h,w),book,.009)
+   for line in [.063,h-.055]:
+    _box(p+Vector3(front-.002,base+line,zc),Vector3(.003,.005,w*.74),mats.bedroom_metal,.001)
    var tile=posmod(i+row*3,BOOK_TITLES.size())
-   _printed_quad(p+Vector3(-.2715,base+h*.55,zc),w*.74,h*.47,_book_region(tile),Vector3(0,-PI*.5,0))
-   z+=w+.010
-   if z>.39:break
- _box(p+Vector3(-.255,.35,0),Vector3(.05,.46,.91),mats.wood,.02)
+   _printed_quad(p+Vector3(front-.0024,base+h*.53,zc),w*.75,h*.53,_book_region(tile),Vector3(0,-PI*.5,0))
+   z+=w+.009
+   if z>.27:break
+  # The remaining shelf space contains a small set of horizontal volumes,
+  # arranged by hand rather than filling the whole shelf uniformly.
+  var rz=minf(z+.073,.36)
+  for k in range(2 if row!=1 else 3):
+   var h=.032;var col:Material=mats.bedroom_book[(row+k+2)%mats.bedroom_book.size()]
+   _box(p+Vector3(-.103,base+.017+k*.035,rz),Vector3(.29,h,.143),mats.bedroom_paper,.003)
+   for sign_ in [-1.,1.]:_box(p+Vector3(-.103,base+.017+k*.035+sign_*h*.5,rz),Vector3(.305,.004,.152),col,.0015)
+   _box(p+Vector3(-.251,base+.017+k*.035,rz),Vector3(.012,h+.009,.152),col,.004)
+ low_quality=old_quality
+ _box(p+Vector3(-.255,.35,0),Vector3(.05,.46,.91),wood,.02)
  for z in [-.235,.235]:
-  _box(p+Vector3(-.286,.35,z),Vector3(.017,.34,.39),mats.wood_dark,.01)
-  _box(p+Vector3(-.30,.35,z),Vector3(.018,.28,.33),mats.wood_light,.008)
-  _cyl(p+Vector3(-.325,.35,z*.52),.029,.035,mats.gold,Vector3(0,0,PI*.5))
+  _box(p+Vector3(-.286,.35,z),Vector3(.017,.34,.39),edge,.010)
+  _box(p+Vector3(-.30,.35,z),Vector3(.018,.28,.33),panel,.009)
+  _cyl(p+Vector3(-.325,.35,z*.52),.021,.028,mats.bedroom_metal,Vector3(0,0,PI*.5))
  _floor_proxy(p+Vector3(-.024,1.08,0),Vector3(.48,2.16,1.08))
 
 func _wardrobe()->void:
  var p=Vector3(1.75,0.,1.13)
- _box(p+Vector3(0,.99,.09),Vector3(1.04,1.91,.74),mats.wood_dark,.032)
+ var wood:Material=mats.bedroom_wood;var edge:Material=mats.bedroom_edge;var panel:Material=mats.bedroom_panel
+ _box(p+Vector3(0,.99,.09),Vector3(1.04,1.91,.74),wood,.032)
  for x in [-.53,.53]:
-  _box(p+Vector3(x,.99,.09),Vector3(.105,1.91,.77),mats.wood,.022)
- _box(p+Vector3(0,.105,-.30),Vector3(1.02,.13,.09),mats.wood_light,.015)
+  _box(p+Vector3(x,.99,.09),Vector3(.105,1.91,.77),edge,.022)
+  # Visible end panels read as joinery, not plain veneer slabs.
+  var sg=signf(x)
+  for z in [-.19,.36]:_box(p+Vector3(x+sg*.052,1.04,z),Vector3(.016,1.69,.035),wood,.006)
+  for y in [.205,1.865]:_box(p+Vector3(x+sg*.052,y,.09),Vector3(.016,.039,.59),wood,.006)
+  _box(p+Vector3(x+sg*.049,1.04,.09),Vector3(.013,1.56,.50),panel,.014)
+ _box(p+Vector3(0,.105,-.30),Vector3(1.02,.13,.09),edge,.015)
  for x in [-.24,.24]:
-  _box(p+Vector3(x,1.01,-.30),Vector3(.455,1.76,.10),mats.wood,.025)
-  _box(p+Vector3(x,1.01,-.36),Vector3(.37,1.56,.035),mats.wood_dark,.012)
-  _box(p+Vector3(x,1.01,-.384),Vector3(.31,1.48,.022),mats.wood_light,.010)
-  _box(p+Vector3(x*.22,1.04,-.415),Vector3(.035,.14,.05),mats.gold,.012)
- _box(p+Vector3(0,1.955,.09),Vector3(1.04,.10,.79),mats.wood,.023)
+  _box(p+Vector3(x,1.01,-.30),Vector3(.455,1.76,.10),wood,.025)
+  _box(p+Vector3(x,1.01,-.36),Vector3(.37,1.56,.035),edge,.012)
+  for y in [.61,1.40]:
+   _box(p+Vector3(x,y,-.384),Vector3(.31,.72,.022),panel,.010)
+   _box(p+Vector3(x,y,-.398),Vector3(.272,.67,.011),wood,.008)
+  var hx=x*.22
+  for dy in [-.052,.052]:_cyl(p+Vector3(hx,1.04+dy,-.415),.015,.015,mats.bedroom_metal,Vector3(PI*.5,0,0))
+  _pipe(p+Vector3(hx,1.092,-.421),p+Vector3(hx,1.067,-.442),.008,mats.bedroom_metal)
+  _pipe(p+Vector3(hx,1.067,-.442),p+Vector3(hx,1.013,-.442),.008,mats.bedroom_metal)
+  _pipe(p+Vector3(hx,1.013,-.442),p+Vector3(hx,.988,-.421),.008,mats.bedroom_metal)
+  _box(p+Vector3(hx,.92,-.412),Vector3(.025,.037,.006),mats.bedroom_metal,.004)
+ _box(p+Vector3(0,1.955,.09),Vector3(1.04,.10,.79),edge,.023)
  for x in [-.43,.43]:
-  for z in [-.21,.38]:_cyl(p+Vector3(x,.05,z),.055,.10,mats.wood_dark)
+  for z in [-.21,.38]:_cyl(p+Vector3(x,.05,z),.055,.10,edge)
  _floor_proxy(p+Vector3(0,1.,.09),Vector3(1.06,2.00,.82))
 
 func _rug()->void:
@@ -850,16 +876,9 @@ func _curtain(side:float)->void:
  _cyl(Vector3(side*.80,1.19,-1.65),.019,.063,mats.gold,Vector3.ZERO,.011)
 
 func _clock()->void:
- # Bakelite wall clock, true dial and rotating hands, visible from bed and desk.
+ # Real printed dial and stepped Art Deco rim; existing time hands unchanged.
  var p=Vector3(-1.46,1.86,-1.825)
- _cyl(p,.225,.064,mats.wood_dark,Vector3(PI*.5,0,0))
- _cyl(p+Vector3(0,0,.037),.198,.022,mats.paper,Vector3(PI*.5,0,0))
- _torus(p+Vector3(0,0,.05),.206,.013,mats.gold,Vector3(PI*.5,0,0))
- for i in range(12):
-  var a=i*TAU/12.
-  var c=Vector3(sin(a)*.169,cos(a)*.169,.052)
-  _box(p+c,Vector3(.013,.031,.007),mats.dark,.002,Vector3(0,0,-a))
-  if i%3==0:_sign(str(12 if i==0 else i),p+Vector3(sin(a)*.128,cos(a)*.128,.058),.022,Color("463631"))
+ _bedroom_model("res://assets/nightshift/apartment/bedroom/bedroom_clock.glb",p,"BedroomClockAuthored")
  minute_hand=_hand(p+Vector3(0,0,.062),.148,.015,mats.dark)
  hour_hand=_hand(p+Vector3(0,0,.071),.100,.021,mats.dark)
  second_hand=_hand(p+Vector3(0,0,.082),.168,.006,mats.red)
@@ -971,12 +990,14 @@ func _detail()->void:
  # Bedside table with drawer, enamel mug, little potted geranium and
  # space for the actual daily newspaper; wall art printed on physical backing.
  var p=Vector3(-1.75,0,1.25)
- _box(p+Vector3(0,.51,0),Vector3(.67,.065,.62),mats.wood,.023)
+ _box(p+Vector3(0,.51,0),Vector3(.67,.065,.62),mats.bedroom_wood,.023)
+ _box(p+Vector3(0,.478,0),Vector3(.65,.022,.59),mats.bedroom_edge,.010)
  for x in [-.275,.275]:
   for z in [-.24,.24]:_pipe(p+Vector3(x,.51,z),p+Vector3(x*.94,.03,z*.94),.034,mats.wood_dark)
  _box(p+Vector3(0,.39,0),Vector3(.59,.19,.52),mats.wood_dark,.017)
- _box(p+Vector3(0,.39,.273),Vector3(.55,.16,.045),mats.wood_light,.015)
- _handle(p+Vector3(0,.39,.306),.16)
+ _box(p+Vector3(0,.39,.273),Vector3(.55,.16,.045),mats.bedroom_edge,.015)
+ _box(p+Vector3(0,.39,.299),Vector3(.49,.12,.012),mats.bedroom_panel,.007)
+ _bedroom_pull(p+Vector3(0,.39,.311),.16)
  _floor_proxy(p+Vector3(0,.27,0),Vector3(.69,.56,.64))
  var mug=p+Vector3(.17,.604,.05)
  _cyl(mug,.047,.12,mats.ceramic,Vector3.ZERO,.059)
@@ -1124,19 +1145,11 @@ func _dressing()->void:
  # vent grilles, contrast badge and speaker controls.
  var desk=Vector3(.02,0.,-1.42)
  _box(desk+Vector3(.15,.816,.224),Vector3(.22,.009,.17),mats.blue_enamel,.012)
- _pipe(desk+Vector3(.15,.847,.175),desk+Vector3(.16,.836,.10),.004,mats.rubber)
- _pipe(desk+Vector3(.16,.836,.1),desk+Vector3(.07,.824,-.07),.004,mats.rubber)
- _pipe(desk+Vector3(.07,.824,-.07),desk+Vector3(-.04,.825,-.28),.004,mats.rubber)
  for i in range(3):
   var p=desk+Vector3(-.545,.825+i*.014,-.19+.007*i)
   _box(p,Vector3(.088,.012,.097),mats.dark,.003,Vector3(0,.08*i,0))
   _box(p+Vector3(0,.007,.012),Vector3(.082,.002,.039),mats.paper,.002,Vector3(0,.08*i,0))
   _box(p+Vector3(0,.008,-.029),Vector3(.050,.002,.026),mats.iron,.002)
- var crt=desk+Vector3(-.25,.80,0)
- for i in range(6):
-  _box(crt+Vector3(0,.568,-.015-i*.028),Vector3(.31,.006,.009),mats.rubber,.002)
- _box(crt+Vector3(-.184,.161,.196),Vector3(.077,.024,.004),mats.blue_enamel,.002)
- _box(crt+Vector3(-.184,.161,.199),Vector3(.055,.007,.002),mats.paper,.001)
  # Real white electrical outlet and braided lead on the wall under the desk.
  var socket=Vector3(.92,.31,-1.853)
  _box(socket,Vector3(.12,.12,.028),mats.cream_enamel,.012)
@@ -1156,10 +1169,6 @@ func _dressing()->void:
   _box(clock+Vector3(sin(a)*.053,cos(a)*.053,.035),Vector3(.005,.010,.003),mats.dark,.001,Vector3(0,0,-a))
  _box(clock+Vector3(-.01,.016,.038),Vector3(.008,.045,.002),mats.dark,.001,Vector3(0,0,.5))
  _box(clock+Vector3(.016,.006,.040),Vector3(.041,.006,.002),mats.dark,.001,Vector3(0,0,.33))
- # Stitched blanket; piping, folded edge and broad striping register in close-up.
- var bed=Vector3(-1.65,0.,-.21)
- for x in [-.47,.47]:
-  _box(bed+Vector3(x,.723,-.34),Vector3(.015,.042,.25),mats.quilt_edge,.006)
  # Natural dresser top: small suitcase with handle and reinforced corners.
  var suitcase=Vector3(1.75,2.07,1.15)
  _box(suitcase,Vector3(.77,.14,.53),mats.mahogany,.035)
@@ -1192,26 +1201,26 @@ func _hanging_coat(p:Vector3)->void:
 
 func _yard()->void:
  # Real foreground court, paving, asphalt street, opposite apartment houses.
- _box(Vector3(0,-2.14,-11.8),Vector3(58,.20,30.),mats.earth,.032)
- _box(Vector3(0,-2.012,-3.9),Vector3(54,.07,2.6),mats.sidewalk,.012)
+ _box(Vector3(0,-2.14,-11.8),Vector3(58,.20,30.),mats.ext_soil,.032)
+ _box(Vector3(0,-2.012,-3.9),Vector3(54,.07,2.6),mats.ext_walk_strip,.012)
  _box(Vector3(0,-2.045,-8.25),Vector3(58,.13,4.10),mats.street_asphalt,.018)
- _box(Vector3(0,-1.988,-11.25),Vector3(58,.07,1.78),mats.sidewalk,.012)
+ _box(Vector3(0,-1.988,-11.25),Vector3(58,.07,1.78),mats.ext_walk_strip,.012)
  for x in range(-28,29):
-  _box(Vector3(x,-1.959,-6.12),Vector3(.97,.16,.22),mats.plaster,.012)
-  _box(Vector3(x,-1.959,-10.38),Vector3(.97,.16,.22),mats.plaster,.012)
+  _box(Vector3(x,-1.959,-6.12),Vector3(.97,.16,.22),mats.ext_curb,.012)
+  _box(Vector3(x,-1.959,-10.38),Vector3(.97,.16,.22),mats.ext_curb,.012)
   _box(Vector3(x,-1.939,-11.25),Vector3(.96,.036,1.40),mats.sidewalk,.008)
   if x%2==0:
    _box(Vector3(x,-1.973,-8.24),Vector3(.73,.006,.055),mats.rug_cream,.002)
  for side in [-1.,1.]:
-  _box(Vector3(side*4.8,-1.99,-5.22),Vector3(8.15,.095,.85),mats.earth,.015)
+  _box(Vector3(side*4.8,-1.99,-5.22),Vector3(8.15,.095,.85),mats.ext_soil,.015)
   for i in range(10):
    _box(Vector3(side*(.81+i*.77),-1.93,-4.78),Vector3(.72,.125,.10),mats.base_plaster,.008)
   for i in range(3):
-   _street_tree(Vector3(side*(3.75+i*2.85),-1.91,-5.18-rng.randf_range(0.,.42)),2.42+rng.randf_range(.15,.55),i+int(side))
+   ExteriorArt.trunk(self,Vector3(side*(3.75+i*2.85),-1.91,-5.30-.10*i),2.60+.12*i,i+int(side))
  # Inset windows, sills, projecting cornices, corner pilasters and balcony rails.
- _street_house(Vector3(0.,-1.98,-14.5),8.65,2,mats.face_ochre,0)
- _street_house(Vector3(-8.65,-1.98,-16.3),7.75,3,mats.face_sage,1)
- _street_house(Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
+ ExteriorArt.house(self,Vector3(0.,-1.98,-14.5),8.65,2,mats.face_ochre,0)
+ ExteriorArt.house(self,Vector3(-8.65,-1.98,-16.3),7.75,3,mats.face_sage,1)
+ ExteriorArt.house(self,Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
  # Extend the actual street around both side sightlines. No empty horizon
  # from an oblique eye position by the sill; low-detail real depth behind.
  for side in [-1.,1.]:
@@ -1221,9 +1230,7 @@ func _yard()->void:
   _distant_house(Vector3(side*21.2,-1.98,-19.2),7.1,4,mats.face_cream)
   for i in range(3):
    var px=side*(12.0+i*4.2)
-   _pipe(Vector3(px,-1.91,-8.1),Vector3(px+.09,.08,-8.1),.072,mats.street_bark)
-   for j in range(3):
-    _piece(_crown_mesh(j+1),mats.street_leaf[(i+j)%5],Vector3(px-.28+j*.29,.17+.18*j,-8.12+.15*j),Vector3(0,.8*j,0),Vector3(.88,1.24,.93))
+   ExteriorArt.trunk(self,Vector3(px,-1.91,-8.1),2.80+.20*i,i+int(side))
  _box(Vector3(-5.3,1.1,-21.9),Vector3(10.0,6.1,2.1),mats.face_sage,.035)
  _box(Vector3(-5.3,4.24,-21.9),Vector3(10.30,.16,2.3),mats.wood_dark,.020)
  _box(Vector3(6.6,1.4,-23.1),Vector3(9.0,6.7,2.0),mats.face_cream,.032)
@@ -1232,12 +1239,12 @@ func _yard()->void:
   _facade_window(Vector3(-8.9+i*1.78,3.10,-20.71),i+58)
   _facade_window(Vector3(3.2+i*1.68,3.65,-22.0),i+91)
  _box(Vector3(0,-1.935,-12.26),Vector3(2.1,.055,2.0),mats.sidewalk,.012)
- _street_bench(Vector3(1.4,-1.926,-4.50))
- _street_bench(Vector3(-4.3,-1.934,-11.1))
- _street_lantern(Vector3(-2.0,-1.900,-6.0),3.7)
- _street_lantern(Vector3(5.1,-1.90,-10.77),3.45)
- _street_lantern(Vector3(-7.3,-1.90,-10.77),3.7)
- _street_car(Vector3(-2.7,-1.965,-9.27))
+ ExteriorArt.bench(self,Vector3(1.4,-1.976,-4.50))
+ ExteriorArt.bench(self,Vector3(-4.3,-1.925,-11.1))
+ ExteriorArt.lantern(self,Vector3(-2.0,-1.900,-6.0),3.7)
+ ExteriorArt.lantern(self,Vector3(5.1,-1.90,-10.77),3.45)
+ ExteriorArt.lantern(self,Vector3(-7.3,-1.90,-10.77),3.7)
+ ExteriorArt.car(self,Vector3(-2.7,-1.98,-9.27))
  for i in range(7):
   _box(Vector3(2.40,-1.974,-9.75+i*.48),Vector3(.66,.004,.26),mats.trim,.002)
  for side in [-1.,1.]:
@@ -1245,56 +1252,8 @@ func _yard()->void:
   _cyl(pos+Vector3(0,.26,0),.19,.47,mats.base_plaster,Vector3.ZERO,.23)
   _torus(pos+Vector3(0,.49,0),.23,.019,mats.wood_dark)
   _cyl(pos+Vector3(0,.475,0),.192,.02,mats.earth)
-  for i in range(4):
-   var a=i*TAU/4.
-   _ellipsoid(pos+Vector3(.11*cos(a),.58,.11*sin(a)),Vector3(.22,.18,.18),mats.street_leaf[i])
- for i in range(16):
-  var x=-4.5+float(i)*.56
-  if absf(x)<1.07:continue
-  var p=Vector3(x,-1.84,-5.49)
-  _ellipsoid(p+Vector3(0,.10,0),Vector3(.31,.32,.34),mats.street_leaf[i%5])
-  for j in range(3):
-   var a=j*TAU/3.+i
-   var flower=p+Vector3(.105*cos(a),.25+.025*j,.105*sin(a))
-   _pipe(p+Vector3(0,.04,0),flower,.007,mats.green)
-   _ellipsoid(flower,Vector3(.094,.06,.094),mats.red if (i+j)%3==0 else mats.rug_cream)
-
-func _street_house(p:Vector3,w:float,floors:int,facade:Material,id:int)->void:
- var height=2.58*float(floors)
- _box(p+Vector3(0,height*.5+0.20,-.77),Vector3(w,height+.4,1.35),facade,.035)
- _box(p+Vector3(0,.31,.06),Vector3(w+.056,.62,.20),mats.base_plaster,.025)
- _box(p+Vector3(0,.65,.16),Vector3(w+.12,.10,.36),mats.trim,.014)
- for x in [-w*.5+.11,w*.5-.11]:
-  _box(p+Vector3(x,height*.53,.008),Vector3(.21,height-.60,.22),mats.face_cream,.020)
- for floor in range(floors):
-  var y=1.60+floor*2.58
-  _box(p+Vector3(0,y-.96,.03),Vector3(w+.06,.095,.255),mats.face_cream,.012)
-  for col in range(5):
-   var x=(float(col)-2.)*(w-.92)/5.
-   if col==2 and floor==0 and id==0:continue
-   var win=p+Vector3(x,y,.10)
-   _facade_window(win,id*37+floor*11+col)
-   if (col==1 or col==3) and floor>0 and (id==0 or (floor+id)%2==0):
-    _balcony(win)
- _box(p+Vector3(0,height+.39,.05),Vector3(w+.19,.18,.35),mats.face_cream,.018)
- _box(p+Vector3(0,height+.57,-.76),Vector3(w+.28,.23,1.70),mats.wood_dark,.025)
- for i in range(3):
-  var x=(-1+i)*w*.29
-  _box(p+Vector3(x,height+.78,-.77),Vector3(.36,.31,.50),mats.brick,.024)
-  _box(p+Vector3(x,height+.95,-.77),Vector3(.47,.08,.61),mats.base_plaster,.018)
- if id==0:
-  var entry=p+Vector3(0,.96,.20)
-  _box(entry,Vector3(1.37,1.95,.22),mats.street_shadow,.025)
-  _box(entry+Vector3(0,0,.13),Vector3(1.10,1.82,.12),mats.green,.018)
-  for x in [-.31,.31]:
-   _box(entry+Vector3(x,.11,.203),Vector3(.46,1.33,.042),mats.wood_dark,.010)
-   _box(entry+Vector3(x,.15,.228),Vector3(.35,1.10,.025),mats.wood,.012)
-  for x in [-.065,.065]:_box(entry+Vector3(x,.04,.255),Vector3(.040,.20,.035),mats.gold,.007)
-  _box(entry+Vector3(0,1.14,.28),Vector3(1.65,.17,.88),mats.base_plaster,.028)
-  for x in [-.67,.67]:_pipe(entry+Vector3(x,.53,.24),entry+Vector3(x,1.12,.62),.023,mats.street_rail)
-  _box(p+Vector3(0,.10,.43),Vector3(1.55,.18,.66),mats.base_plaster,.019)
-  _box(entry+Vector3(-.87,.59,.19),Vector3(.18,.25,.026),mats.blue_enamel,.009)
-  _sign("12",entry+Vector3(-.87,.59,.209),.10,Color("f1e7cf"))
+ ExteriorArt.vegetation(self)
+ ExteriorArt.contact(self)
 
 # Distant facade LOD: actual recessed panels and projecting sills with
 # reduced small mouldings, maintaining material-batched geometry.
@@ -1337,112 +1296,6 @@ func _facade_window(p:Vector3,seed:int)->void:
  if posmod(seed,5)==0:
   _box(p+Vector3(.27,-.54,.18),Vector3(.22,.18,.16),mats.pottery,.009)
   _ellipsoid(p+Vector3(.27,-.37,.19),Vector3(.26,.26,.23),mats.street_leaf[2])
-
-func _balcony(p:Vector3)->void:
- _box(p+Vector3(0,-.76,.48),Vector3(1.13,.14,.81),mats.base_plaster,.022)
- for x in [-.49,.49]:
-  for z in [.21,.78]:_pipe(p+Vector3(x,-.69,z),p+Vector3(x,-.05,z),.022,mats.street_rail)
-  _pipe(p+Vector3(x,-.05,.20),p+Vector3(x,-.05,.78),.025,mats.street_rail)
- for i in range(6):
-  var x=-.42+i*.168
-  _pipe(p+Vector3(x,-.68,.78),p+Vector3(x,-.06,.78),.017,mats.street_rail)
- _pipe(p+Vector3(-.53,-.05,.78),p+Vector3(.53,-.05,.78),.026,mats.street_rail)
- _pipe(p+Vector3(-.53,-.65,.78),p+Vector3(.53,-.65,.78),.021,mats.street_rail)
-
-func _crown_vertex(u:float,v:float,seed:int)->Vector3:
- var a=u*TAU
- var b=v*PI
- var r=.50*(1.+.13*sin(3.*a+float(seed)*.66)*sin(b)+.082*cos(5.*a+2.8*b+float(seed))*sin(b))
- var y=.5*cos(b)+.048*sin(2.*a+float(seed))*sin(b)*sin(b)
- return Vector3(cos(a)*sin(b)*r,y,sin(a)*sin(b)*r)
-
-func _crown_mesh(seed:int)->ArrayMesh:
- # Six deterministic, irregular crown meshes, broad curved silhouettes.
- var key="crown_"+str(seed)
- if mesh_cache.has(key):return mesh_cache[key]
- var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- var ns=12
- var nr=7
- for i in range(ns):
-  for j in range(nr):
-   for off in [Vector2(0,0),Vector2(1,1),Vector2(1,0),Vector2(0,0),Vector2(0,1),Vector2(1,1)]:
-    var u=(float(i)+off.x)/float(ns)
-    var v=(float(j)+off.y)/float(nr)
-    var p=_crown_vertex(u,v,seed)
-    st.set_uv(Vector2(u,v))
-    st.set_normal(p.normalized())
-    st.add_vertex(p)
- st.generate_tangents()
- var mesh=st.commit();mesh_cache[key]=mesh
- return mesh
-
-func _street_tree(p:Vector3,h:float,seed:int)->void:
- var top=p+Vector3(.11,h*.81,-.08)
- _pipe(p,top,.09,mats.street_bark)
- for i in range(5):
-  var a=float(i)*TAU/5.+float(seed)*.82
-  var limb=p+Vector3(cos(a)*h*.24,h*(.60+.045*i),sin(a)*h*.24)
-  _pipe(p+Vector3(.035,h*.43,0),limb,.039,mats.street_bark)
-  _pipe(limb,limb+Vector3(cos(a)*.10,h*.13,sin(a)*.10),.021,mats.street_bark)
-  for j in range(3):
-   var ang=a+j*2.1
-   var offset=Vector3(cos(ang)*h*.115,h*.09+float(j)*h*.045,sin(ang)*h*.115)
-   var clump=limb+offset
-   _piece(_crown_mesh(posmod(seed+i+j,6)),mats.street_leaf[posmod(seed+i+j,5)],clump,Vector3(.09*j,a,.12),Vector3(h*.37,h*.33,h*.39))
-   for k in range(5):
-    var leaf_angle=ang+float(k)*TAU/5.
-    var leaf_pos=clump+Vector3(sin(leaf_angle)*h*.105,h*.043*(k%3),cos(leaf_angle)*h*.105)
-    _piece(_leaf_mesh(),mats.street_leaf[posmod(seed+i+j+k,5)],leaf_pos,Vector3(-.42+.18*k,leaf_angle,.3*sin(leaf_angle)),Vector3(h*.125,h*.1,h*.14))
- for j in range(3):
-  var a=float(j)*TAU/3.
-  _piece(_crown_mesh(posmod(seed+j+2,6)),mats.street_leaf[posmod(seed+j,5)],top+Vector3(cos(a)*h*.12,h*.10,sin(a)*h*.1),Vector3(.13*j,a,.22*j),Vector3(h*.37,h*.33,h*.40))
-
-func _street_bench(p:Vector3)->void:
- for dx in [-.55,.55]:
-  _box(p+Vector3(dx,.24,0),Vector3(.105,.47,.29),mats.base_plaster,.024)
-  _pipe(p+Vector3(dx,.38,.16),p+Vector3(dx,.83,.18),.036,mats.street_rail)
- for j in range(4):
-  _box(p+Vector3(0,.49,-.19+j*.105),Vector3(1.35,.047,.09),mats.wood,.012)
- for j in range(3):
-  _box(p+Vector3(0,.64+j*.093,.18),Vector3(1.35,.075,.045),mats.wood,.011)
-
-func _street_lantern(p:Vector3,h:float)->void:
- _cyl(p+Vector3(0,.18,0),.115,.36,mats.street_rail,Vector3.ZERO,.080)
- _cyl(p+Vector3(0,h*.50,0),.055,h,mats.street_rail,Vector3.ZERO,.042)
- _pipe(p+Vector3(0,h-.06,0),p+Vector3(.34,h+.05,0),.032,mats.street_rail)
- _pipe(p+Vector3(.34,h+.05,0),p+Vector3(.66,h-.035,0),.025,mats.street_rail)
- _box(p+Vector3(.74,h-.04,0),Vector3(.38,.09,.19),mats.street_rail,.025)
- _box(p+Vector3(.74,h-.095,0),Vector3(.29,.033,.15),mats.street_lit,.012)
- var practical=OmniLight3D.new()
- practical.position=p+Vector3(.74,h-.17,0)
- practical.omni_range=4.8
- practical.omni_attenuation=1.4
- practical.light_color=Color("ffc58c")
- practical.light_cull_mask=2
- practical.shadow_enabled=false
- add_child(practical);street_lights.append(practical)
-
-func _street_car(p:Vector3)->void:
- # Compact four-door saloon viewed in profile, with modeled pillar and trim.
- _box(p+Vector3(0,.34,0),Vector3(3.57,.52,1.46),mats.car_paint,.12)
- _box(p+Vector3(0,.19,0),Vector3(3.28,.19,1.37),mats.car_tire,.052)
- _box(p+Vector3(-.07,.75,0),Vector3(1.94,.45,1.27),mats.car_windows,.11)
- _box(p+Vector3(-.10,1.005,0),Vector3(1.96,.14,1.36),mats.car_paint,.065)
- for z in [-.686,.686]:
-  for x in [-.95,-.06,.85]:
-   _box(p+Vector3(x,.755,z),Vector3(.065,.48,.055),mats.car_paint,.012,Vector3(0,0,-.13 if x<-.5 else (.14 if x>.5 else 0.)))
-  for x in [-.46,.42]:
-   _box(p+Vector3(x,.565,z),Vector3(.17,.032,.035),mats.car_trim,.007)
-  _box(p+Vector3(0,.29,z),Vector3(3.30,.035,.035),mats.car_trim,.010)
-  for x in [-1.10,1.13]:
-   _cyl(p+Vector3(x,.30,z),.315,.17,mats.car_tire,Vector3(PI*.5,0,0))
-   _cyl(p+Vector3(x,.30,z+signf(z)*.091),.208,.024,mats.car_trim,Vector3(PI*.5,0,0))
-   _cyl(p+Vector3(x,.30,z+signf(z)*.108),.057,.018,mats.wood_dark,Vector3(PI*.5,0,0))
- for side in [-1.,1.]:
-  _box(p+Vector3(side*1.80,.24,0),Vector3(.14,.11,1.43),mats.car_trim,.021)
-  for z in [-.46,.46]:
-   _box(p+Vector3(side*1.797,.46,z),Vector3(.035,.13,.22),mats.car_tail if side<0. else mats.car_glass,.014)
- _box(p+Vector3(1.80,.42,0),Vector3(.034,.12,.66),mats.street_rail,.009)
 
 func _lighting()->void:
  var world=WorldEnvironment.new()

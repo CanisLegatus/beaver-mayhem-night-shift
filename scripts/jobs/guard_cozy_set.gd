@@ -53,6 +53,7 @@ func setup_keeper_details(set_mesh:Node3D)->void:
  var asset:=load("res://assets/jobs/guard/keeper-dressing-r12.glb") as PackedScene
  keeper_details=asset.instantiate() as Node3D
  keeper_details.name="KeeperLivedInDetails";add_child(keeper_details)
+ preload("res://scripts/nightshift/evocorp_print.gd").replace_surface(keeper_details,"R12 print atlas",preload("res://assets/nightshift/branding/keeper_paper_evocorp.png"))
  var wall_glass:=keeper_details.find_child("WallLampGlass",true,false) as MeshInstance3D
  if wall_glass:
   wall_bulb=wall_glass.get_active_material(0).duplicate() as StandardMaterial3D

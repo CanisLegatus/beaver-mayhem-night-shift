@@ -3,6 +3,7 @@ extends Node3D
 ## never either player's hidden hand, and never changes the game state.
 const Tray=preload("res://assets/jobs/guard/keeper-durak-tray.glb")
 const Rules=preload("res://scripts/minigames/guard_durak_rules.gd")
+const PrintedCard=preload("res://scripts/cards/spatial/card_visual_3d.gd")
 const LOCATION:=Vector3(1.65,.410,-2.25)
 const DOG_SEAT:=Vector3(2.20,.028,-2.25)
 const PLAYER_EYE:=Vector3(.92,1.23,-2.25)
@@ -63,19 +64,13 @@ static func slot_offset(i:int)->float:return TRACK_Z[clampi(i,0,5)]
 func _card(id:int)->MeshInstance3D:
  var mesh:=MeshInstance3D.new()
  mesh.name="PlayedCard_%d"%id
- mesh.mesh=stock_mesh
- mesh.material_override=stock_material
- var face:=Label3D.new();face.shaded=true
- face.text=Rules.name_card(id)
- face.font_size=42
- face.pixel_size=.0076
- face.outline_size=0
- face.modulate=Color("#6a302a") if Rules.suit(id) in [1,2] else Color("#211a14")
- face.position=Vector3(0.,.016,.005)
- face.rotation_degrees.x=-90.
- mesh.add_child(face)
+ # The 36-card deck uses a different suit order and ranks 6..A.
+ const SUIT_TO_PRINT:=[2,3,1,0]
+ var rank:int=id%9+6
+ var face_id:int=SUIT_TO_PRINT[id/9]*13+(0 if rank==14 else rank-1)
+ mesh.mesh=PrintedCard._mesh(face_id)
  add_child(mesh)
- mesh.scale=Vector3.ONE*.039
+ mesh.scale=Vector3.ONE*.045
  mesh.rotate_y(PI/2.)
  return mesh
 

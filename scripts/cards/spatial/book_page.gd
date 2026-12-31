@@ -1,5 +1,6 @@
 extends Control
 ## Canvas drawn solely into a SubViewport attached to real paper, not onscreen UI.
+const Brand=preload("res://scripts/nightshift/evocorp_print.gd")
 const Face=preload("res://scripts/cards/shared/card_face.gd")
 const W=960
 const H=1024
@@ -139,6 +140,7 @@ func _draw_notebook(f:Font)->void:
 		draw_string(hand,Vector2(185,350),"БЛОКНОТ",HORIZONTAL_ALIGNMENT_LEFT,-1,62,ink)
 		draw_string(hand,Vector2(185,435),"ПЕРЕСМЕНКИ",HORIZONTAL_ALIGNMENT_LEFT,-1,53,ink)
 		draw_string(hand,Vector2(185,500),"КПП • Палыч",HORIZONTAL_ALIGNMENT_LEFT,-1,34,ink)
+		Brand.draw_stamp(self,Vector2(690,807),108.,true)
 		return
 	draw_rect(Rect2(0,0,W,H),Color("#efe8d2"))
 	draw_line(Vector2(34,80),Vector2(34,948),Color("#b87972"),2.)
@@ -164,6 +166,7 @@ func _draw():
 			draw_string(notebook_font,Vector2(W-270,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 			draw_line(Vector2(M,958),Vector2(W-M,958),Color("#a8b7b3"))
 			draw_string(notebook_font,Vector2(M,994),"%d / %d"%[number+1,count],HORIZONTAL_ALIGNMENT_LEFT,-1,26,INK)
+			Brand.draw_stamp(self,Vector2(172,965),72.,false,1.,true)
 			draw_string(notebook_font,Vector2(W-290,994),"А−",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
 			draw_string(notebook_font,Vector2(W-174,994),"А+",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
 			draw_string(notebook_font,Vector2(W-72,994),"★" if marked else "☆",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
@@ -198,9 +201,12 @@ func _draw():
 				var c=ACC if row.kind in ["link","heading","exercise"] else INK
 				draw_string(f,Vector2(M,y+int(row.px)),row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,row.px,c)
 			y+=row.height
-	if cover_only:return
+	if cover_only:
+		if newsprint:Brand.draw_stamp(self,Vector2(W-228,965),72.,false,1.,true)
+		return
 	draw_line(Vector2(M,958),Vector2(W-M,958),Color("#b09e7c"))
 	draw_string(f,Vector2(M,994),"%d / %d"%[number+1,count],HORIZONTAL_ALIGNMENT_LEFT,-1,26,INK)
+	Brand.draw_stamp(self,Vector2(172,965),72.,false,1.,true)
 	draw_string(f,Vector2(W-290,994),"А−",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
 	draw_string(f,Vector2(W-174,994),"А+",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
 	draw_string(f,Vector2(W-72,994),"★" if marked else "☆",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)

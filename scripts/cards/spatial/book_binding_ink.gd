@@ -1,6 +1,7 @@
 extends Control
 ## One atlas per owned volume, drawn once. Lettering occupies UVs of the actual
 ## leather mesh surface; there are no Label3D nodes, billboard or raised title planes.
+const Brand=preload("res://scripts/nightshift/evocorp_print.gd")
 const W=1024
 const H=1024
 const FRONT=Rect2(4,4,504,752)
@@ -76,6 +77,10 @@ func _draw():
 		_centered(FRONT,imprint,21,FRONT.end.y-65)
 	_centered(BACK,title,34,BACK.position.y+BACK.size.y*.32)
 	_centered(BACK,"BEAVER MAYHEM",24,BACK.end.y-72)
+	# Restrained publisher ink in the bottom outside corner of the back cover.
+	Brand.draw_stamp(self,BACK.end-Vector2(116,112),80.,true)
+	if cover==null:Brand.draw_stamp(self,FRONT.end-Vector2(116,112),80.,true)
+	else:Brand.draw_stamp(self,FRONT.position+Vector2(365,70),80.,true)
 	_centered(SPINE,title,55,SPINE.position.y+100)
 static func strip_labels(node:Node):
 	for child in node.get_children():

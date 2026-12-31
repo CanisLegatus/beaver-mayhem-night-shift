@@ -37,6 +37,7 @@ const GuardWeather=preload("res://scripts/jobs/guard_weather.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
 const GuardDurak=preload("res://scripts/minigames/guard_durak_panel.gd")
 const GuardCard=preload("res://assets/jobs/guard/keeper-card.glb")
+const PrintedCard=preload("res://scripts/cards/spatial/card_visual_3d.gd")
 const CardStore=preload("res://scripts/cards/shared/store.gd")
 const CARD_LIBRARY_AT:=Vector3(1.89,1.72,-1.035)
 const CARD_LIBRARY_TARGET:=Vector3(1.89,1.88,-1.135)
@@ -361,6 +362,7 @@ func _mount_checkin()->void:
   if original_face:original_face.hide()
   var face_art:Node3D=(load("res://assets/jobs/guard/fixtures/guard-checkin-r16.glb") as PackedScene).instantiate()
   face_art.name="GuardTimeclockHousing";checkin_terminal.add_child(face_art)
+  preload("res://scripts/nightshift/evocorp_print.gd").replace_surface(face_art,"Printed serial fascia",preload("res://assets/nightshift/branding/terminal_print_evocorp.png"))
   cozy.mark_room(face_art)
   for part:MeshInstance3D in face_art.find_children("*","MeshInstance3D",true,false):
    part.set_meta("guard_walk_collider",true)
@@ -880,22 +882,18 @@ func _ensure_card(card:int)->MeshInstance3D:
  var n:MeshInstance3D=card_nodes.get(card)
  if is_instance_valid(n):return n
  if keeper_card_stock:
-  n=MeshInstance3D.new();n.mesh=keeper_card_stock
-  n.material_override=card_mats.card
+  n=MeshInstance3D.new();n.mesh=PrintedCard._mesh(card);n.scale.z=CARD_D/1.4
   cards.add_child(n)
  else:
   n=_box(cards,Vector3.ZERO,Vector3(CARD_W,.024,CARD_D),card_mats.card)
- var tint:=Color("#951f26") if Rules.red(card) else Color("#171f1c")
- var rank_label:=_text(n,Vector3(-.20,.016,-.53),Rules.face(card),tint,.00335)
- rank_label.name="RankPlate";n.set_meta("rank_plate",rank_label)
- var suit_label:=_text(n,Vector3(.08,.016,.25),Rules.SHAPES[Rules.suit(card)],tint,.0087)
- if is_instance_valid(card_fill):
+ if keeper_card_stock:
   n.layers|=CARD_INK_LAYER
-  rank_label.layers|=CARD_INK_LAYER;suit_label.layers|=CARD_INK_LAYER
-  if card_font:rank_label.font=card_font;suit_label.font=card_font
-  rank_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;rank_label.position.x=-.415
-  rank_label.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-  suit_label.texture_filter=rank_label.texture_filter
+ else:
+  # The standalone original practice table preserves its historical UI.
+  var tint:=Color("#951f26") if Rules.red(card) else Color("#171f1c")
+  var rank_label:=_text(n,Vector3(-.20,.016,-.53),Rules.face(card),tint,.00335)
+  rank_label.name="RankPlate";n.set_meta("rank_plate",rank_label)
+  var suit_label:=_text(n,Vector3(.08,.016,.25),Rules.SHAPES[Rules.suit(card)],tint,.0087)
  card_nodes[card]=n
  return n
 
@@ -912,18 +910,21 @@ func _add_card(card:int,location:int,row:int,pos:Vector3,animate:bool,gap:=-1.0)
  elif not was_visible or not animate:n.position=pos
  elif n.position.distance_to(pos)>.04:create_tween().tween_property(n,"position",pos,.15).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
  n.set_meta("dealt",true);n.show()
- n.material_override=card_mats.selected if location==selected.x and row>=selected.y else card_mats.card
- var rank_label:Label3D=n.get_meta("rank_plate")
- # A long cascade exposes a thinner strip. Leave a margin above the
- # next raised card, sizing the whole rank+symbol to that exposed strip.
- var rank_scale:=.00335 if night.is_empty() else CARD_RANK_SCALE
- if gap>0.0:
-  var strip:=gap-.034
-  rank_label.pixel_size=minf(rank_scale,strip/(116.0 if night.is_empty() else 92.0))
-  rank_label.position.z=-CARD_D*.5+.010+strip*.5
- else:
-  rank_label.pixel_size=rank_scale
-  rank_label.position.z=-.53 if night.is_empty() else -.49
+ var picked:=location==selected.x and row>=selected.y
+ if keeper_card_stock:
+  n.set_surface_override_material(1,PrintedCard._selected if picked else null)
+ else:n.material_override=card_mats.selected if picked else card_mats.card
+ if not keeper_card_stock:
+  var rank_label:Label3D=n.get_meta("rank_plate")
+  # Historical practice mode only. Physical guard cards are UV-printed.
+  var rank_scale:=.00335
+  if gap>0.0:
+   var strip:=gap-.034
+   rank_label.pixel_size=minf(rank_scale,strip/116.0)
+   rank_label.position.z=-CARD_D*.5+.010+strip*.5
+  else:
+   rank_label.pixel_size=rank_scale
+   rank_label.position.z=-.53
  positions.append({"location":location,"row":row,"pos":pos})
 
 func _redraw_cards(animate:bool)->void:
@@ -2199,10 +2200,9 @@ func _sync_kit_deck_props()->void:
   if not is_instance_valid(prop) and shown:
    prop=Node3D.new();prop.name="PhysicalDeck_"+kind;space.add_child(prop)
    prop.position=Vector3(0,.808,-3.865) if kind=="solo" else Vector3(1.65,.447,-2.25)
-   var back:=_mat("#28465c",.88);var edge:=_mat("#ddd0b6",.88)
    for layer in 12:
-    var card:=MeshInstance3D.new();card.mesh=keeper_card_stock
-    card.material_override=back if layer==11 else edge;card.scale=Vector3(.080,.075,.080);card.position.y=.0013*layer;prop.add_child(card)
+    var card:=MeshInstance3D.new();card.mesh=PrintedCard._mesh(52)
+    card.scale=Vector3.ONE*.080;card.position.y=.00055*layer;prop.add_child(card)
    cozy.mark_room(prop);kit_deck_props[kind]=prop
   if is_instance_valid(prop):prop.visible=shown
 func open_table_kit(kind:String)->void:
@@ -2537,7 +2537,12 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   # The same chair supports two eye poses: natural world gaze and a short
   # forward lean above the felt. A slight tilt preserves the physical
   # orientation and shallow depth of the cards. The player's body stays put.
-  var lean:=Vector3(0.,.60 if kind=="multi" else .75,.035).rotated(Vector3.UP,angle)
+  # Fit both aspect ratios, conserving the surrounding control margins.
+  # At 20:9 the depth is limiting; at 16:9 avoid clipping the wide felt.
+  var aspect:=float(viewport.size.x)/maxf(1.,viewport.size.y)
+  var tan_half:=tan(deg_to_rad(51.0*.5))
+  var height:=maxf(.60 if kind=="multi" else .77,maxf(extent.y/(2.*tan_half*.88),extent.x/(2.*tan_half*maxf(aspect,1.)*.83))+.008)
+  var lean:=Vector3(0.,height,.025).rotated(Vector3.UP,angle)
   var eye:=center+lean
   var goal:=Transform3D(Basis.looking_at(center-eye,Vector3.UP),eye)
   card_spatial_offset=0.

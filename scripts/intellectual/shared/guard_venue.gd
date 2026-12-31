@@ -196,7 +196,7 @@ func _reframe_table()->void:
  var distance:=.25
  for i in 8:
   var p:=basis.inverse()*(bound.get_endpoint(i)-center)
-  distance=maxf(distance,p.z+maxf(absf(p.x)/(aspect*tan_half*.94),absf(p.y)/(tan_half*.82))+.035)
+  distance=maxf(distance,p.z+maxf(absf(p.x)/(aspect*tan_half*.95),absf(p.y)/(tan_half*.86))+.025)
  focus_pose=Transform3D(basis,center+direction*distance)
  _camera_focus(focus_pose,focus_fov)
 func _camera_focus(pose:Transform3D,lens:float)->void:
