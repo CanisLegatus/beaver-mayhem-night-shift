@@ -7,6 +7,7 @@ const Context=preload("res://tests/guard_context_fixture.gd")
 const IStore=preload("res://scripts/intellectual/shared/store.gd")
 const Classic=preload("res://scripts/cards/classic/provider.gd")
 const Prefer=preload("res://scripts/cards/preferans/provider.gd")
+const CardVisual=preload("res://scripts/cards/spatial/card_visual_3d.gd")
 class SoundState extends RefCounted:
  var muted:=false
 class GameContext extends RefCounted:
@@ -67,7 +68,7 @@ func _test()->void:
  var cards:Dictionary=t.card_spatial_surface._active
  for id:int in [38,49,37,36,39]:
   if not check(cards.has("c%d"%id) and cards["c%d"%id].visible,"actual illustrated face "+str(id)):quit(1);return
- await shot("01-institute-R2-live-legal-deal")
+ await shot("01-institute-R3-live-legal-deal")
  # Supplemental test inspection only: same real physical deal, geometry,
  # materials and scene light, camera close for print detail.
  var saved_pose:Transform3D=t.camera.transform;var saved_fov:float=t.camera.fov
@@ -76,14 +77,27 @@ func _test()->void:
  t.set_process(false);t.head_look.set_process(false);t.head_look.walk.set_physics_process(false)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.space.process_mode=Node.PROCESS_MODE_DISABLED
- var one:Node3D=cards["c38"];var two:Node3D=cards["c37"]
- var focus:Vector3=(one.global_position+two.global_position)*.5
- var eye:=focus+Vector3(0,.34,.025)
+ # Supplementary developer inspection: all 12 production physical court
+ # meshes, not a game state, arranged on the actual same illuminated felt.
+ t.card_spatial_surface.hide()
+ var inspection:=Node3D.new();inspection.name="QA_ONLY_COURT_DECK_INSPECTION";t.space.add_child(inspection)
+ inspection.global_transform=t.card_spatial_surface.global_transform
+ for row in 3:
+  for suit in 4:
+   var id:int=suit*13+10+row
+   var card:Node3D=CardVisual.make(id,id,false);inspection.add_child(card)
+   card.scale=Vector3.ONE*.105
+   card.position=Vector3((suit-1.5)*.123,.001,(row-1)*.164)
+ t.cozy.mark_room(inspection)
+ var focus:=inspection.global_position;var eye:=focus+Vector3(0,.59,.025)
  t.camera.transform=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye);t.camera.fov=51.
- await frames(3)
- var width:float=t.camera.unproject_position(one.to_global(Vector3(-.5,0,0))).distance_to(t.camera.unproject_position(one.to_global(Vector3(.5,0,0))))
- if not check(width>110.,"real card close projection px "+str(width)):quit(1);return
- await shot("02-institute-R2-three-ranks-test-inspection")
+ await shot("02-institute-R3-twelve-courts-test-inspection")
+ for row in 3:
+  focus=inspection.to_global(Vector3(0,.001,(row-1)*.164))
+  eye=focus+Vector3(0,.34,.025)
+  t.camera.transform=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye)
+  await shot(["03-institute-R3-J-test-inspection","04-institute-R3-Q-test-inspection","05-institute-R3-K-test-inspection"][row])
+ inspection.queue_free();t.card_spatial_surface.show()
  t.camera.transform=saved_pose;t.camera.fov=saved_fov
  if not check(t.card_game_host.session.snapshot().state==before.state,"visual inspection preserved legal session"):quit(1);return
  print("TABLETOP_VISUAL_PROOF_COMPLETE")

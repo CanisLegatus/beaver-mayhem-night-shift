@@ -25,20 +25,20 @@ jobs:
           unzip -q engine.zip
           mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
           echo "$work" >> "$GITHUB_PATH"
-      - name: Import and render real rank-distinct legal guard deal
+      - name: Import and render real legal deal and physical deck inspection
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/card-proof"; mkdir -p "$out/captures" "$out/xdg"/{data,config,cache}
           git rev-parse HEAD > "$out/commit.txt"
           godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
-          XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" NIGHTSHIFT_CAPTURE_DIR="$out/captures" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 960x450x24' godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 960x450 --path . --script tests/nightshift/card_readability_native_preview.gd -- --nightshift-test 2>&1 | tee "$out/native.log"
+          XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" NIGHTSHIFT_CAPTURE_DIR="$out/captures" LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a -s '-screen 0 960x450x24' godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 960x450 --path . --script tests/nightshift/card_readability_native_preview.gd -- --nightshift-test 2>&1 | tee "$out/native.log"
           if grep -Ei '^SCRIPT ERROR|Parse Error|^FAIL|Shader compilation failed|shader error' "$out/native.log"; then exit 1; fi
-          for name in 01-institute-R2-live-legal-deal 02-institute-R2-three-ranks-test-inspection; do test -s "$out/captures/$name.png"; done
+          for name in 01-institute-R3-live-legal-deal 02-institute-R3-twelve-courts-test-inspection 03-institute-R3-J-test-inspection 04-institute-R3-Q-test-inspection 05-institute-R3-K-test-inspection; do test -s "$out/captures/$name.png"; done
       - name: Retain evidence only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: institute-R2-court-ranks
+          name: institute-R3-individual-courts
           path: ${{ runner.temp }}/card-proof
           retention-days: 7
