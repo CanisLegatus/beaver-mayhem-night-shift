@@ -267,7 +267,7 @@ func campaign_safe_action()->void:
   return
  if table.guard_overlay_open():return
  safe_digits=""
- table._make_guard_overlay("safe_code",Rect2(338,72,284,390),table.GOLD)
+ table._make_guard_overlay("safe_code",Rect2(338,90,284,390),table.GOLD)
  table._guard_overlay_label("КОДОВЫЙ ЗАМОК",Rect2(8,8,268,36),20,table.GOLD)
  safe_display=table._guard_overlay_label("– – – –",Rect2(12,44,260,50),25,table.PAPER)
  for r in 4:
