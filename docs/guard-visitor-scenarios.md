@@ -13,7 +13,7 @@ schedule. Five of those have explicit, different departure routes.
   stance, and timed pauses; one subsequently attempts a sack from near side.
 - The red skip is genuinely open; the selected compact interior body envelope
   (radius 0.18 m, height 0.70 m) fits between existing debris at the measured
-  floor height. Actual visual rig should be reviewed in its compact bin pose.
+  floor height. Visual QA rejected the first narrow location; the revised center also fits an oriented .44 × .62 × .20 m compact torso at four yaws. Actual visual rig still needs native acceptance.
   The green bank has closed lids, so its elevated sentry stays **on** the lid;
   it does not enter closed geometry. Behind-bin observers remain separate.
 - Workshop vignettes differ in actions and outcome (peek toward bicycles,

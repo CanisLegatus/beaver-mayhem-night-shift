@@ -76,6 +76,12 @@ func _test()->void:
   if row.id=="red_open_skip_inside":
    var i:int=row.look_poses.keys().front();ck(row.look_poses[i]=="bin" and fit(points[i],true,true),"open red container compact interior, actual collider")
    ck(points[i].y<.85 and points[i].x>3.1 and points[i].x<4.8 and points[i].z< -12.7 and points[i].z> -13.9,"body is below rim within real open cavity")
+   # More demanding oriented compact torso envelope for the real coat.
+   var box:=BoxShape3D.new();box.size=Vector3(.44,.62,.20);query.shape=box
+   for yaw:float in [0.,PI/4.,PI/2.,3.*PI/4.]:
+    query.transform=Transform3D(Basis(Vector3.UP,yaw),points[i]+Vector3.UP*.35)
+    ck(space.intersect_shape(query,1).is_empty(),"actual compact torso box fits open cavity yaw "+str(yaw))
+   query.shape=capsule
   if row.id=="booth_roof_window_inversion":
    var i:int=row.look_poses.keys().front();ck(points[i].is_equal_approx(row.peek_anchor),"feet support is exact same eave waypoint")
    ck(row.peek_window.y>1.3 and row.peek_window.y<1.84 and row.peek_window.x<0.,"head target actually lies in left pane height")

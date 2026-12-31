@@ -189,6 +189,7 @@ static func routes()->Array[Dictionary]:
 
 
 
+
 ## Revised authored scenes: observer-only vignettes are supplemental,
 ## never consume a real sack; legacy route IDs 0–24 are unchanged.
 static func scenario_routes()->Array[Dictionary]:
@@ -271,11 +272,11 @@ static func scenario_routes()->Array[Dictionary]:
   },
   {
    "id":"red_open_skip_inside","role":"steal",
-   "points":PackedVector3Array([Vector3(2.7,0.0395,-19.8),Vector3(2.7,0.25,-19.4),Vector3(2.7,0.52,-19.22),Vector3(2.7,1.02,-19.03),Vector3(2.7,1.47,-18.72),Vector3(2.7,1.36,-18.34),Vector3(2.7,0.59,-18.2),Vector3(2.7,0.15,-18.05),Vector3(2.7,0.0395,-17.7),Vector3(3.6,0.0395,-14.7),Vector3(3.57,0.0395,-14.55),Vector3(3.57,0.35,-14.28),Vector3(3.57,0.86,-14.05),Vector3(3.57,1.05,-13.95),Vector3(3.57,0.55,-13.69),Vector3(3.57,0.21,-13.6),Vector3(3.57,0.55,-13.69),Vector3(3.57,1.05,-13.95),Vector3(3.57,0.86,-14.05),Vector3(3.57,0.35,-14.28),Vector3(3.57,0.0395,-14.55),Vector3(3.6,0.0395,-14.7),Vector3(2.7,0.0395,-14.7),Vector3(1.8,0.0395,-13.8),Vector3(1.5,0.0395,-11.7),Vector3(1.54,0.0395,-11.65)]),
+   "points":PackedVector3Array([Vector3(2.7,0.0395,-19.8),Vector3(2.7,0.25,-19.4),Vector3(2.7,0.52,-19.22),Vector3(2.7,1.02,-19.03),Vector3(2.7,1.47,-18.72),Vector3(2.7,1.36,-18.34),Vector3(2.7,0.59,-18.2),Vector3(2.7,0.15,-18.05),Vector3(2.7,0.0395,-17.7),Vector3(4.2,0.0395,-14.7),Vector3(4.32,0.0395,-14.55),Vector3(4.32,0.35,-14.28),Vector3(4.32,0.86,-14.05),Vector3(4.32,1.05,-13.95),Vector3(4.32,0.55,-13.69),Vector3(4.32,0.21,-13.4),Vector3(4.32,0.55,-13.69),Vector3(4.32,1.05,-13.95),Vector3(4.32,0.86,-14.05),Vector3(4.32,0.35,-14.28),Vector3(4.32,0.0395,-14.55),Vector3(4.2,0.0395,-14.7),Vector3(2.7,0.0395,-14.7),Vector3(2.4,0.0395,-14.4),Vector3(1.5,0.0395,-11.7),Vector3(1.54,0.0395,-11.65)]),
    "hides":PackedInt32Array([15]),"climb_first":1,"climb_last":8,"side":1,
-   "climbs":[Vector2i(10,15),Vector2i(15,20)],"climb_rails":PackedVector3Array([Vector3(2.7,1.83,-18.68),Vector3(3.57,1.04,-14.0),Vector3(3.57,1.04,-14.0)]),
+   "climbs":[Vector2i(10,15),Vector2i(15,20)],"climb_rails":PackedVector3Array([Vector3(2.7,1.83,-18.68),Vector3(4.32,1.04,-14.0),Vector3(4.32,1.04,-14.0)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{15:10.0},"look_poses":{15:"bin"},"compact_segments":PackedInt32Array([15,16]),
+   "look_seconds":{15:10.0},"look_poses":{15:"bin"},"look_target":Vector3(4.32,0.9,-10.0),"compact_segments":PackedInt32Array([15,16]),
    "exit_points":PackedVector3Array([Vector3(1.54,0.0395,-11.65),Vector3(1.5,0.0395,-11.7),Vector3(2.4,0.0395,-15.6),Vector3(6.3,0.0395,-17.7),Vector3(6.3,0.15,-18.05),Vector3(6.3,0.59,-18.2),Vector3(6.3,1.36,-18.34),Vector3(6.3,1.47,-18.72),Vector3(6.3,1.02,-19.03),Vector3(6.3,0.52,-19.22),Vector3(6.3,0.25,-19.4),Vector3(6.3,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(6.3,1.83,-18.68)]),"exit_climbs":[Vector2i(3,10)]
   },
@@ -381,12 +382,12 @@ static func scenario_routes()->Array[Dictionary]:
   },
   {
    "id":"west_garage_roof_watch","role":"observe_only",
-   "points":PackedVector3Array([Vector3(-11.15,0.04,1.635),Vector3(-10.95,0.7,1.635),Vector3(-10.8,1.5,1.635),Vector3(-10.65,2.4,1.635),Vector3(-10.52,3.08,1.635),Vector3(-10.0,3.208,1.635),Vector3(-8.5,3.35,1.635),Vector3(-7.0,3.492,1.635),Vector3(-7.0,3.492,3.435)]),
+   "points":PackedVector3Array([Vector3(-11.15,0.04,1.635),Vector3(-10.95,0.7,1.635),Vector3(-10.8,1.5,1.635),Vector3(-10.65,2.4,1.635),Vector3(-10.52,3.08,1.635),Vector3(-10.0,3.208,1.635),Vector3(-8.5,3.35,1.635),Vector3(-7.8,3.417,1.635),Vector3(-7.8,3.417,3.435)]),
    "hides":PackedInt32Array([]),"climb_first":0,"climb_last":5,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-10.5,3.16,1.635)]),
    "jumps":PackedInt32Array([]),
    "look_seconds":{7:12.0,8:5.0},"look_poses":{7:"look",8:"look"},"look_target":Vector3(0,1.5,-2.7),
-   "exit_points":PackedVector3Array([Vector3(-7.0,3.492,3.435),Vector3(-7.0,3.492,1.635),Vector3(-8.5,3.35,1.635),Vector3(-10.0,3.208,1.635),Vector3(-10.52,3.08,1.635),Vector3(-10.65,2.4,1.635),Vector3(-10.8,1.5,1.635),Vector3(-10.95,0.7,1.635),Vector3(-11.15,0.04,1.635)]),
+   "exit_points":PackedVector3Array([Vector3(-7.8,3.417,3.435),Vector3(-7.8,3.417,1.635),Vector3(-8.5,3.35,1.635),Vector3(-10.0,3.208,1.635),Vector3(-10.52,3.08,1.635),Vector3(-10.65,2.4,1.635),Vector3(-10.8,1.5,1.635),Vector3(-10.95,0.7,1.635),Vector3(-11.15,0.04,1.635)]),
    "exit_rails":PackedVector3Array([Vector3(-10.5,3.16,1.635)]),"exit_climbs":[Vector2i(3,8)]
   },
   {
