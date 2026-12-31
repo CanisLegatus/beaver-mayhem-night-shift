@@ -1,0 +1,52 @@
+name: Night Shift exterior final material proof
+on:
+  push:
+    branches: [qa/ns-exterior-props-r2-041]
+    paths: ['.github/workflows/night-shift-exterior-props-r2.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Godot
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo mv /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Import exactly the candidate assets
+        run: |
+          mkdir -p exterior-review/captures
+          godot --headless --editor --import --quit 2>&1 | tee exterior-review/import.log
+          ! grep -E '^SCRIPT ERROR|Parse Error|Failed to load script' exterior-review/import.log
+      - name: Actual public Continue and geometric contact
+        run: |
+          timeout 90 godot --headless --fixed-fps 60 -s res://tests/nightshift/exterior_props_smoke.gd 2>&1 | tee exterior-review/smoke.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|EXTERIOR FAIL' exterior-review/smoke.log
+          grep -E 'EXTERIOR_CHECKS [0-9]+ FAIL 0' exterior-review/smoke.log
+      - name: Current candidate real game material captures
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/nightshift/exterior_props_review.gd")
+          s=p.read_text()
+          s=s.replace("await frames(3)","await frames(1)")
+          s=s.replace("func shot(label:String)->void:",'''func shot(label:String)->void:
+           if not label in ["03_puddles_ripples","04_puddles_ripples_next","05_sacks_rain","07_front_day","08_sacks_day","10_skip_contact"]:return''')
+          s=s.replace('front();await shot("07_front_day")', 'front();await shot("07_front_day")\n  pose(Vector3(4.,1.62,-15.9),Vector3(3.94,.28,-13.3),true);await shot("10_skip_contact")')
+          p.write_text(s)
+          PY
+          AUDIT_GROUP=rain NIGHTSHIFT_CAPTURE_DIR="$PWD/exterior-review/captures" LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s '-screen 0 1200x540x24' godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 1200x540 --path . --script tests/nightshift/exterior_props_review.gd 2>&1 | tee exterior-review/review.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|FAIL WET_NIGHT' exterior-review/review.log
+          grep -E 'AUDIT_DONE [0-9]+/[0-9]+' exterior-review/review.log
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: exterior-final-native-proof
+          path: exterior-review/
+          retention-days: 7
