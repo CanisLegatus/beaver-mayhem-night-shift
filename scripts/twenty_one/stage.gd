@@ -153,7 +153,7 @@ func deal(value:int,to_dealer:bool,covered:bool)->void:
  row.append(item)
  item.position=Vector3(-1.06,FELT_Y+.086,-.71)
  item.rotation.y=.13
- var target:=Vector3(-.63+index*.245,FELT_Y+.002+index*.0015,-.66 if to_dealer else .23)
+ var target:=Vector3(-.63+index*.245,FELT_Y+.0065+index*.0015,-.66 if to_dealer else .23)
  var tw:=create_tween()
  tw.tween_property(item,"position",target+Vector3(0,.15,0),.12)
  tw.parallel().tween_property(item,"rotation:y",-.09+index*.027,.23)
