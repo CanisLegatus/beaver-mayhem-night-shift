@@ -200,12 +200,12 @@ func _build():
 	var colors:Array=LEGACY_BINDINGS.get(book_id,["#315D65","#E8CA8D"])
 	var leather=Color(str(_legacy_style.get("leather",colors[0])))
 	var gold=Color(str(_legacy_style.get("accent",colors[1])))
-	var x=extent.x*.5;var z=extent.y
+	var x:float=extent.x*.5;var z:float=extent.y
 	var is_paper:=bool(_legacy_style.get("paper",false))
 	var is_notebook:=bool(_legacy_style.get("notebook",false))
 	var thin:=is_paper or is_notebook
 	var cover_thickness:=.00024 if is_paper else .0012 if is_notebook else .007
-	var thickness=z*(.005 if is_paper else .022 if is_notebook else .064)
+	var thickness:float=z*(.005 if is_paper else .022 if is_notebook else .064)
 	_base_y=thickness
 	_size_half=Vector2(x*.995,z*.988) if is_paper else Vector2(x*.94,z*.94)
 	for side in [-1,1]:
@@ -215,7 +215,7 @@ func _build():
 		if thin:
 			# Actual individual leaves, not a solid rounded block of paper.
 			for j in (3 if is_paper else 6):
-				var height:=cover_thickness+(thickness-cover_thickness)*float(j+1)/(4. if is_paper else 7.)
+				var height:float=cover_thickness+(thickness-cover_thickness)*float(j+1)/(4. if is_paper else 7.)
 				_paper_block(_model,Vector3(x*.989,.00018,z*.983),Vector3(side*x*.50,height,0),Color("#d3ccb5") if j%2==0 else Color("#ece6d0"))
 		else:
 			_block(_model,Vector3(x*.96,thickness-cover_thickness,z*.965),Vector3(side*x*.49,(thickness+cover_thickness)*.5,0),Color("#d4c39f"))

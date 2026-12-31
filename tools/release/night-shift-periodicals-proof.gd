@@ -22,7 +22,7 @@ func wait_for(predicate:Callable,ms:int=10000)->bool:
  while Time.get_ticks_msec()<deadline:
   if predicate.call():return true
   await process_frame
- return bool(predicate.call())
+ return predicate.call()==true
 
 func capture(name:String)->void:
  if capture_folder.is_empty() or DisplayServer.get_name()=="headless":return
@@ -103,7 +103,7 @@ func read_guard(g,t,key:String,day:int)->bool:
  await capture("day%d-guard-%s-held"%[day,key])
  var p:Vector2=reader.get_global_rect().position+reader._physical_rect().get_center()*reader.size/Vector2(reader.viewport.size)
  await tap(p)
- if not await wait_for(func():return book.is_fullscreen() and not book.is_transitioning()):return false
+ if not await wait_for(func():return is_instance_valid(book) and book.is_fullscreen() and not book.is_transitioning()):return false
  if not check(book.is_fullscreen(),"actual touch opens full spread "+key):return false
  await capture("day%d-guard-%s-open"%[day,key])
  var before:int=book.page_index
@@ -144,7 +144,7 @@ func _probe()->void:
  var reader=room.newspaper_reader;var book=reader.book
  var press:Vector2=reader.get_global_rect().position+reader._physical_rect().get_center()*reader.size/Vector2(reader.viewport.size)
  await tap(press)
- if not await wait_for(func():return book.is_fullscreen() and not book.is_transitioning()):return
+ if not await wait_for(func():return is_instance_valid(book) and book.is_fullscreen() and not book.is_transitioning()):quit(1);return
  await capture("day%d-home-open"%day)
  await back();await wait_for(func():return not book.is_transitioning())
  if room.has_open_newspaper():await back()

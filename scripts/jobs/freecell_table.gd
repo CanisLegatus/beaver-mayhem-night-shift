@@ -400,7 +400,7 @@ func open_desk_periodical(key:String)->bool:
  var edition:Dictionary=desk_periodicals.edition(key)
  if edition.is_empty():return false
  var progress:Dictionary=card_book_board.book_reading()
- var mark:=int(progress.get("books",{}).get(str(edition.id),{}).get("page",0))
+ var mark:=int(progress.get("books",{}).get(str(edition.id),{}).get("page",edition.pages.size()-1 if key=="handover" else 0))
  desk_reader=preload("res://scripts/books/portable_reader.gd").new();desk_reader.name="GuardDeskReading"
  desk_reader.effects_muted=sound.muted if is_instance_valid(sound) and "muted" in sound else AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX"))
  desk_reader.setup(str(edition.id),str(edition.title),edition.pages,mark,progress,edition.style)
