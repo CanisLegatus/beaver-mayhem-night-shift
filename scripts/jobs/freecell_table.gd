@@ -22,6 +22,8 @@ const GuardChatter=preload("res://scripts/jobs/guard_radio_chatter.gd")
 const GuardRadioActors=preload("res://scripts/jobs/guard_radio_actors.gd")
 const GuardRaidGroup=preload("res://scripts/jobs/guard_raid_group.gd")
 const GuardRaidCast=preload("res://scripts/jobs/guard_raid_cast.gd")
+const CoordinatedIncident=preload("res://scripts/jobs/guard_coordinated_incident.gd")
+var enemy_director:Script
 const GuardSupplyFlow=preload("res://scripts/jobs/guard_supply_flow.gd")
 const GuardAttention=preload("res://scripts/jobs/guard_attention.gd")
 const GuardGrid=preload("res://scripts/jobs/guard_power_grid.gd")
@@ -292,6 +294,9 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    tea.connect_supplies(supply_stock,night)
    tea.supplies_changed.connect(supply.sync)
    tea.refill_started.connect(supply.start_refill)
+   if night.has(Payroll.KEY) and night.has("campaign") and ResourceLoader.exists("res://scripts/nightshift/enemy_director.gd"):
+    enemy_director=load("res://scripts/nightshift/enemy_director.gd") as Script
+    if enemy_director!=null:enemy_director.ensure(night)
    GuardRadio.attach(night)
    # Existing in-flight direct/radio visits are kept on old saves; future
    # appointments in the Night Shift campaign use the bounded shared cast.
@@ -1515,6 +1520,31 @@ func _group_dogs()->void:
  var count:=GuardRaidGroup.send_dog(night,supply_stock,true)
  if count>0:_wave_dog_cue(count)
 
+func _coordinated_radio_cue()->void:
+ # A quiet, genuine recorded radio burst is the only advance cue.
+ if is_instance_valid(supply) and is_instance_valid(supply.props):
+  supply.props.play_scout_interference()
+
+func _coordinated_blackout()->void:
+ # Trigger the existing fictional switch-off + memory puzzle, never a
+ # parallel electricity system. An already-tripped network is not counted twice.
+ if not power_available:return
+ attention.state.faults=mini(10000,int(attention.state.get("faults",0))+1)
+ attention.state.attempt=0
+ set_guard_power_available(false)
+ _set_notice("Питание пропало. Щиток требует ремонта.",GOLD)
+ _refresh_watch()
+
+func _coordinated_incident_tick()->void:
+ if not is_instance_valid(raid_cast):return
+ var due:Array=[]
+ if enemy_director!=null and CoordinatedIncident.can_accept(night):
+  due=enemy_director.pop_due(night,"coordinator")
+ var dog_position:=Vector3.INF
+ if _guard_dog_in_motion():dog_position=cozy.dog.global_position
+ CoordinatedIncident.step(night,yard,flashlight,flashlight_on and float(supply_stock.get("battery_seconds",0.))>0.,
+  due,_coordinated_radio_cue,_coordinated_blackout,_scenario_visible,dog_position)
+
 func _raid_events()->void:
  if not is_instance_valid(raid_cast):return
  var pos:=Vector3.INF
@@ -2011,6 +2041,7 @@ func _process(dt:float)->void:
   if is_instance_valid(raccoons):raccoons.advance(dt)
   if guard_profile_enabled:_profile_slice("raccoons")
   _radio_events()
+  _coordinated_incident_tick()
   _raid_events()
   if not GuardRadio.active(night) and not GuardRaidGroup.active(night):_dog_supply()
   if not had_morning:GuardSupply.hunger(supply_stock,tick_time)

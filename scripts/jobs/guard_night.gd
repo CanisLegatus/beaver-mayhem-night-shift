@@ -3,6 +3,7 @@ extends RefCounted
 ## Each completed deal contributes to the single physical checkout.
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
+const Director=preload("res://scripts/nightshift/enemy_director.gd")
 const DURATION=960.0 # legacy 16-minute watches and quarry
 const SHIFT_DURATION:=1440.0 # new paid guard shifts
 const LEGACY_DURATION=720.0
@@ -461,7 +462,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
  if not g.get("dog_id") is int or g.dog_id< -1 or g.dog_id>=MAX_VISITS+5:return false
  if not g.get("queue") is Array or g.queue.size()>MAX_VISITS+5 or not g.get("actors") is Array or g.actors.size()>5:return false
  if g.has("catalog"):
-  if g.catalog!=2 or not g.get("scout_plan") is Array or g.scout_plan.size()>3 or not g.get("scout_index") is int or g.scout_index<0 or g.scout_index>g.scout_plan.size():return false
+  if g.catalog!=2 or not g.get("scout_plan") is Array or g.scout_plan.size()>4 or not g.get("scout_index") is int or g.scout_index<0 or g.scout_index>g.scout_plan.size():return false
   var prior_scout:=0
   for due in g.scout_plan:
    if not due is int or due<OPEN_GRACE or due<=prior_scout or due>int(duration(n))-38:return false
@@ -470,6 +471,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
  for entry:Variant in g.queue:
   if not entry is Dictionary or not entry.get("id") is int or not entry.get("radio") is bool or ids.has(entry.id):return false
   if entry.id<0 or entry.id>=MAX_VISITS+5 or (entry.radio != (entry.id>=MAX_VISITS)):return false
+  if entry.has("force_direct") and not entry.force_direct is bool:return false
   if not _valid_plan([entry.get("row",[])],duration(n)):return false
   if not entry.radio and (entry.id>=n.index or entry.id>=visit_count(n) or entry.row!=n.raids[entry.id]):return false
   ids[entry.id]=true
@@ -478,7 +480,11 @@ static func _valid_thief_group(n:Dictionary)->bool:
   var scout:bool=row.get("role","steal")=="observe_only"
   if row.get("role","steal") not in ["steal","observe_only"]:return false
   if scout:
-   if g.get("catalog",1)!=2 or row.radio or row.id<MAX_VISITS+5 or row.id>=MAX_VISITS+5+int(g.scout_index):return false
+   var special:bool=row.get("coordinator",false)==true and row.get("scene_role","") in ["coordinator","saboteur"]
+   if g.get("catalog",1)!=2 or row.radio:return false
+   if special:
+    if row.id!=(MAX_VISITS+9 if row.scene_role=="coordinator" else MAX_VISITS+10) or not n.get("coordinated_incident") is Dictionary or n.coordinated_incident.get("schema")!=1:return false
+   elif row.id<MAX_VISITS+5 or row.id>=MAX_VISITS+5+int(g.scout_index) or row.has("scene_role") or row.has("coordinator"):return false
    if row.get("recorded",false) or row.get("bag")!=-1 or not row.get("route") is int or row.route<25:return false
    for key in ["exit_progress","exit_origin"]:
     if not row.get(key) is float or not is_finite(row[key]) or row[key]<0. or row[key]>1.:return false
@@ -516,6 +522,32 @@ static func _valid_thief_group(n:Dictionary)->bool:
    if row.get("look_pose") not in ["hide","look","bin","peek_upside_down"]:return false
  return true
 
+# The coordination incident is new optional save data. Older watches remain
+# valid without it; malformed state cannot be restored as a phantom encounter.
+static func _valid_coordinated_incident(n:Dictionary)->bool:
+ var v:Variant=n.get("coordinated_incident")
+ if not v is Dictionary or v.get("schema")!=1:return false
+ if not v.get("event_id") is String or v.event_id.is_empty() or v.event_id.length()>96:return false
+ if v.get("phase") not in ["pending","scout","signal","averted","saboteur_pending","saboteur","wave_wait","done"]:return false
+ for key:String in ["started","due","last_eval","hold","deadline","signal_window","flashlight_hold"]:
+  if not v.get(key) is float or not is_finite(v[key]) or v[key]<0.:return false
+ if v.started>n.seconds or v.last_eval>n.seconds or v.due>duration(n) or v.deadline>duration(n)+120.:return false
+ if not v.get("wave_count") is int or v.wave_count<2 or v.wave_count>4:return false
+ if v.signal_window<4. or v.signal_window>24. or v.flashlight_hold<.5 or v.flashlight_hold>4. or v.flashlight_hold>=v.signal_window or v.hold>5.:return false
+ if not v.get("scout_route") is int or (v.scout_route!=-1 and not (v.scout_route>=25 and v.scout_route<50) and not (v.scout_route>=240 and v.scout_route<=245)):return false
+ if v.get("saboteur_route") not in [-1,255] or not v.get("saboteur_route") is int:return false
+ if not v.get("radio_sent") is bool or not v.get("wave_dispatched") is bool:return false
+ if not v.get("reserved_visits") is Array or v.reserved_visits.size()>v.wave_count:return false
+ var previous:=-1
+ for id:Variant in v.reserved_visits:
+  if not id is int or id<=previous or id>=visit_count(n):return false
+  previous=id
+ if v.phase in ["saboteur_pending","saboteur","wave_wait"] and v.reserved_visits.size()!=v.wave_count:return false
+ if not v.get("pending_events") is Array or v.pending_events.size()>1:return false
+ for event:Variant in v.pending_events:
+  if not event is Dictionary or event.get("kind")!="coordinator" or not event.get("id") is String:return false
+ return true
+
 static func valid(n:Variant,allow_end:=false)->bool:
  if not n is Dictionary or n.get("schema") not in [1,2]:return false
  if n.has("span") and (n.has("checkin") or n.span not in [DURATION,LEGACY_DURATION,SHIFT_DURATION]):return false
@@ -532,6 +564,8 @@ static func valid(n:Variant,allow_end:=false)->bool:
   if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration") not in [SHIFT_DURATION,DURATION,LEGACY_DURATION] or gate.get("cost")!=0:return false
   if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
   if gate.phase=="finished" and not n.finished:return false
+ if n.has("enemy_director") and not Director.valid(n.enemy_director):return false
+ if n.has("coordinated_incident") and not _valid_coordinated_incident(n):return false
  if n.has("thief_group") and not _valid_thief_group(n):return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if n.has(Ledger.KEY):

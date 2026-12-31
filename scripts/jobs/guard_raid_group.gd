@@ -3,6 +3,7 @@ extends RefCounted
 ## the exact generated schedule and the bag ledger; this module owns only
 ## the bounded live cast, movement, and the wait/retry lifecycle.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Director=preload("res://scripts/nightshift/enemy_director.gd")
 const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const Supply=preload("res://scripts/jobs/guard_supply.gd")
 const KEY:="thief_group"
@@ -12,6 +13,7 @@ const CLOSE_M:=1.45
 static func attach(n:Dictionary)->void:
  if n.get("schema",1)!=2:return
  if not n.has(KEY):
+  if n.has("campaign"):Director.ensure(n)
   n[KEY]={"schema":1,"last":float(n.seconds),"queue":[],"actors":[],"dog_id":-1,"dog_due":0.}
   # Existing in-flight saves have no catalog marker, and retain every
   # previous exact waypoint. New paid shifts select scenario catalog 2.
@@ -22,6 +24,9 @@ static func attach(n:Dictionary)->void:
    for i in count:
     var due:=start+i*360+posmod(hash([n.seed,"scout-gap",i]),61)
     if due<int(Watch.duration(n))-38:g.scout_plan.append(due)
+   if Director.is_directed(n,"observer"):
+    g.scout_plan.clear()
+    for event:Dictionary in Director.events_of(n,"observer"):g.scout_plan.append(int(event.at))
 
 static func observer(row:Dictionary)->bool:return row.get("role","steal")=="observe_only"
 static func hidden(row:Dictionary)->bool:
@@ -60,7 +65,14 @@ static func route_choice(n:Dictionary,id:int,route_count:int,eligible:Array[int]
  if posmod(hash([n.seed,"thief-route-v1",id]),100)>=68:return -1
  return eligible[posmod(hash([n.seed,"route-index",id]),eligible.size())] if not eligible.is_empty() else posmod(hash([n.seed,"route-index",id]),route_count)
 
-static func _route_for(n:Dictionary,g:Dictionary,id:int,route_count:int,eligible:Array[int])->int:
+static func _route_for(n:Dictionary,g:Dictionary,id:int,route_count:int,eligible:Array[int],force_direct:=false)->int:
+ if force_direct:return -1
+ var event:=Director.event_at_index(n,"thief",id) if id<Watch.MAX_VISITS and Director.is_directed(n,"thief") else {}
+ if not event.is_empty():
+  if String(event.get("route_id",""))!="":return Director.route_index(String(event.route_id),"thief")
+  var style:String=String(event.get("options",{}).get("style","auto"))
+  if style=="direct":return -1
+  if style=="cautious" and not eligible.is_empty():return eligible[posmod(hash([n.seed,id,"directed-cautious"]),eligible.size())]
  var route:=route_choice(n,id,route_count,eligible)
  if route>=0:
   for attempt in (eligible.size() if not eligible.is_empty() else route_count):
@@ -356,23 +368,43 @@ static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,releas
   for a:Dictionary in g.actors:
    if a.route>=0:cautious_count+=1
   var chosen:=-1
+  var incident:Dictionary=n.get("coordinated_incident",{})
+  var phase:String=String(incident.get("phase",""))
+  var reserved:Array=incident.get("reserved_visits",[])
+  var ascending:Array[int]=[]
+  var reserved_queue:Array[int]=[]
   for i in g.queue.size():
+   if int(g.queue[i].id) in reserved:reserved_queue.append(i)
+   else:ascending.append(i)
+  # A pending fictional sequence holds just its original appointments; once
+  # released, prefer them together. No new raid identities are manufactured.
+  if phase=="wave_wait" and not reserved_queue.is_empty():
+   var want:=mini(reserved_queue.size(),Watch.spares(n).size())
+   if mini(free.size(),mini(slots.size(),capacity-g.actors.size()))<want:break
+   ascending=reserved_queue+ascending
+  elif phase not in ["saboteur_pending","saboteur"]:
+   ascending.clear()
+   for i in g.queue.size():ascending.append(i)
+  for i in ascending:
    # Keep one slot available for ordinary routes. A long outdoor camp may
    # hold four cautious visitors at cover, never the entire cast indefinitely.
-   var candidate:=_route_for(n,g,int(g.queue[i].id),route_count,eligible)
+   var row:Dictionary=g.queue[i]
+   var candidate:=_route_for(n,g,int(row.id),route_count,eligible,bool(row.get("force_direct",false)))
    if candidate<0 or cautious_count<MAX_LIVE-1:
     if candidate>=25 and visible.is_valid() and bool(visible.call(candidate,int(free[0]),false)):continue
     chosen=i;break
   if chosen<0:break
   var queued:Dictionary=g.queue.pop_at(chosen)
-  _spawn(n,g,queued,free.pop_front(),slots.pop_front(),_route_for(n,g,int(queued.id),route_count,eligible))
+  _spawn(n,g,queued,free.pop_front(),slots.pop_front(),_route_for(n,g,int(queued.id),route_count,eligible,bool(queued.get("force_direct",false))))
  # Supplemental observer never replaces a real planned theft or occupies
  # the last available slot. One at a time; deferred until actual capacity.
  var plan:Array=g.get("scout_plan",[])
  var scouts:Array[int]=[]
  if int(g.get("catalog",1))==2:scouts.assign(yard.scenario_ids("observe_only"))
  if not scouts.is_empty() and int(g.scout_index)<plan.size() and now>=float(plan[g.scout_index]) and g.queue.is_empty() and g.actors.size()<capacity-1 and not slots.is_empty() and not g.actors.any(func(a):return observer(a)):
-  var pick:=scouts[posmod(hash([n.seed,g.scout_index,"scout-route"]),scouts.size())]
+  var pick:int=scouts[posmod(hash([n.seed,g.scout_index,"scout-route"]),scouts.size())]
+  var event:=Director.event_at_index(n,"observer",int(g.scout_index))
+  if not event.is_empty() and not String(event.get("route_id","")).is_empty():pick=Director.route_index(String(event.route_id),"observer")
   if not visible.is_valid() or not bool(visible.call(pick,-1,false)):_spawn_observer(n,g,slots.pop_front(),pick,int(plan[g.scout_index]))
  var radio:Dictionary=n.get("radio",{})
  if radio.get("group_managed",false) and radio.started and not radio.done:
