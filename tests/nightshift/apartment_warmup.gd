@@ -33,6 +33,7 @@ func shot(name:String)->void:
 func verify_entry(hour:float,expected:Dictionary,label:String)->bool:
  if native:
   ck(game.mode=="apartment_warming" and is_instance_valid(game.active_loader),"opaque loader before "+label)
+  ck(game.active_loader.heading=="Подготовка квартиры" and game.active_loader._caption.text=="Подготовка квартиры","actual apartment heading")
   if not await wait_for(func():return is_instance_valid(game.home_room) or game.mode=="apartment",45000):ck(false,"mounted apartment");return false
   var room:Control=game.home_room
   ck(room.preparing and not room.enabled and not is_instance_valid(game.pause_hud),"player locked during preparation")
@@ -67,6 +68,10 @@ func run()->void:
  root.size=Vector2i(1200,540)
  native=DisplayServer.get_name()!="headless"
  DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://apartment-warm-review"))
+ var guard_cover=load("res://scripts/nightshift/loading_screen.gd").new()
+ root.add_child(guard_cover)
+ ck(guard_cover.heading=="Подготовка смены" and guard_cover._caption.text=="Подготовка смены","guard loader default unchanged")
+ guard_cover.queue_free();await process_frame
  game=load("res://scenes/main.tscn").instantiate()
  game.saving_allowed=false
  root.add_child(game);await frames(4)

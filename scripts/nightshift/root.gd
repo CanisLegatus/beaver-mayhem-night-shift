@@ -162,6 +162,7 @@ func _show_apartment(phase:String)->void:
  var request:=current_request
  var cover:=begin_loading("Подготовка квартиры")
  cover.begin(0,"Загрузка квартиры")
+ cover.set_heading("Подготовка квартиры","Не удалось загрузить квартиру")
  # First paint the existing opaque loader, before any synchronous scene work.
  if DisplayServer.get_name()!="headless" and RenderingServer.render_loop_enabled:
   await get_tree().process_frame

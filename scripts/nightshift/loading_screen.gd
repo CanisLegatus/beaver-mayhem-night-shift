@@ -11,6 +11,8 @@ const DIM := Color("#b4c6c6")
 var completed:=0
 var total:=0
 var detail:="Подготовка ночной вахты"
+var heading:="Подготовка смены"
+var error_heading:="Не удалось загрузить смену"
 var error_message:=""
 var _art: TextureRect
 var _footer: ColorRect
@@ -41,6 +43,11 @@ func set_progress(finished_steps: int, total_steps: int, title: String = "") -> 
 func advance(title: String = "") -> void:
  if total<=0:return
  set_progress(completed+1,total,title)
+
+func set_heading(title:String,failed_title:String="Не удалось загрузить сцену")->void:
+ heading=title
+ error_heading=failed_title
+ _refresh()
 
 func set_detail(title: String) -> void:
  detail=title
@@ -78,7 +85,7 @@ func _ready() -> void:
  add_child(_footer)
  _header=_label("BEAVER MAYHEM  /  NIGHT SHIFT",16,GOLD,HEAVY)
  _header.name="LoadingTitle"
- _caption=_label("Подготовка смены",23,PAPER,HEAVY)
+ _caption=_label(heading,23,PAPER,HEAVY)
  _status=_label(detail,15,DIM,READING)
  _status.name="RealLoadingDetail"
  _status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -146,7 +153,7 @@ func _layout() -> void:
 func _refresh() -> void:
  if _bar==null:return
  var failed:=not error_message.is_empty()
- _caption.text="Не удалось загрузить смену" if failed else "Подготовка смены"
+ _caption.text=error_heading if failed else heading
  _status.text=error_message if failed else detail
  _status.tooltip_text=_status.text
  _percent.text="" if failed or _show_indeterminate else "%d%%" % floori(100.0*float(completed)/maxi(1,total))
