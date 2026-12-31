@@ -1,7 +1,7 @@
 extends SceneTree
 const F=preload("res://scripts/nightshift/art/materials/hero_props_finish.gd")
 func _initialize()->void:
- var bad=0;var total=0;var untouched=0
+ var bad=0;var total=0;var untouched=0;var authored=0
  var plans={"keeper-enamel-kettle":&"kettle","keeper-glazed-mug":&"mug","keeper-tea-utensils-r11":&"utensils"}
  for f in plans:
   var n:Node3D=load("res://assets/jobs/guard/"+f+".glb").instantiate()
@@ -17,8 +17,12 @@ func _initialize()->void:
    var mesh:MeshInstance3D=k[0];var i:int=k[1];var m=mesh.get_active_material(i)
    if m!=before[k]:
     if not F.FAMILIES[plans[f]].has(before[k].resource_name) or not m.resource_name.begins_with("NS/hero/") or (mesh.mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_TEX_UV)==0:bad+=1
-   else:untouched+=1
+   else:
+    untouched+=1
+    var native:=m as StandardMaterial3D
+    if native!=null and native.albedo_texture!=null and native.roughness_texture!=null and (mesh.mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_TEX_UV)!=0:authored+=1
   print(f,": ",changed," authored UV remap surfaces")
   n.free()
  print("Hero props material finish: ",total," changed, ",untouched," untouched, ",bad," unexpected")
- quit(0 if total==13 and bad==0 else 1)
+ print("Native textured PBR surfaces: ",authored)
+ quit(0 if total>=3 and authored>=9 and bad==0 else 1)

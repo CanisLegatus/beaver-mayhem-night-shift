@@ -318,7 +318,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  var shell:=jug.find_child("Continuous Blow Molded Shell",true,false) as MeshInstance3D
  if shell:
   var pet:=ShaderMaterial.new();var sh:=Shader.new()
-  sh.code="shader_type spatial; render_mode blend_mix, depth_draw_never, cull_back; void fragment(){float rim=pow(1.0-max(0.0,dot(normalize(NORMAL),normalize(VIEW))),2.1); ALBEDO=mix(vec3(.30,.54,.63),vec3(.76,.92,.98),rim); ROUGHNESS=.14+.25*rim; SPECULAR=.6; ALPHA=.055+.52*rim;}"
+  sh.code="shader_type spatial; render_mode blend_mix, depth_draw_never, cull_back; void fragment(){float rim=pow(1.0-max(0.0,dot(normalize(NORMAL),normalize(VIEW))),2.1); ALBEDO=mix(vec3(.34,.55,.57),vec3(.62,.79,.78),rim); ROUGHNESS=.22+.13*rim; SPECULAR=.54; ALPHA=.25+.24*rim;}"
   pet.shader=sh;shell.material_override=pet;shell.sorting_offset=.02
  cap=jug.find_child("Batched Tank closure",true,false) as MeshInstance3D
  if is_instance_valid(cap):cap_rest=cap.transform
