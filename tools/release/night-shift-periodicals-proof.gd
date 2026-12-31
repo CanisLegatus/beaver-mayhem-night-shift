@@ -102,6 +102,7 @@ func read_guard(g,t,key:String,day:int)->bool:
  if not check(t.has_open_periodicals() and t.guard_overlay_kind=="desk_reading","radial opens "+key):return false
  var reader=t.desk_reader;var book=reader.book
  if not check(book.is_inspecting(),"physical object held "+key):return false
+ if key=="handover" and day==1 and not check(book.page_count()==1,"complete first note and signature fit one ruled page"):return false
  await capture("day%d-guard-%s-held"%[day,key])
  var p:Vector2=reader.get_global_rect().position+reader._physical_rect().get_center()*reader.size/Vector2(reader.viewport.size)
  await tap(p)
