@@ -1,6 +1,7 @@
 extends RefCounted
 ## Compact pre-baked exterior props. Original playable hulls/grip positions
 ## remain authoritative; these are detailed visual surfaces only.
+const ContactAO=preload("res://scripts/nightshift/art/lighting/contact_shadow.gd")
 const ASSETS="res://assets/nightshift/art/props/exterior/"
 const SKIP=preload(ASSETS+"depot_skip.res")
 const REFUSE:Array[ArrayMesh]=[
@@ -35,11 +36,19 @@ static func skip(parent:Node3D)->MeshInstance3D:
  # Collision remains original exact batched waste-yard triangles.
  n.set_meta("guard_walk_collider",true)
  parent.add_child(n)
+ # Reuse the pre-existing diffuse contact mesh and shader, scaled to the
+ # physical skip base. Its original steel runners remain the colliders.
+ ContactAO.attach_sack(n)
+ var shade:=n.get_node("NSSackContactAO") as MeshInstance3D
+ shade.scale=Vector3(3.12,1.,1.70)
+ shade.position.y=.044
+ shade.name="NSDepotSkipContactAO"
  return n
 
 static func sack_material()->StandardMaterial3D:
  var m:=_pbr("NS/refuse/hand-painted polyethylene",REFUSE_COLOR,REFUSE_NORMAL,REFUSE_ORM,false)
- m.metallic=0.;m.normal_scale=.21;m.metallic_specular=.34
+ m.metallic=0.;m.normal_scale=.29;m.metallic_specular=.52
+ m.roughness=.73;m.albedo_color=Color("#d7e0df")
  m.emission_enabled=true;m.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
  m.emission_texture=m.albedo_texture;m.emission=Color("#52677b")
  m.emission_energy_multiplier=0.

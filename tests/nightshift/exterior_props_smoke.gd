@@ -29,8 +29,9 @@ func _test()->void:
  var skip=yard.find_child("NSExteriorOpenSkip",true,false)
  ck(is_instance_valid(skip),"new local skip mounted")
  if is_instance_valid(skip):
-  ck(skip.mesh.get_surface_count()==1 and skip.mesh.surface_get_array_len(0)==6630,"one batched 2210-triangle detail mesh")
+  ck(skip.mesh.get_surface_count()==1 and skip.mesh.surface_get_array_len(0)==7206,"one batched 2402-triangle detail mesh")
   ck(skip.get_node_or_null("WalkCollision")==null and skip.has_meta("guard_walk_collider"),"no duplicate collision")
+  ck(skip.mesh.get_aabb().position.y<.04 and skip.has_node("NSDepotSkipContactAO"),"visible runner contacts measured ground and shared AO")
   ck(skip.material_override.albedo_texture.get_size()==Vector2(512,512) and skip.material_override.normal_enabled and skip.material_override.metallic_texture==skip.material_override.roughness_texture,"actual painterly packed PBR skip")
   var original=yard.get_child(0).find_children("*","MeshInstance3D",true,false).filter(func(m):return String(m.name).contains("red") and m.get_node_or_null("WalkCollision")!=null)
   ck(not original.is_empty(),"original physical hopper collision retained")
@@ -46,7 +47,7 @@ func _test()->void:
  yard.set_yard_wetness(0.)
  var prior:float=yard.sack_moon_sheen.roughness
  yard.set_yard_wetness(1.)
- ck(yard.sack_moon_sheen.roughness<prior and yard.sack_moon_sheen.roughness>.8,"controlled damp polymer roughness")
+ ck(yard.sack_moon_sheen.roughness<prior and yard.sack_moon_sheen.roughness>.55,"controlled damp polymer roughness")
  ck(Watch.sack_mask(game.shift.night)==0 and Watch.spares(game.shift.night).size()==6,"unchanged game state six safe bags")
  print("EXTERIOR_CHECKS ",checks," FAIL ",fail)
  quit(0 if fail==0 else 1)

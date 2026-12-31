@@ -64,7 +64,7 @@ float lamp_reflect(vec3 p,vec3 r,vec3 eye,vec3 source,float strength) {
  float b=dot(diff,side)/(.12+span*.18);
  float streak=exp2(-3.2*(a*a+b*b));
  float a2=angle*angle; float a4=a2*a2; float a8=a4*a4; float a16=a8*a8;
- float lobe=a4*angle*.19+a16*a8*a4*.48+streak*.56;
+ float lobe=a4*angle*.19+a16*a8*a4*.55+streak*.79;
  return lobe*strength/(1.+d2*.10);
 }
 
@@ -131,19 +131,38 @@ void fragment(){
  g+=((lamp_mask & 64) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(0.,2.025,-.71),.35) : 0.);
 
  float micro=mix(.86,1.13,depression.b);
- vec3 warm=vec3(1.,.76,.46)*g*lamp_power*1.65*micro;
+ vec3 warm=vec3(1.,.83,.61)*g*lamp_power*2.05*micro;
  warm*=mix(.15,1.,pool)*(1.+rings.z*.25*rain_amount);
  warm/=1.+.42*max(warm.r,max(warm.g,warm.b));
  vec3 pool_blue=mix(vec3(.32,.43,.55),vec3(.009,.015,.029),night);
  vec3 cool=mix(pool_blue,sky,.68)*(.59+.48*fresnel);
  float light_strength=clamp(g*lamp_power*1.6+(1.-night)*.72+flash,0.,1.);
+ // Ripple crests can catch light even outside the perfect mirror direction.
+ // Distance-field approximation from switched physical fixtures only;
+ // there is no independently emissive ring or full-screen reflection pass.
+ float nearby=0.;
+ if ((lamp_mask & 16)!=0 && world_pos.z>-5.) {
+  vec3 d=world_pos-west_fixture_point;
+  nearby+=.92/(1.+dot(d,d)*.23);
+ }
+ if ((lamp_mask & 32)!=0 && world_pos.z>-5.) {
+  vec3 d=world_pos-vec3(6.37,2.41,-1.005);
+  nearby+=.76/(1.+dot(d,d)*.23);
+ }
+ if ((lamp_mask & 1)!=0 && world_pos.z<-3.) {
+  vec3 d=world_pos-vec3(2.36,3.35,-9.55);
+  nearby+=.75/(1.+dot(d,d)*.23);
+ }
+ float crest_light=clamp(max(light_strength,nearby*lamp_power),0.,1.);
  float beam=beam_at(world_pos,CAMERA_POSITION_WORLD,INV_VIEW_MATRIX);
  // Underlying actual lit PBR surface remains visible under the flashlight.
  // A tiny reflected beam term never illuminates beyond that physical cone.
  cool+=vec3(.86,.74,.50)*beam*.055;
- vec3 glints=mix(vec3(.39,.50,.61),vec3(.95,.83,.62),clamp(g*lamp_power,0.,1.))*rings.z*rain_amount*pool*max(light_strength,beam)*.18;
+ float crest=rings.z*rain_amount*pool;
+ vec3 glints=mix(vec3(.39,.50,.61),vec3(.96,.88,.72),clamp(nearby*lamp_power,0.,1.))*crest*max(crest_light,beam)*.42;
+ cool*=1.-crest*.075;
  float reflection_alpha=wetness*(mix(.018,.075,film_mask)*(.45+.55*fresnel)
-    +pool*(.10+.56*fresnel+.20*clamp(g*lamp_power,0.,1.)+.10*rings.z*rain_amount));
+    +pool*(.23+.40*fresnel+.22*clamp(g*lamp_power,0.,1.))+.18*crest*max(crest_light,beam));
  reflection_alpha*=mix(1.,.58,clamp(beam*1.65,0.,1.));
  ALBEDO=clamp(warm+cool+glints+flash*vec3(.12,.17,.23),vec3(0.),vec3(1.));
  ALPHA=clamp(reflection_alpha,0.,.75);

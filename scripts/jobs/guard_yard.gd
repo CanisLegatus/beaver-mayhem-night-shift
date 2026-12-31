@@ -239,7 +239,7 @@ void fragment(){
    sack_mesh.mesh=ExteriorProps.REFUSE[posmod(i,ExteriorProps.REFUSE.size())]
    if not sack_moon_sheen:
     sack_moon_sheen=ExteriorProps.sack_material()
-    wet_surfaces.append({"material":sack_moon_sheen,"rough":1.,"color":Color.WHITE,"wet_rough":.84,"wet_tint":Color("#bac2bd")})
+    wet_surfaces.append({"material":sack_moon_sheen,"rough":sack_moon_sheen.roughness,"color":sack_moon_sheen.albedo_color,"wet_rough":.62,"wet_tint":Color("#c1c8c4")})
    sack_mesh.material_override=sack_moon_sheen
   # Grip is a real world-space feature of the same mesh used in the hand.
   var grip:=Marker3D.new();grip.name="PickupGrip";obj.add_child(grip)

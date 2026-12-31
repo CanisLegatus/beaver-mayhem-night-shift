@@ -129,6 +129,13 @@ func _skip()->void:
    _rail(st,Vector3(x,.83,z-.055),Vector3(x,.93,z-.055),.035,.024,Vector3(s,0,0),metal,true)
    _rail(st,Vector3(x,.93,z-.055),Vector3(x,.93,z+.055),.035,.024,Vector3(s,0,0),metal,true)
    _rail(st,Vector3(x,.93,z+.055),Vector3(x,.83,z+.055),.035,.024,Vector3(s,0,0),metal,true)
+ # The original tub stands on two recessed steel skids at x=±.63.
+ # Refinish the actual runner envelope, closing the visible lower support
+ # rather than changing the ground/collision shape.
+ for x:float in [-.63,.63]:
+  _rail(st,Vector3(x,.096,-.448),Vector3(x,.096,.448),.133,.176,Vector3.UP,metal,true)
+  for side:float in [-1.,1.]:
+   _rail(st,Vector3(x,.108,.43*side),Vector3(x,.149,.505*side),.133,.053,Vector3.UP,metal,true)
  _quad(st,Vector3(-.70,.218,-.47),Vector3(-.70,.218,.47),Vector3(.70,.218,.47),Vector3(.70,.218,-.47),Vector3.UP,Color("#767875"),true)
  st.generate_tangents()
  _save(st.commit(),"depot_skip")
