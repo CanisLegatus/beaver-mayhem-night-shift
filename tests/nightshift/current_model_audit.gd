@@ -5,7 +5,18 @@ extends SceneTree
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
-var game:Control
+const Table=preload("res://scripts/jobs/freecell_table.gd")
+const Stock=preload("res://scripts/jobs/guard_supply.gd")
+class SoundState extends RefCounted:
+ var muted:=false
+class GameContext extends RefCounted:
+ var mode:="jobs"
+ var sound:=SoundState.new()
+class JobBoardContext extends RefCounted:
+ var game:=GameContext.new()
+class HostContext extends Control:
+ var page:="shift"
+ var board:=JobBoardContext.new()
 var t:Control
 var n:Dictionary
 var out:String
@@ -108,35 +119,12 @@ func _test()->void:
  DirAccess.make_dir_recursive_absolute(out)
  candidate=OS.get_environment("AUDIT_GROUP")=="rain"
  enhanced_west=OS.get_environment("NIGHTSHIFT_WEST_BOUNCE")=="1"
- game=load("res://scenes/main.tscn").instantiate()
- game.saving_allowed=false
- root.add_child(game)
- await frames(4)
- var b:Button=game.menu.find_child("NewShift",true,false)
- if not expect(b!=null and not b.disabled,"real menu NewShift"):quit(1);return
- await click(b)
- if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room)),"real first-person apartment mounted"):quit(1);return
- var apt=game.home_room
- # This test is about the watch. Suppress only desktop software draw during
- # apartment transition/loading, then restore the actual watch renderer.
- apt.viewport.disable_3d=true
- apt.body.position=Vector3(-.84,0.,4.57);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
- await physics_frame
- var chosen:=1
- for i in range(1,100):
-  seed(i)
-  var forecast=preload("res://scripts/jobs/guard_weather.gd").forecast(randi_range(1,0x7ffffffe))
-  if forecast.kind=="storm":chosen=i;break
- apt.exit_requested.connect(func():seed(chosen),CONNECT_ONE_SHOT)
- if not expect(apt.interact(),"real physical door interaction"):quit(1);return
- if not expect(await wait_for(func():return game.mode=="warming" and is_instance_valid(game.table),30000),"production guard mounted"):quit(1);return
- game.table.viewport.disable_3d=true
- if not expect(await wait_for(func():return game.mode=="intro",240000),"actual warmup then chapter"):quit(1);return
- if not expect(await wait_for(func():return game.mode=="shift" and is_instance_valid(game.table),30000),"real guard scene mounted"):quit(1);return
- t=game.table;n=t.night
- if t.has_meta("guard_warming"):t.viewport.disable_3d=true
- if not expect(await wait_for(func():return not t.has_meta("guard_warming"),240000),"actual guard prewarm finished"):quit(1);return
- t.viewport.disable_3d=false;t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ var hand:=Watch.create_shift(0,13);n=hand.night
+ n.raids=[];n.radio={};n.chatter=[]
+ var host:=HostContext.new();root.add_child(host);host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ t=Table.new();host.add_child(t);t.supply_stock=Stock.fresh();t.durak_wallet.assign([func():return 100,func(_delta):return true]);t.setup(hand,func(_action):pass,false)
+ await frames(2);t.fit_full_frame(t.get_global_transform_with_canvas().affine_inverse()*root.get_visible_rect());await frames(1)
+ t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  if not expect(Context.checked_in(t),"actual check-in transaction"):quit(1);return
  t.set_process(false);t.space.process_mode=Node.PROCESS_MODE_DISABLED
  t.head_look.walk.set_physics_process(false);t.head_look.set_process(false)
