@@ -3,6 +3,7 @@ extends RefCounted
 ## Each completed deal contributes to the single physical checkout.
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
+const Director=preload("res://scripts/nightshift/enemy_director.gd")
 const DURATION=960.0 # legacy 16-minute watches and quarry
 const SHIFT_DURATION:=1440.0 # new paid guard shifts
 const LEGACY_DURATION=720.0
@@ -461,7 +462,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
  if not g.get("dog_id") is int or g.dog_id< -1 or g.dog_id>=MAX_VISITS+5:return false
  if not g.get("queue") is Array or g.queue.size()>MAX_VISITS+5 or not g.get("actors") is Array or g.actors.size()>5:return false
  if g.has("catalog"):
-  if g.catalog!=2 or not g.get("scout_plan") is Array or g.scout_plan.size()>3 or not g.get("scout_index") is int or g.scout_index<0 or g.scout_index>g.scout_plan.size():return false
+  if g.catalog!=2 or not g.get("scout_plan") is Array or g.scout_plan.size()>4 or not g.get("scout_index") is int or g.scout_index<0 or g.scout_index>g.scout_plan.size():return false
   var prior_scout:=0
   for due in g.scout_plan:
    if not due is int or due<OPEN_GRACE or due<=prior_scout or due>int(duration(n))-38:return false
@@ -470,6 +471,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
  for entry:Variant in g.queue:
   if not entry is Dictionary or not entry.get("id") is int or not entry.get("radio") is bool or ids.has(entry.id):return false
   if entry.id<0 or entry.id>=MAX_VISITS+5 or (entry.radio != (entry.id>=MAX_VISITS)):return false
+  if entry.has("force_direct") and not entry.force_direct is bool:return false
   if not _valid_plan([entry.get("row",[])],duration(n)):return false
   if not entry.radio and (entry.id>=n.index or entry.id>=visit_count(n) or entry.row!=n.raids[entry.id]):return false
   ids[entry.id]=true
@@ -478,7 +480,11 @@ static func _valid_thief_group(n:Dictionary)->bool:
   var scout:bool=row.get("role","steal")=="observe_only"
   if row.get("role","steal") not in ["steal","observe_only"]:return false
   if scout:
-   if g.get("catalog",1)!=2 or row.radio or row.id<MAX_VISITS+5 or row.id>=MAX_VISITS+5+int(g.scout_index):return false
+   var special:bool=row.get("coordinator",false)==true and row.get("scene_role","") in ["coordinator","saboteur"]
+   if g.get("catalog",1)!=2 or row.radio:return false
+   if special:
+    if row.id!=(MAX_VISITS+9 if row.scene_role=="coordinator" else MAX_VISITS+10) or not n.get("coordinated_incident") is Dictionary or n.coordinated_incident.get("schema")!=1:return false
+   elif row.id<MAX_VISITS+5 or row.id>=MAX_VISITS+5+int(g.scout_index) or row.has("scene_role") or row.has("coordinator"):return false
    if row.get("recorded",false) or row.get("bag")!=-1 or not row.get("route") is int or row.route<25:return false
    for key in ["exit_progress","exit_origin"]:
     if not row.get(key) is float or not is_finite(row[key]) or row[key]<0. or row[key]>1.:return false
@@ -532,6 +538,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
   if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration") not in [SHIFT_DURATION,DURATION,LEGACY_DURATION] or gate.get("cost")!=0:return false
   if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
   if gate.phase=="finished" and not n.finished:return false
+ if n.has("enemy_director") and not Director.valid(n.enemy_director):return false
  if n.has("thief_group") and not _valid_thief_group(n):return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false
  if n.has(Ledger.KEY):

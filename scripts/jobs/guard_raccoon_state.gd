@@ -2,6 +2,7 @@ extends RefCounted
 ## Deterministic watch-clock infestation. All routes, times and remaining stock
 ## are saved with the current shift; neither card redeals nor reopening UI reroll.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Director=preload("res://scripts/nightshift/enemy_director.gd")
 const VERSION:=1
 const EVENT_CHANCE:=18
 const LARGE_CHANCE:=10 # conditional: ~1.8% of all shifts
@@ -408,6 +409,16 @@ static func valid(v:Variant)->bool:
 static func attach(n:Dictionary)->Dictionary:
  if not valid(n.get("raccoons")):
   n.raccoons=seed_state(int(n.seed))
+  if n.has("campaign"):
+   Director.ensure(n)
+   if Director.is_directed(n,"raccoons"):
+    var timeline:=Director.events_of(n,"raccoons")
+    if timeline.is_empty():
+     n.raccoons.phase="none";n.raccoons.actors=[];n.raccoons.count=0
+    else:
+     var event:Dictionary=timeline[0]
+     n.raccoons=seed_state(int(n.seed),int(event.count),float(event.at))
+     if not n.raccoons.actors.is_empty():n.raccoons.actors[0].at=float(event.at)
   # Never backdate a new event into a legacy already-played watch.
   if float(n.get("seconds",0.))>0.:
    n.raccoons.phase="none";n.raccoons.actors=[];n.raccoons.count=0
