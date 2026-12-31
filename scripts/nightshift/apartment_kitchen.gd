@@ -542,7 +542,7 @@ static func set_phase(h:Node3D,phase:String)->void:
  match phase:
   "night":
    w.light_color=Color("9fb5cf");w.light_energy=.14
-   p.light_energy=.58
+   p.light_energy=.92
   "day":
    w.light_color=Color("e2eff5");w.light_energy=.59
    p.light_energy=.05

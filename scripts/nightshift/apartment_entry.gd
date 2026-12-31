@@ -293,7 +293,7 @@ static func set_phase(h:Node3D,phase:String)->void:
  match phase:
   "day":power=.20
   "dawn":power=.36
-  "night":power=.63
+  "night":power=.78
   _:power=.53
  h.mats.entry_diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED if h.light_is_on("entry") else BaseMaterial3D.SHADING_MODE_PER_PIXEL
  h.mats.entry_diffuser.emission_energy_multiplier=.09 if h.light_is_on("entry") else 0.

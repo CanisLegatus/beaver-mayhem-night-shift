@@ -1458,11 +1458,11 @@ func set_phase(phase:String)->void:
  match phase:
   "night":
    sky.sky_top_color=Color("121f39");sky.sky_horizon_color=Color("314b6d")
-   environment.ambient_light_color=Color("cacdd1");environment.ambient_light_energy=.27
-   sun.light_color=Color("a7bddf");sun.light_energy=.19
-   window_light.light_color=Color("91b5e3");window_light.light_energy=.33
-   lamp.light_color=Color("ffe5c5");lamp.light_energy=.48
-   desk_lamp.light_color=Color("ffd8ad");desk_lamp.light_energy=.60
+   environment.ambient_light_color=Color("b9c9de");environment.ambient_light_energy=.10 # local night practicals, never grey fill
+   sun.light_color=Color("a7bddf");sun.light_energy=.23
+   window_light.light_color=Color("91b5e3");window_light.light_energy=.40
+   lamp.light_color=Color("ffe5c5");lamp.light_energy=.70
+   desk_lamp.light_color=Color("ffd8ad");desk_lamp.light_energy=.66
    lantern_power=1.18
    window_power=.94
   "dawn":
