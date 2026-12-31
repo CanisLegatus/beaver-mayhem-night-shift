@@ -319,7 +319,7 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  var shell:=jug.find_child("Continuous Blow Molded Shell",true,false) as MeshInstance3D
  if shell:
   var pet:=ShaderMaterial.new();var sh:=Shader.new()
-  sh.code="shader_type spatial; render_mode blend_mix, depth_draw_never, cull_back; void fragment(){float rim=pow(1.0-max(0.0,dot(normalize(NORMAL),normalize(VIEW))),2.1); ALBEDO=mix(vec3(.30,.54,.63),vec3(.76,.92,.98),rim); ROUGHNESS=.14+.25*rim; SPECULAR=.6; ALPHA=.055+.52*rim;}"
+  sh.code="shader_type spatial; render_mode blend_mix, depth_draw_never, cull_back; void fragment(){float rim=pow(1.0-max(0.0,dot(normalize(NORMAL),normalize(VIEW))),2.1); ALBEDO=mix(vec3(.34,.55,.57),vec3(.62,.79,.78),rim); ROUGHNESS=.22+.13*rim; SPECULAR=.54; ALPHA=.25+.24*rim;}"
   pet.shader=sh;shell.material_override=pet;shell.sorting_offset=.02
  cap=jug.find_child("Batched Tank closure",true,false) as MeshInstance3D
  if is_instance_valid(cap):cap_rest=cap.transform
@@ -342,6 +342,15 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  if ResourceLoader.exists("res://assets/jobs/guard/flashlight-r29.glb"):
   flashlight_shelf=_mount("flashlight-r29",self,FLASHLIGHT_AT,PI/2);_mark_room(flashlight_shelf)
  cabinet_door=_node3d(cabinet,"CabinetDoor")
+ # Proper cast bail with two anchored brackets; the door's hinge and original
+ # collision stay where they were. Do not retain the old bent wire in the draw.
+ var old_pull:=cabinet_door.find_child("Bent brass keeper pull",true,false) as MeshInstance3D
+ if old_pull:old_pull.hide()
+ var bail:Node3D=(load("res://assets/jobs/guard/fixtures/cabinet-hardware-r16.glb") as PackedScene).instantiate()
+ cabinet_door.add_child(bail)
+ for part:MeshInstance3D in bail.find_children("*","MeshInstance3D",true,false):
+  part.set_meta("guard_walk_collider",true)
+  part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  tea_box=_mount("tea_carton",cabinet,Vector3(0,.250,-.004))
  coffee_box=_mount("coffee_carton",cabinet,Vector3(0,.028,-.004))
  tea_lid=_node3d(tea_box,"CartonLid");coffee_lid=_node3d(coffee_box,"CartonLid")

@@ -23,7 +23,7 @@ void fragment(){
  float edge=smoothstep(.33,.43,u);
  vec3 color=COLOR.rgb*(1.+blade*(.115*midrib+.060*vein-.07*edge));
  float petal=step(1.9,UV.x)*(1.-step(2.97,UV.x));
- color*=1.+petal*.035*smoothstep(.25,.42,abs(UV.x-2.5));
+ color*=1.+petal*.075*smoothstep(.25,.42,abs(UV.x-2.5));
  // Project broad painted leaflet pattern only onto canopy lobes. This
  // breaks up homogeneous round blobs without changing silhouette or adding
  // extra geometry. A separate UV sentinel excludes stems/soil/leaf blades.
@@ -37,6 +37,6 @@ void fragment(){
   color*=mix(.72,1.28,smoothstep(.15,.72,dot(soil,vec3(.2126,.7152,.0722))));
  }
  ALBEDO=color;
- ROUGHNESS=UV.x<-.5?.98:.74+.16*(1.-UV.y);
- SPECULAR=.19;
+ ROUGHNESS=UV.x<-.5?.98:mix(.74+.16*(1.-UV.y),.70,petal);
+ SPECULAR=mix(.19,.27,petal);
 }

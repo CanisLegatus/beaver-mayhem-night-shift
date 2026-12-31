@@ -43,7 +43,7 @@ vec3 world_ring(vec2 q,float cell_size,float seed,float max_radius,float aa){
  float envelope=(1.-smoothstep(.005,.046,abs(dist)))*life*active;
  // Surface height wave derivative: negative gradient is the actual normal.
  vec2 outward=rel/max(radius,.005);
- vec2 normal_slope=-outward*clamp(dist/.021,-1.,1.)*envelope*.034;
+ vec2 normal_slope=-outward*clamp(dist/.021,-1.,1.)*envelope*.045;
  return vec3(normal_slope,band);
 }
 
@@ -61,10 +61,10 @@ float lamp_reflect(vec3 p,vec3 r,vec3 eye,vec3 source,float strength) {
  vec2 diff=p.xz-hit;
  float span=clamp(sqrt(d2)*.30,.65,2.1);
  float a=dot(diff,axis)/span;
- float b=dot(diff,side)/(.19+span*.235);
+ float b=dot(diff,side)/(.12+span*.18);
  float streak=exp2(-3.2*(a*a+b*b));
  float a2=angle*angle; float a4=a2*a2; float a8=a4*a4; float a16=a8*a8;
- float lobe=a4*angle*.32+a16*a8*a4*.41+streak*1.05;
+ float lobe=a4*angle*.19+a16*a8*a4*.55+streak*.79;
  return lobe*strength/(1.+d2*.10);
 }
 
@@ -108,7 +108,7 @@ void fragment(){
  vec3 n=normalize(vec3(rings.x*ripple_strength,1.,rings.y*ripple_strength));
  vec3 view_dir=normalize(CAMERA_POSITION_WORLD-world_pos);
  vec3 reflection=reflect(-view_dir,n);
- float fresnel=.14+.86*pow(1.-clamp(dot(view_dir,n),0.,1.),4.);
+ float fresnel=.025+.975*pow(1.-clamp(dot(view_dir,n),0.,1.),5.);
  float day=1.-clamp(sky_darkness,0.,1.);
  float night=1.-day*day;
  vec3 sky=mix(vec3(.44,.55,.69),vec3(.055,.105,.23),night);
@@ -131,20 +131,39 @@ void fragment(){
  g+=((lamp_mask & 64) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(0.,2.025,-.71),.35) : 0.);
 
  float micro=mix(.86,1.13,depression.b);
- vec3 warm=vec3(1.,.56,.20)*g*lamp_power*2.15*micro;
- warm*=mix(.48,1.,pool)*(1.+rings.z*.14*rain_amount);
+ vec3 warm=vec3(1.,.83,.61)*g*lamp_power*2.05*micro;
+ warm*=mix(.15,1.,pool)*(1.+rings.z*.25*rain_amount);
  warm/=1.+.42*max(warm.r,max(warm.g,warm.b));
  vec3 pool_blue=mix(vec3(.32,.43,.55),vec3(.009,.015,.029),night);
  vec3 cool=mix(pool_blue,sky,.68)*(.59+.48*fresnel);
  float light_strength=clamp(g*lamp_power*1.6+(1.-night)*.72+flash,0.,1.);
+ // Ripple crests can catch light even outside the perfect mirror direction.
+ // Distance-field approximation from switched physical fixtures only;
+ // there is no independently emissive ring or full-screen reflection pass.
+ float nearby=0.;
+ if ((lamp_mask & 16)!=0 && world_pos.z>-5.) {
+  vec3 d=world_pos-west_fixture_point;
+  nearby+=.92/(1.+dot(d,d)*.23);
+ }
+ if ((lamp_mask & 32)!=0 && world_pos.z>-5.) {
+  vec3 d=world_pos-vec3(6.37,2.41,-1.005);
+  nearby+=.76/(1.+dot(d,d)*.23);
+ }
+ if ((lamp_mask & 1)!=0 && world_pos.z<-3.) {
+  vec3 d=world_pos-vec3(2.36,3.35,-9.55);
+  nearby+=.75/(1.+dot(d,d)*.23);
+ }
+ float crest_light=clamp(max(light_strength,nearby*lamp_power),0.,1.);
  float beam=beam_at(world_pos,CAMERA_POSITION_WORLD,INV_VIEW_MATRIX);
  // Underlying actual lit PBR surface remains visible under the flashlight.
  // A tiny reflected beam term never illuminates beyond that physical cone.
  cool+=vec3(.86,.74,.50)*beam*.055;
- vec3 glints=vec3(.32,.40,.48)*rings.z*rain_amount*pool*max(light_strength,beam)*.095;
- float reflection_alpha=wetness*(mix(.037,.17,film_mask)*(.65+.35*fresnel)
-    +pool*(.53+.25*fresnel+.13*clamp(g*lamp_power,0.,1.)));
+ float crest=rings.z*rain_amount*pool;
+ vec3 glints=mix(vec3(.39,.50,.61),vec3(.96,.88,.72),clamp(nearby*lamp_power,0.,1.))*crest*max(crest_light,beam)*.42;
+ cool*=1.-crest*.075;
+ float reflection_alpha=wetness*(mix(.018,.075,film_mask)*(.45+.55*fresnel)
+    +pool*(.23+.40*fresnel+.22*clamp(g*lamp_power,0.,1.))+.18*crest*max(crest_light,beam));
  reflection_alpha*=mix(1.,.58,clamp(beam*1.65,0.,1.));
  ALBEDO=clamp(warm+cool+glints+flash*vec3(.12,.17,.23),vec3(0.),vec3(1.));
- ALPHA=clamp(reflection_alpha,0.,.88);
+ ALPHA=clamp(reflection_alpha,0.,.75);
 }

@@ -1,0 +1,2 @@
+# Night Shift depot exterior
+Original scripted surface geometry and hand-directed PBR atlases authored for this project. Reuses the authorized ground-sack mesh geometry and existing shared garden pipeline. Baked via tools/nightshift/art/bake_exterior_props.gd, bake_exterior_pbr.py and bake_foliage.gd. No external raster imagery. The original ground-sack pickup anchor, tub collision and all gameplay data are untouched.
