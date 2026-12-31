@@ -159,12 +159,16 @@ static func _shoe_bench(h:Node3D)->void:
  var m:Dictionary=h.mats
  # Shoe cabinet with routed panels and open shelf; silhouette and feet.
  var p=Vector3(-1.58,.36,4.77)
- h._box(p,Vector3(.43,.64,1.10),m.wood,.023)
+ # True hollow cabinet: back, two sides, upper partition and open shoe shelf.
+ h._box(p+Vector3(-.193,0,0),Vector3(.055,.64,1.10),m.wood_dark,.012)
+ for z in [-.522,.522]:
+  h._box(p+Vector3(0,0,z),Vector3(.43,.64,.055),m.wood,.016)
  h._box(p+Vector3(0,.34,0),Vector3(.48,.066,1.16),m.wood_dark,.019)
- h._box(p+Vector3(0,-.20,0),Vector3(.47,.055,1.10),m.wood_light,.014)
+ h._box(p+Vector3(0,-.012,0),Vector3(.43,.052,1.03),m.wood_dark,.013)
+ h._box(p+Vector3(0,-.235,0),Vector3(.47,.055,1.10),m.wood_light,.014)
  for z in [-.28,.28]:
-  var q=p+Vector3(.224,.10,z)
-  h._box(q,Vector3(.035,.32,.49),m.wood_dark,.012)
+  var q=p+Vector3(.224,.13,z)
+  h._box(q,Vector3(.035,.30,.49),m.wood_dark,.012)
   h._box(q+Vector3(.023,0,0),Vector3(.025,.25,.42),m.wood,.009)
   h._pipe(q+Vector3(.047,.065,-.09),q+Vector3(.047,.065,.09),.017,m.gold)
  for z in [-.46,.46]:
@@ -172,7 +176,7 @@ static func _shoe_bench(h:Node3D)->void:
    h._cyl(Vector3(p.x+x,.055,p.z+z),.034,.11,m.wood_dark,Vector3.ZERO,.042)
  # Two shoes with moulded heel, toe, inset sole and curvature.
  for i in range(2):
-  var q=Vector3(-1.53,.20,4.52+float(i)*.18)
+  var q=Vector3(-1.53,.187,4.52+float(i)*.18)
   h._ellipsoid(q,Vector3(.29,.060,.16),m.rubber)
   h._ellipsoid(q+Vector3(.035,.05,0),Vector3(.245,.12,.151),m.entry_leather)
   h._ellipsoid(q+Vector3(-.072,.075,0),Vector3(.13,.135,.15),m.entry_leather)
