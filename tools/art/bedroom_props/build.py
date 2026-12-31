@@ -155,13 +155,13 @@ def cloth_drape(name,at,w,d,mat,quilt=True):
   for i in range(U+1):
    u=i/U;t=j/V
    # Fabric remains within the old 1.18m bed collision envelope.
-   x=(u-.5)*w;z=(t-.5)*d
-   edge=max(0,(abs(u-.5)-.38)/.12);end=max(0,(abs(t-.5)-.43)/.07)
+   q=abs(u-.5)*2;edge=max(0,(q-.84)/.16);end=max(0,(abs(t-.5)-.43)/.07)
+   x=math.copysign(.550*(q/.84) if q<=.84 else .550+.018*edge,u-.5);z=(t-.5)*d
    pad=(.027 if quilt else .008)*(sin(u*pi*6)**2)*(sin(t*pi*8)**2)
    wave=.012*sin(u*7*pi+t*3.1)+.007*cos(t*6*pi+u*5)
-   y=pad+wave-.17*edge**1.6-.06*end**1.8
+   y=.012+pad+wave-.155*edge**.95-.009*end**1.8
    # Softly curved selvage, drape follows silhouette and has asymmetry.
-   x+=.010*sin(t*pi*5)*edge;z+=.009*cos(u*pi*7)*end
+   x+=.003*sin(t*pi*5)*edge;z+=.005*cos(u*pi*7)*end
    v.append((at[0]+x,at[1]+y,at[2]+z));uv.append((u,t))
  for j in range(V):
   for i in range(U):
@@ -200,7 +200,7 @@ for yy in [.475,.620]:
 # Closed pillow, characteristic loft and textile side piping.
 part(shape_cushion('Puffed linen pillow',(0,.671,-.69),.83,.44,.126,linen))
 # A continuously draped quilt: the same simulated sheet at foot and sides.
-o,v,U,V=cloth_drape('Continuous padded patchwork quilt',(0,.681,.25),1.135,1.52,quilt);part(o)
+o,v,U,V=cloth_drape('Continuous padded patchwork quilt',(0,.681,.235),1.135,1.39,quilt);part(o)
 per=[i for i in range(U+1)]+[j*(U+1)+U for j in range(1,V+1)]+[V*(U+1)+i for i in range(U-1,-1,-1)]+[j*(U+1) for j in range(V-1,0,-1)]+[0]
 part(tube('Sewn quilt selvage',[v[i] for i in per],.005,edge,N=6))
 # Folded wool blanket has volume, roll and cloth texture, not a hard panel.
@@ -249,9 +249,9 @@ for j in range(V):
   a=j*(U+1)+i;faces.append((a,a+1,a+U+2,a+U+1))
 part(mesh('Convex phosphor screen',verts,faces,screen,uv,True))
 # Molded back ventilation and recessed slots on top and right side.
+part(box('Recessed molded ventilation panel',off(0,.557,-.048),(.335,.012,.143),case,.007,2))
 for i in range(10):
- x=(i-4.5)*.038;part(box('Recessed top ventilation',off(x,.555,-.048),(.016,.004,.119),black,.002,1))
- part(box('Vent rolled lip',off(x-.008,.558,-.048),(.004,.006,.12),case,.001,1))
+ x=(i-4.5)*.032;part(box('Dark vent aperture',off(x,.564,-.048),(.016,.002,.112),black,.001,1))
 for i in range(7):
  y=.423-i*.026;part(box('Right side ventilation',off(.267,y,-.040),(.006,.010,.155),black,.002,1))
 for x in [.124,.163,.202]:
@@ -285,10 +285,18 @@ for j,lab in enumerate(rows[5][9:]):
  key(index,lab,x,z,.022,.021,k[1]+.037);index+=1
 part(mesh('Single printed keyboard atlas',pv,pf,ink,puv))
 # Desk mouse: sculpted two-button body and real cord channel.
-m=(.151,.847,.225)
-part(shape_cushion('Rounded ball mouse shell',m,.073,.124,.049,case))
-part(box('Two button split seam',(m[0],m[1]+.025,m[2]-.021),(.003,.004,.050),rub,.001))
-part(box('Switch groove',(m[0],m[1]+.023,m[2]-.046),(.056,.003,.006),rub,.001))
+m=(.151,.850,.225)
+v=[];uv=[];f=[];n=40
+for j,(rx,rz,y) in enumerate([(.030,.052,.822),(.036,.060,.829),(.038,.062,.841),(.036,.058,.856),(.030,.048,.870),(.017,.027,.878),(.001,.001,.880)]):
+ for i in range(n+1):
+  a=i*2*pi/n;x=rx*math.copysign(abs(cos(a))**.75,cos(a));z=rz*math.copysign(abs(sin(a))**.75,sin(a));v.append((m[0]+x,y+.004*sin(a),m[2]+z));uv.append((i/n,j/6))
+for j in range(6):
+ for i in range(n):
+  a=j*(n+1)+i;f.append((a,a+n+1,a+n+2,a+1))
+f.append(tuple(range(n)));f.append(tuple(6*(n+1)+i for i in range(n-1,-1,-1)))
+part(mesh('Sculpted two-button ball mouse shell',v,f,case,uv,True))
+part(tube('Physical mouse button divide',[(m[0],.879,m[2]-.012),(m[0],.875,m[2]-.028),(m[0],.867,m[2]-.043),(m[0],.853,m[2]-.055)],.0013,rub,N=8))
+part(tube('Mouse button hinge seam',[(m[0]-.028,.867,m[2]-.012),(m[0],.879,m[2]-.012),(m[0]+.028,.867,m[2]-.012)],.0013,rub,N=8))
 part(cyl('Mouse strain relief',(m[0],m[1]+.004,m[2]-.063),.004,.012,rub,axis=(0,0,-1),N=16))
 part(tube('Mouse connected line',smoothpath([(m[0],m[1]+.004,m[2]-.069),(.18,.811,.12),(.23,.811,.06),(.29,.811,-.041),(.34,.811,-.18),(.37,.84,-.14)]),.0025,rub))
 # Small horizontal PC chassis with real inset bays, power button and panel.

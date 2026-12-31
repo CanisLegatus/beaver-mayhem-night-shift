@@ -559,7 +559,10 @@ func _bedroom_materials()->void:
  mats.bedroom_panel=_bedroom_finish("cabin_wall","c6aa80",Vector2(1.15,1.75),.68)
  mats.bedroom_metal=_bedroom_finish("brass","c09b63",Vector2.ONE,.48,.45)
  mats.bedroom_paper=_bedroom_finish("paper","e0d1b3",Vector2(2.,2.),.93)
- mats.bedroom_red=_bedroom_finish("fabric","a36957",Vector2(2.,2.),.95)
+ mats.bedroom_red=_cloth("9e5e46",Vector2(2.,2.),.95)
+ var cloth_orm:Texture2D=load(BASE+"fabric_orm.png")
+ mats.bedroom_red.ao_enabled=true;mats.bedroom_red.ao_texture=cloth_orm;mats.bedroom_red.ao_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
+ mats.bedroom_red.roughness_texture=cloth_orm;mats.bedroom_red.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_GREEN
  mats.bedroom_book=[]
  for c in ["986451","a6996b","84987f","647e89","695449","b3a68a","79566c","786d58"]:
   mats.bedroom_book.append(_cloth(c,Vector2(1.6,1.6),.86))
