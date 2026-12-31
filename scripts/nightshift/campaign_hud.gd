@@ -156,7 +156,7 @@ func _process(dt:float)->void:
   var done:=bool(state.get("due_report",false))
   var mission_passed:=bool(state.get("mission_passed",false))
   var first:="ЗВОНОК  ·  НАЧАЛЬСТВО" if should_ring else "ДЕНЬ %d  ·  %s  %d/%d"%[int(state.get("day",1)),str(state.get("activity","Задание")),int(state.get("wins",0)),int(state.get("required",1))]
-  var second:="Снимите трубку в сторожке" if should_ring else ("Отзвонитесь начальству" if done else ("Отчёт принят" if mission_passed else ("Комплект оставлен в служебной ячейке." if bool(state.get("loan_waiting",false)) else "")))
+  var second:="Снимите трубку в сторожке" if should_ring else ("Отзвонитесь начальству" if done else ("Отчёт принят" if mission_passed else ("Комплект в сейфе." if bool(state.get("loan_waiting",false)) else "")))
   var tint:=GOLD if should_ring or done else (GREEN if mission_passed else PAPER)
   if objective.text!=first:objective.text=first
   if progress_line.text!=second:progress_line.text=second
@@ -173,7 +173,7 @@ func _process(dt:float)->void:
    # wherever the player happened to save. A live answer/report animates.
    var pending:=str(watch.get_meta("campaign_phone_pending",""))
    if not pending.is_empty():
-    _start_call(pending=="report")
+    _start_call(pending in ["report","repeat"])
    elif observed and (last_phase=="ringing" or phase=="reported"):
     _start_call(phase=="reported")
  last_phase=phase
