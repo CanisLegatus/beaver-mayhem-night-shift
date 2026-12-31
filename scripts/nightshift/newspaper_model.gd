@@ -3,6 +3,7 @@ extends Node3D
 ## first-page print generated from the SAME newsroom layout as Book3D.
 ## No floating text or card/menu stand-in.
 const Layout=preload("res://scripts/nightshift/newspaper_page_layout.gd")
+const HAND_FONT=preload("res://assets/ui/fonts/Caveat-Bold.ttf")
 const WIDTH:=.294
 const LENGTH:=.405
 const TOP_Y:=.010
@@ -40,7 +41,9 @@ func _paper_material(color:Color)->StandardMaterial3D:
 func _build()->void:
  print_viewport=SubViewport.new()
  print_viewport.name="PrintedNewspaperFront"
- print_viewport.size=Vector2i(PRINT_W,PRINT_H)
+ print_viewport.size=Vector2i(PRINT_W/2,PRINT_H/2)
+ print_viewport.size_2d_override=Vector2i(PRINT_W,PRINT_H)
+ print_viewport.size_2d_override_stretch=true
  print_viewport.disable_3d=true
  print_viewport.gui_disable_input=true
  print_viewport.transparent_bg=false
@@ -114,8 +117,7 @@ func _draw_front()->void:
   canvas.draw_rect(Rect2(80,115,PRINT_W-160,PRINT_H-230),Color("#c5b89a"),false,5.)
   canvas.draw_rect(Rect2(128,260,PRINT_W-256,280),Color("#ded1b1"))
   canvas.draw_rect(Rect2(137,269,PRINT_W-274,262),Color("#978568"),false,2.)
-  var hand:=FontVariation.new();hand.base_font=ThemeDB.fallback_font
-  hand.variation_transform=Transform2D(Vector2(1.,0.),Vector2(-.16,1.),Vector2.ZERO)
+  var hand:Font=HAND_FONT
   var ink:=Color("#263b54")
   canvas.draw_string(hand,Vector2(182,350),"БЛОКНОТ",HORIZONTAL_ALIGNMENT_LEFT,-1,62,ink)
   canvas.draw_string(hand,Vector2(182,435),"ПЕРЕСМЕНКИ",HORIZONTAL_ALIGNMENT_LEFT,-1,53,ink)
