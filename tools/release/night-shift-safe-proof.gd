@@ -71,6 +71,8 @@ func pick_company(instance,day:int)->bool:
  await capture("day%d-closed"%day)
  t.head_look.primary.pressed.emit()
  if not check(t.guard_overlay_kind=="safe_code","keypad mounted"):return false
+ instance.campaign_hud.status_age=0.;instance.campaign_hud._process(.01)
+ if not check(not instance.campaign_hud.subtitle_panel.get_global_rect().intersects(t.guard_overlay.get_global_rect()),"phone subtitle and keypad geometry never overlap"):return false
  await capture("day%d-keypad"%day)
  for digit in "0000":
   if not tap_key(t,digit):return false
@@ -157,7 +159,7 @@ func _probe()->void:
  var copy:Dictionary=bytes_to_var(var_to_bytes(instance.shift.night))
  if not check(CampaignLoan.unlocked(copy) and not CampaignLoan.opened(copy) and CampaignLoan.code(copy)==CampaignLoan.code(instance.shift.night),"empty closed state persisted"):return
  print("NIGHT_SHIFT_SAFE_OK")
- if is_instance_valid(t.company_cell.hinge):await t.company_cell.hinge.finished
+ if is_instance_valid(t.company_cell.hinge) and t.company_cell.hinge.is_running():await t.company_cell.hinge.finished
  instance.queue_free();current_scene=null;instance=null
  for i in 12:await process_frame
  quit(0)
