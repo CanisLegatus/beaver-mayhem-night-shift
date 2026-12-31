@@ -46,6 +46,7 @@ var _selected_disk=""
 var _number_view:SubViewport
 var _number_texture:Texture2D
 var _number_shader:Shader
+var _factory_ink_shader:Shader
 var _wood_shader:Shader
 var _wood_color:Texture2D
 var _wood_normal:Texture2D
@@ -210,16 +211,38 @@ func _node(id:String,at:Vector3)->Node3D:
 	var n=Node3D.new();_world.add_child(n);n.position=at;n.set_meta("pick",id);_moving_parts[id]=n;return n
 func _pickbox(parent:Node3D,id:String,dim:Vector3,offset:Vector3=Vector3.ZERO):
 	parent.set_meta("pick",id);parent.set_meta("box",AABB(offset-dim*.5,dim))
-func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true):
-	_shape(_world,Vector3(w+.035,.026,d+.035),Vector3(0,-.013,0),Color("#70472c"))
+func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true,stamp_near:=false):
+	var apron:float=.013 if stamp_near else 0.
+	_shape(_world,Vector3(w+.035,.026,d+.035+apron),Vector3(0,-.013,apron*.5),Color("#70472c"))
 	if deck:_shape(_world,Vector3(w,.008,d),Vector3(0,.001,0),Color("#bd986b"))
 	if rails:
 		for side in [-1,1]:
-			_shape(_world,Vector3(.013,.023,d+.022),Vector3(side*(w*.5+.006),.012,0),Color("#5e3826"))
+			_shape(_world,Vector3(.013,.023,d+.022+apron),Vector3(side*(w*.5+.006),.012,apron*.5),Color("#5e3826"))
 			if side>0 and gate>0.:
 				var lip=(w-gate)*.5
 				for e in [-1,1]:_shape(_world,Vector3(lip,.023,.013),Vector3(e*(gate*.5+lip*.5),.012,d*.5+.006),Color("#5e3826"))
-			else:_shape(_world,Vector3(w,.023,.013),Vector3(0,.012,side*(d*.5+.006)),Color("#5e3826"))
+			else:
+				var extra:float=apron if side>0 else 0.
+				var rail:=_shape(_world,Vector3(w,.023,.013+extra),Vector3(0,.012,side*(d*.5+.006)+extra*.5),Color("#5e3826"))
+				if stamp_near and side>0:_stamp_fifteen_rail(rail,w)
+func _stamp_fifteen_rail(rail:MeshInstance3D,w:float)->void:
+	# The original printer's actual logo is projected into the wooden rail's
+	# albedo. No extra plane, no Label3D, no extra draw call; only this rail
+	# gets an additional ink sampler. A slightly wider apron fits the stamp.
+	const PATH="res://assets/nightshift/branding/evocorp-print-lockup-light.png"
+	if not ResourceLoader.exists(PATH):return
+	if _factory_ink_shader==null:
+		_factory_ink_shader=Shader.new()
+		_factory_ink_shader.code=_wood_shader.code.replace("uniform bool has_grain=false;","uniform bool has_grain=false;\nuniform sampler2D factory_ink:source_color,filter_linear,repeat_disable;\nuniform vec2 stamp_center;\nuniform vec2 stamp_size;").replace("ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);","ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);\nvec2 print_uv=(model_pos.xz-stamp_center)/stamp_size+vec2(.5);\nif(model_normal.y>.92&&all(greaterThanEqual(print_uv,vec2(0.)))&&all(lessThanEqual(print_uv,vec2(1.)))){vec4 print_color=texture(factory_ink,print_uv);ALBEDO=mix(ALBEDO,print_color.rgb,print_color.a);ROUGHNESS=mix(ROUGHNESS,.93,print_color.a);}")
+	var ink:=ShaderMaterial.new();ink.shader=_factory_ink_shader
+	ink.set_shader_parameter("tone",Color("#5e3826"))
+	ink.set_shader_parameter("has_grain",_wood_color!=null and _wood_normal!=null)
+	if _wood_color!=null:ink.set_shader_parameter("grain",_wood_color)
+	if _wood_normal!=null:ink.set_shader_parameter("bump",_wood_normal)
+	ink.set_shader_parameter("factory_ink",load(PATH))
+	ink.set_shader_parameter("stamp_center",Vector2(w*.5-.026,0.))
+	ink.set_shader_parameter("stamp_size",Vector2(.035,.0178))
+	rail.material_override=ink;rail.name="FifteenFactoryStampedRail"
 func _center(x:float,y:float,w:int,h:int)->Vector3:return Vector3((x-(w-1)*.5)*_board_cell,.015,(y-(h-1)*.5)*_board_cell)
 func _geometry_key(v:Dictionary)->String:
 	var key=[game,v.variant,extent.x,extent.y]
@@ -455,19 +478,7 @@ func _show_fifteen(previous:Dictionary,v:Dictionary,animate:bool)->void:
 		for id:String in targets:_moving_parts[id].position=targets[id]
 
 func _fifteen():
-	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n)
-	# Small printer's mark directly on the near right wooden rail. The
-	# plate follows the existing bevel and is not a hit target or HUD.
-	const MARK_PATH="res://assets/nightshift/branding/evocorp-mark-light.svg"
-	if ResourceLoader.exists(MARK_PATH):
-		var dim:float=_board_cell*n
-		var mark:=MeshInstance3D.new();mark.name="FifteenFactoryStamp"
-		var print_quad:=PlaneMesh.new();print_quad.size=Vector2(.016,.01067)
-		var ink:=StandardMaterial3D.new();ink.albedo_texture=load(MARK_PATH)
-		ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR;ink.alpha_scissor_threshold=.4
-		ink.roughness=.92;mark.mesh=print_quad;mark.material_override=ink
-		mark.position=Vector3(dim*.5-.014,.0236,dim*.5+.006)
-		_world.add_child(mark)
+	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n,true,0.,true,true)
 	for i in observation.tiles.size():
 		var a=int(observation.tiles[i])
 		if a==0:continue

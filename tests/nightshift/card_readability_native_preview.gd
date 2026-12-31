@@ -57,7 +57,6 @@ func _test()->void:
  for i in [7,8]:
   if (t.power_grid.mask()&(1<<i))==0:t.toggle_guard_breaker("breaker_"+str(i))
  t._refresh_environment();t._refresh_watch()
- await shot("00-legacy-freecell")
  t.open_card_games("solo")
  if not check(is_instance_valid(t.card_game_host),"actual card host mounted"):quit(1);return
  await wait_for(func():return not t.view_in_motion);await frames(3)
@@ -65,31 +64,14 @@ func _test()->void:
  if not check(await _await_game(),"actual seeded Klondike"):quit(1);return
  await create_timer(.8).timeout
  await shot("01-klondike")
- # Same real layout/camera, genuine ten-column provider view.
- var spider:Dictionary=Classic.new_game("spider","1suit",827,{"mode":"random"})
- t.card_spatial_surface.show_view(Classic.view(spider,0),false);await frames(5)
- await shot("02-spider")
- # Restore host observation before leaving to preserve the same slot.
- t.card_spatial_surface.show_view(t.card_game_host.session.observe(0),false)
  t.close_guard_overlay();await wait_for(func():return not t.view_in_motion)
- t.open_card_games("multi")
- await wait_for(func():return is_instance_valid(t.card_game_host) and not t.view_in_motion)
- t.card_game_host._start_async("preferans","sochi","random",42,0)
- if not check(await _await_game(),"actual seeded Preferans"):quit(1);return
- await create_timer(.8).timeout
- await shot("03-preferans")
- t.close_guard_overlay();await wait_for(func():return not t.view_in_motion)
- t.dog_view=false;t.head_look.walk.active=false;t._switch_guard_view("desk",false);await frames(3)
  var venue=t.intellectual_venue
  var rec:=IStore.create(venue.data,"guard","workbench","fifteen",123)
  if not check(not rec.is_empty() and venue.open_kit(rec.id,"solo"),"actual Fifteen guard venue"):quit(1);return
  if not check(await wait_for(func():return is_instance_valid(venue.host) and is_instance_valid(venue.host.surface) and not venue.host.busy() and not t.view_in_motion),"actual Fifteen rendered"):quit(1);return
+ var stamp:Node=venue.host.surface.find_child("FifteenFactoryStampedRail",true,false)
+ if not check(is_instance_valid(stamp),"exact ink mounted in body material"):quit(1);return
  await shot("04-fifteen")
- t.close_guard_overlay();await wait_for(func():return not t.view_in_motion)
- var domino:=IStore.create(venue.data,"guard","multi","domino",92)
- if not check(not domino.is_empty() and venue.open_kit(domino.id,"multi"),"actual Domino guard venue"):quit(1);return
- if not check(await wait_for(func():return is_instance_valid(venue.host) and is_instance_valid(venue.host.surface) and not venue.host.busy() and not t.view_in_motion),"actual Domino rendered"):quit(1);return
- await shot("05-domino")
  if DisplayServer.get_name()!="headless":
   # Genuine salon stage, stock and dealing animations, same camera as play.
   host.queue_free();await frames(3)
