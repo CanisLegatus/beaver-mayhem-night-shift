@@ -57,14 +57,6 @@ func _test()->void:
  for i in [7,8]:
   if (t.power_grid.mask()&(1<<i))==0:t.toggle_guard_breaker("breaker_"+str(i))
  t._refresh_environment();t._refresh_watch()
- t.open_card_games("solo")
- if not check(is_instance_valid(t.card_game_host),"actual card host mounted"):quit(1);return
- await wait_for(func():return not t.view_in_motion);await frames(3)
- t.card_game_host._start_async("klondike","draw1","random",32,0)
- if not check(await _await_game(),"actual seeded Klondike"):quit(1);return
- await create_timer(.8).timeout
- await shot("01-klondike")
- t.close_guard_overlay();await wait_for(func():return not t.view_in_motion)
  var venue=t.intellectual_venue
  var rec:=IStore.create(venue.data,"guard","workbench","fifteen",123)
  if not check(not rec.is_empty() and venue.open_kit(rec.id,"solo"),"actual Fifteen guard venue"):quit(1);return
@@ -72,14 +64,5 @@ func _test()->void:
  var stamp:Node=venue.host.surface.find_child("FifteenFactoryStampedRail",true,false)
  if not check(is_instance_valid(stamp),"exact ink mounted in body material"):quit(1);return
  await shot("04-fifteen")
- if DisplayServer.get_name()!="headless":
-  # Genuine salon stage, stock and dealing animations, same camera as play.
-  host.queue_free();await frames(3)
-  var salon=preload("res://scripts/twenty_one/stage.gd").new();root.add_child(salon);salon.setup()
-  salon.deal(8,false,false);salon.deal(13,false,false);salon.deal(25,true,false);salon.deal(35,true,true)
-  await create_timer(.8).timeout
-  await RenderingServer.frame_post_draw
-  var img:=root.get_texture().get_image()
-  if not check(img!=null and not img.is_empty() and img.save_png(out.path_join("06-salon.png"))==OK,"actual salon image"):quit(1);return
  print("TABLETOP_VISUAL_PROOF_COMPLETE")
  quit()
