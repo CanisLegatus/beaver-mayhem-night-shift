@@ -1,0 +1,53 @@
+name: Night Shift apartment release gates
+on:
+  push:
+    branches: [qa/ns-apartment-prewarm-gates-041]
+    paths: ['.github/workflows/night-shift-apartment-release-gates.yml']
+permissions:
+  contents: read
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Godot
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo mv /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Import and static validation
+        run: |
+          mkdir -p gate-proof
+          godot --headless --editor --import --quit 2>&1 | tee gate-proof/import.log
+          for script in tools/release/night-shift-packed-boot.gd tests/nightshift/smoke.gd tests/nightshift/apartment_warmup.gd tests/nightshift/newspaper_runtime.gd tests/nightshift/apartment_time.gd tests/nightshift/apartment_extension.gd tests/nightshift/apartment_art_review.gd tests/nightshift/apartment_facade.gd tests/nightshift/apartment_entrance_audio.gd tests/nightshift/shared_fps_runtime.gd tests/nightshift/apartment_pause_031.gd tests/nightshift/chapter_after_warmup.gd tests/nightshift/capture_public.gd tests/nightshift/wet_night_review.gd tests/guard_checkout_runtime_r9.gd; do
+            godot --headless --check-only -s "res://$script" 2>&1 | tee -a gate-proof/check.log
+          done
+          ! grep -E 'Parse Error|Failed to load script|SCRIPT ERROR' gate-proof/check.log
+      - name: Required release source smoke
+        run: |
+          XDG_DATA_HOME="$RUNNER_TEMP/smoke-data" XDG_CONFIG_HOME="$RUNNER_TEMP/smoke-config" XDG_CACHE_HOME="$RUNNER_TEMP/smoke-cache" timeout 300 godot --headless --fixed-fps 60 -s res://tests/nightshift/smoke.gd 2>&1 | tee gate-proof/smoke.log
+          ! grep -Eq '^FAIL( |:)|SCRIPT ERROR|Parse Error' gate-proof/smoke.log
+          grep -Eq '^NIGHTSHIFT_SMOKE ([0-9]+)/\1$' gate-proof/smoke.log
+      - name: Actual export pack, no APK or publishing
+        if: always()
+        run: |
+          godot --headless --path . --export-pack 'Android Night Shift' "$RUNNER_TEMP/content.zip" 2>&1 | tee gate-proof/pack.log
+          test -s "$RUNNER_TEMP/content.zip"
+      - name: Required packed boot against exported content
+        if: always()
+        run: |
+          project="$PWD"
+          mkdir -p "$RUNNER_TEMP/packed-run" "$RUNNER_TEMP/packed-data" "$RUNNER_TEMP/packed-cache" "$RUNNER_TEMP/packed-config"
+          (cd "$RUNNER_TEMP/packed-run" && XDG_DATA_HOME="$RUNNER_TEMP/packed-data" XDG_CONFIG_HOME="$RUNNER_TEMP/packed-config" XDG_CACHE_HOME="$RUNNER_TEMP/packed-cache" timeout 300 godot --headless --max-fps 30 --main-pack "$RUNNER_TEMP/content.zip" -s "$project/tools/release/night-shift-packed-boot.gd" -- --nightshift-test) 2>&1 | tee gate-proof/packed-boot.log
+          grep -Fxq 'NIGHT_SHIFT_PACKED_BOOT_OK' gate-proof/packed-boot.log
+          ! grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error' gate-proof/packed-boot.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apartment-release-gates
+          path: gate-proof/
+          retention-days: 7
