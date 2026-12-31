@@ -116,9 +116,6 @@ static func step(n:Dictionary)->Array[String]:
  if not r.warned and n.seconds>=r.warn_at:
   r.warned=true;signals.append("radio")
  if not r.started and n.seconds>=r.begin:
-  if n.get("front_guard",false):
-   r.started=true;r.done=true
-   return signals
   _cast(n,r)
   if not r.done:signals.append("wave")
  if not r.started or r.done:return signals
@@ -127,7 +124,7 @@ static func step(n:Dictionary)->Array[String]:
   var a:Dictionary=actor.watch
   if a.index==0:
    var elapsed:=float(n.seconds)-float(a.seconds)
-   if n.get("front_guard",false):Watch.presence_retreat(a)
+   a.front_guard=n.get("front_guard",false)
    var cues:=Watch.tick(a,elapsed)
    if cues.has("loss") and not actor.recorded:
     if Watch.register_loss(n,actor.bag):

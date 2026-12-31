@@ -65,12 +65,12 @@ func _test()->void:
   check(x.gross==gross and x.penalty==roundi(gross*bags/6.) and x.paid==gross-x.penalty and x.net==gross-x.penalty+10-total,"one sixth of aggregate, not six rounded straws")
  n.lost=0;n.delivery={}
 
- # Real timing: approaching thieves don't enter a camped front yard.
+ # Real timing: presence buys time, but no longer discards an appointment.
  n.raids=[[32,4,8,0,0,0,0],[103,4,8,0,0,0,0]]
  n.front_guard=true;N.tick(n,36.)
- check(n.stage=="quiet" and n.index==1 and n.lost==0,"camping discards opportunity without loss or award")
+ check(n.stage=="approach" and n.index==0 and n.lost==0 and n.has("presence_at"),"camping keeps same visitor active and buys a brief delay")
  n.front_guard=false;N.tick(n,67.)
- check(n.stage=="approach" and n.index==1,"thieves resume after leaving front yard")
+ check(n.stage=="approach" and n.index==1 and n.lost==1,"first thief resumed and stole, next appointment remains exact")
  check(N.free_shot(n,true) and not N.free_shot(n,true) and l.rifle==2,"approach interception counts once, no gain firing at fleeing actors")
  N.tick(n,4.)
  n.radio=R.plan(n.seed,[],true)
@@ -78,7 +78,7 @@ func _test()->void:
  N.tick(n,33.)
  n.front_guard=true
  R.step(n)
- check(n.radio.started and n.radio.done and n.radio.actors.is_empty(),"radio wave cannot enter occupied front yard")
+ check(n.radio.started and not n.radio.done and not n.radio.actors.is_empty(),"radio wave still enters occupied front yard")
  n.front_guard=false
  N.tick(n,N.duration(n)-n.seconds-.5)
  check(not n.finished and N.clock(n)=="08:58","night-weighted clock: not complete half a second early")

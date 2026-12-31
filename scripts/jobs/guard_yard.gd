@@ -672,7 +672,8 @@ func observe(n:Dictionary,dt:float)->void:
  var before:=thief.position
  var position_next:=from
  var route:Dictionary={}
- var outgoing:=stage!="approach"
+ var reaction:=Watch.presence_motion(n)
+ var outgoing:=stage!="approach" or reaction=="retreat"
  match stage:
   "approach":route=visitor_route_sample(from,toward,progress,approach_bend,alignment)
   "carry":route=visitor_route_sample(exit,toward,1.-carry_p,exit_bend,alignment)
@@ -704,6 +705,8 @@ func observe(n:Dictionary,dt:float)->void:
  # A loud runner jogs in the open, then settles into the authored ankle
  # placement before grabbing the sack. Slow visitors keep the quiet sneak.
  if stage=="approach" and Watch.visitor_style(n)=="rush" and final_m>1.55:cast_stage="jog"
+ if reaction=="retreat":cast_stage="jog"
+ elif reaction=="wait":cast_stage="quiet"
  var chase_label:="dogs_slow" if n.get("last")=="dogs" and n.get("dog_slow",false) else str(n.get("last",""))
  var search:bool=not n.get("finished",false) and seconds<float(n.get("dog_search_until",-1.))
  cast.tick("escaped" if salt_miss or sprinting or dog_miss else cast_stage,chase_label,cast_p,dt,thief,self,float(phase.get("pickup_elapsed",-1.)),holds,remaining,true,search,n.get("dog_search_slow",false)==true)

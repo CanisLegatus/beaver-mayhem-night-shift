@@ -51,7 +51,7 @@ func _initialize()->void:
   var guarded:=n.duplicate(true)
   guarded.front_guard=true
   Watch.tick(guarded,Watch.duration(n))
-  ck(guarded.finished and guarded.lost==0 and Watch.valid(guarded,true),"presence deters all scheduled visitors")
+  ck(guarded.finished and guarded.lost==mini(plan.size(),Watch.LOT) and Watch.valid(guarded,true),"presence delays but never discards scheduled visitors")
  for i in 4:
   ck(absf(float(profiles[i])/10000.-[.30,.50,.17,.03][i])<.025,"intensity frequency")
  ck(total_people/10000.>9. and total_people/10000.<11.,"mean visitors near ten, same per-minute intensity")

@@ -58,7 +58,7 @@ func _initialize():
  var old_quiet=N.create(0);old_quiet.raids=[]
  check(N.valid(old_quiet) and N.tick(old_quiet,9999.).count("loss")==0,"old saved quiet shift remains authoritative")
  var camping=N.create(11);camping.front_guard=true
- check(N.tick(camping,9999.).count("loss")==0 and camping.finished,"guard physically standing in front yard prevents theft")
+ check(N.tick(camping,9999.).count("loss")==camping.raids.size() and camping.finished and N.valid(camping,true),"mere presence cannot erase scheduled thefts")
  check(routes.size()==36 and approaches.size()==13,"all directions/speeds observed")
  print("Raids per shift [0..6] over 1000 seeds: ",counts,"; first range ",first_min,"..",first_max,"; short pairs ",close_pairs,"; fixture seed ",fixture_seed)
  print("Guard night ",checks," checks, ",failures," failures.")

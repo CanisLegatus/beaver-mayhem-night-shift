@@ -101,7 +101,8 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var presented:=stage
  var place:=entry
  var route:Dictionary={}
- var outgoing:=stage!="approach"
+ var reaction:=Watch.presence_motion(a)
+ var outgoing:=stage!="approach" or reaction=="retreat"
  match stage:
   "approach":
    route=yard.visitor_route_sample(entry,sack,p,approach_curve,align)
@@ -125,6 +126,8 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  if not route.is_empty():place=route.position
  var delta:=place-thief.position
  thief.position=place
+ if reaction=="retreat":presented="jog"
+ elif reaction=="wait":presented="quiet"
  if climb>=0.:
   var travel:=Vector3(float(route.side)*(1. if outgoing else -1.),0.,0.)
   thief.rotation.y=atan2(-travel.x,-travel.z)
