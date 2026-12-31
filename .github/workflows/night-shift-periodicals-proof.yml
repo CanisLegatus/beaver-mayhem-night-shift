@@ -1,0 +1,63 @@
+name: Night Shift | desk periodicals proof
+on:
+  push:
+    branches: ['qa/ns-desk-periodicals']
+    paths: ['.github/workflows/night-shift-periodicals-proof.yml']
+permissions:
+  contents: read
+jobs:
+  safe:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [headless, native]
+        day: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Checked Godot
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ns-godot";cd "$RUNNER_TEMP/ns-godot"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot;chmod +x godot
+          echo "$RUNNER_TEMP/ns-godot" >> "$GITHUB_PATH"
+      - name: Paper gameplay and capture
+        env:
+          MODE: ${{ matrix.mode }}
+          DAY: ${{ matrix.day }}
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log";then exit 1;fi
+          for day in "$DAY";do
+           export NS_LOAN_DAY="$day"
+           if [ "$MODE" = native ];then
+            export NS_DESK_CAPTURE_DIR="$RUNNER_TEMP/desk-captures"
+            timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1200x540 --max-fps 30 -s tools/release/night-shift-periodicals-proof.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/day-$day.log"
+           else
+            timeout 120 godot --headless --max-fps 30 -s tools/release/night-shift-periodicals-proof.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/day-$day.log"
+           fi
+           grep -q 'NIGHT_SHIFT_DESK_PERIODICALS_OK' "$RUNNER_TEMP/day-$day.log"
+           if grep -Eq '^ERROR:|^SCRIPT ERROR|Parse Error|^FAIL' "$RUNNER_TEMP/day-$day.log";then exit 1;fi
+           if [ "$MODE" = headless ]; then
+            timeout 120 godot --headless --max-fps 30 -s tools/release/night-shift-safe-proof.gd -- --nightshift-test 2>&1 | tee "$RUNNER_TEMP/safe-$day.log"
+            grep -Fxq 'NIGHT_SHIFT_SAFE_OK' "$RUNNER_TEMP/safe-$day.log"
+           fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: desk-${{ matrix.mode }}-${{ matrix.day }}
+          path: |
+            ${{ runner.temp }}/desk-captures
+            ${{ runner.temp }}/day-*.log
+            ${{ runner.temp }}/import.log
+          if-no-files-found: warn
+          retention-days: 7
