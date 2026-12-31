@@ -3,7 +3,7 @@ Pillow + DejaVu Serif, deterministic atlas. Regenerate: python3 build_atlas.py.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-import random,math,io,os,subprocess
+import random,math,os
 W=192;H=256;SIZE=2048;PAD=6
 atlas=Image.new('RGB',(SIZE,SIZE),(229,218,191))
 f='/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
@@ -37,12 +37,11 @@ def court(d,rank,clr,suit):
 positions={2:[(90,60),(90,184)],3:[(90,48),(90,122),(90,196)],4:[(62,59),(118,59),(62,185),(118,185)],5:[(62,59),(118,59),(90,122),(62,185),(118,185)],6:[(62,y) for y in (58,122,186)]+[(118,y) for y in (58,122,186)],7:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86)],8:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86),(90,158)],9:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,122)],10:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,73),(90,171)]}
 suits='♠♥♣♦';ranks=['A','2','3','4','5','6','7','8','9','10','J','Q','K']
 rng=random.Random(6108)
-# The corporate imprint is shared with the actual papers and device labels.
-# Export SVG only at authoring time; the game still requires just one atlas.
-brand_path=Path(os.environ.get('EVOCORP_MARK', str(Path(__file__).resolve().parents[2]/'nightshift/branding/evocorp-mark-light.svg')))
-brand_png=subprocess.check_output(['inkscape',str(brand_path),'--export-type=png','--export-width=96','--export-filename=-'],stderr=subprocess.DEVNULL)
-brand=Image.open(io.BytesIO(brand_png)).convert('RGBA')
-brand.thumbnail((25,18),Image.Resampling.LANCZOS)
+# Exact transparent ink extracted from the owner's original printed logo.
+# Baked at authoring time; the game still requires only one atlas.
+brand_path=Path(os.environ.get('EVOCORP_MARK', str(Path(__file__).resolve().parents[2]/'nightshift/branding/evocorp-print-lockup-light.png')))
+brand=Image.open(brand_path).convert('RGBA')
+brand.thumbnail((36,20),Image.Resampling.LANCZOS)
 for i in range(53):
  tile=Image.new('RGB',(180,244));px=tile.load()
  for y in range(244):
@@ -70,12 +69,12 @@ for i in range(53):
   d.line((79,136,101,136),fill=gold,width=3)
   # symmetric interlaced dam motif
   d.arc((42,96,136,149),10,70,fill=gold,width=2);d.arc((42,96,136,149),190,250,fill=gold,width=2)
-  # Quiet 14%-width corner printer's stamp, rotationally symmetric.
-  d.rectangle((137,18,162,36),fill=green)
-  tile.paste(brand,(137,18),brand)
+  # The exact printer's stamp occupies 20% of card width, not the central ornament.
+  d.rectangle((127,17,163,39),fill=green)
+  tile.paste(brand,(127,18),brand)
   reverse=brand.rotate(180)
-  d.rectangle((17,207,42,225),fill=green)
-  tile.paste(reverse,(18,209),reverse)
+  d.rectangle((16,204,52,226),fill=green)
+  tile.paste(reverse,(17,244-18-brand.height),reverse)
  else:
   r=i%13+1;su=suits[i//13];col=red if i//13 in (1,3) else dark
   d.rounded_rectangle((3,3,176,240),radius=8,outline=(196,175,141),width=1)

@@ -72,9 +72,9 @@ func setup()->void:
  _lamp(Vector3(-2.2,1.85,-2.0),Color("#d69781"),1.25,4.2)
  _lamp(Vector3(2.4,1.75,-1.6),Color("#80a3f2"),1.2,3.9)
  camera=Camera3D.new()
- camera.fov=50;camera.near=.05
- add_child(camera);camera.position=Vector3(0,2.61,2.64)
- camera.look_at(Vector3(0,1.36,-.52))
+ camera.fov=45;camera.near=.05
+ add_child(camera);camera.position=Vector3(0,2.48,2.28)
+ camera.look_at(Vector3(0,1.19,-.48))
  camera.current=true
 
 func _salon()->void:
@@ -108,7 +108,7 @@ func _table()->void:
  _box(self,Vector3(-1.06,FELT_Y+.036,-.71),Vector3(.30,.05,.42),art.back)
  _box(self,Vector3(-1.06,FELT_Y+.067,-.71),Vector3(.28,.012,.40),art.gold)
  var closed_pack:=MeshInstance3D.new();closed_pack.name="SalonPrintedStock"
- closed_pack.mesh=PrintedCard._mesh(52);closed_pack.scale=Vector3.ONE*.265
+ closed_pack.mesh=PrintedCard._mesh(52);closed_pack.scale=Vector3.ONE*.285
  add_child(closed_pack);closed_pack.position=Vector3(-1.06,FELT_Y+.074,-.71)
 
 func _seat()->void:
@@ -153,7 +153,7 @@ func deal(value:int,to_dealer:bool,covered:bool)->void:
  row.append(item)
  item.position=Vector3(-1.06,FELT_Y+.086,-.71)
  item.rotation.y=.13
- var target:=Vector3(-.63+index*.245,FELT_Y+.0065+index*.0015,-.66 if to_dealer else .23)
+ var target:=Vector3(-.63+index*.263,FELT_Y+.0065+index*.0015,-.66 if to_dealer else .23)
  var tw:=create_tween()
  tw.tween_property(item,"position",target+Vector3(0,.15,0),.12)
  tw.parallel().tween_property(item,"rotation:y",-.09+index*.027,.23)
@@ -182,7 +182,7 @@ func _paint_card(item:Node3D,value:int,covered:bool)->void:
  var face_id:int=SUIT_TO_PRINT[value/9]*13+(0 if rank==14 else rank-1)
  var face:=MeshInstance3D.new();face.name="SalonPrintedCard"
  face.mesh=PrintedCard._mesh(52 if covered else face_id)
- face.scale=Vector3.ONE*.265
+ face.scale=Vector3.ONE*.285
  item.add_child(face)
 
 
