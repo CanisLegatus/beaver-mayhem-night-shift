@@ -40,7 +40,7 @@ def tube(name,points,r,m,res=4):
  for p,v in zip(sp.points,points):p.co=(*gp(v),1)
  o=bpy.data.objects.new(name,d);bpy.context.collection.objects.link(o);o.data.materials.append(m);return o
 def sticker(name,pos,w,h,m):
- x,y,z=pos; vs=[gp((x-w/2,y-h/2,z)),gp((x+w/2,y-h/2,z)),gp((x+w/2,y+h/2,z)),gp((x-w/2,y+h/2,z))];me=bpy.data.meshes.new(name);me.from_pydata(vs,[],[(0,1,2,3)]);me.update();u=me.uv_layers.new(name='Print UV');
+ x,y,z=pos; vs=[gp((x-w/2,y-h/2,z)),gp((x+w/2,y-h/2,z)),gp((x+w/2,y+h/2,z)),gp((x-w/2,y+h/2,z))];me=bpy.data.meshes.new(name);me.from_pydata(vs,[],[(0,1,2,3)]);me.update();u=me.uv_layers.new(name='UVMap');
  for i,v in enumerate([(0,0),(1,0),(1,1),(0,1)]):u.data[i].uv=v
  o=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(o);assign(o,m);return o
 def screw(name,p,metal,slot,rad=.0045):
@@ -97,7 +97,8 @@ for y in [-.116,.116]:
 # Real compression grommets, paired mounting posts and keyed reset push-buttons.
 for i in range(3):
  x=-.103+.103*i
- cylinder('Lamp seating ring',(x,.007,.063),.028,.009,steel)
+ cylinder('Lamp seating ring',(x,.007,.066),.035,.010,brass)
+ box('Rectangular reset mount',(x,-.066,.052),(.065,.040,.008),gun,.003)
  cylinder('Phenolic base',(x,-.066,.054),.019,.011,gun)
  cylinder('Ceramic insulation collar',(x,-.066,.062),.0165,.011,cer)
  cylinder('Black reset pushbutton',(x,-.066,.073),.012,.012,seal)
