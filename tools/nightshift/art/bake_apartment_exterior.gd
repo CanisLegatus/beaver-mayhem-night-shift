@@ -28,9 +28,9 @@ func _v(st:SurfaceTool,p:Vector3,n:Vector3,tile:int,uv:Vector2,tone:=Color.WHITE
  var col:=float(tile%3);var row:=floorf(float(tile)/3.)
  st.set_uv(Vector2((col+.07+.86*clampf(uv.x,0.,1.))/3.,(row+.07+.86*clampf(uv.y,0.,1.))/2.))
  st.set_normal(n);st.set_color(tone);st.add_vertex(p)
-func _q(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,tile:int,tone:=Color.WHITE)->void:
+func _q(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,tile:int,tone:=Color.WHITE,custom_uv:Array=[])->void:
  var pts:=[a,b,c,d]
- var uv:=[Vector2.ZERO,Vector2(1,0),Vector2.ONE,Vector2(0,1)]
+ var uv:Array=[Vector2.ZERO,Vector2(1,0),Vector2.ONE,Vector2(0,1)] if custom_uv.is_empty() else custom_uv
  var order:=[0,1,2,0,2,3]
  if (c-a).cross(b-a).dot(n)<0.:order=[0,2,1,0,3,2]
  for idx:int in order:_v(st,pts[idx],n,tile,uv[idx],tone)
@@ -80,10 +80,12 @@ func _body(st:SurfaceTool)->void:
    var mid_b:=Vector3(b,lerpf(lb,yb,.58),side*pb)
    var top_a:=Vector3(a,ya,side*(pa-.022))
    var top_b:=Vector3(b,yb,side*(pb-.022))
-   _q(st,low_a,low_b,mid_b,mid_a,Vector3(0,-.17,side).normalized(),0,Color("#d3d5d0"))
-   _q(st,mid_a,mid_b,top_b,top_a,Vector3(0,.15,side).normalized(),0)
-   _q(st,top_a,top_b,Vector3(b,yb+.027,side*pb*.62),Vector3(a,ya+.027,side*pa*.62),Vector3(0,.96,side*.26).normalized(),0)
-  _q(st,Vector3(a,ya+.027,-pa*.62),Vector3(b,yb+.027,-pb*.62),Vector3(b,yb+.027,pb*.62),Vector3(a,ya+.027,pa*.62),Vector3.UP,0)
+   var ua:=remap(a,-1.84,1.84,.02,.98)
+   var ub:=remap(b,-1.84,1.84,.02,.98)
+   _q(st,low_a,low_b,mid_b,mid_a,Vector3(0,-.17,side).normalized(),0,Color("#e4e6e1"),[Vector2(ua,low_a.y/1.25),Vector2(ub,low_b.y/1.25),Vector2(ub,mid_b.y/1.25),Vector2(ua,mid_a.y/1.25)])
+   _q(st,mid_a,mid_b,top_b,top_a,Vector3(0,.15,side).normalized(),0,Color.WHITE,[Vector2(ua,mid_a.y/1.25),Vector2(ub,mid_b.y/1.25),Vector2(ub,top_b.y/1.25),Vector2(ua,top_a.y/1.25)])
+   _q(st,top_a,top_b,Vector3(b,yb+.027,side*pb*.62),Vector3(a,ya+.027,side*pa*.62),Vector3(0,.96,side*.26).normalized(),0,Color.WHITE,[Vector2(ua,.55),Vector2(ub,.55),Vector2(ub,.72),Vector2(ua,.72)])
+  _q(st,Vector3(a,ya+.027,-pa*.62),Vector3(b,yb+.027,-pb*.62),Vector3(b,yb+.027,pb*.62),Vector3(a,ya+.027,pa*.62),Vector3.UP,0,Color.WHITE,[Vector2(remap(a,-1.84,1.84,.02,.98),.10),Vector2(remap(b,-1.84,1.84,.02,.98),.10),Vector2(remap(b,-1.84,1.84,.02,.98),.9),Vector2(remap(a,-1.84,1.84,.02,.98),.9)])
  # Curved end panels and actual lower bumpers.
  for s:float in [-1.,1.]:
   var x:=s*1.84
@@ -98,8 +100,8 @@ func _body(st:SurfaceTool)->void:
    for i in 12:
     var a:=lerpf(.10,PI-.10,float(i)/12.)
     var b:=lerpf(.10,PI-.10,float(i+1)/12.)
-    var aa:=Vector3(x+.337*cos(a),.30+.337*sin(a),side*(_width(x+.337*cos(a))-.006))
-    var bb:=Vector3(x+.337*cos(b),.30+.337*sin(b),side*(_width(x+.337*cos(b))-.006))
+    var aa:=Vector3(x+.337*cos(a),.30+.337*sin(a),side*(_width(x+.337*cos(a))+.013))
+    var bb:=Vector3(x+.337*cos(b),.30+.337*sin(b),side*(_width(x+.337*cos(b))+.013))
     _rail(st,aa,bb,.018,.012,Vector3(0,0,side),5)
 func _cabin(st:SurfaceTool)->void:
  # Slant rear, softly curved roof and front windscreen. Glass inset between
@@ -118,7 +120,7 @@ func _cabin(st:SurfaceTool)->void:
   _rail(st,Vector3(-.14,y,s*base_width+.012),Vector3(-.14,top,s*roof_width+.012),.065,.038,Vector3(0,0,s),0)
   # Door gaps and fixed chrome pulls in the actual body.
   for x:float in [-.11,.79,-.91]:
-   _rail(st,Vector3(x,.29,s*(_width(x)-.026)),Vector3(x,.654,s*_width(x)),.008,.005,Vector3(0,0,s),5)
+   _rail(st,Vector3(x,.29,s*(_width(x)+.006)),Vector3(x,.654,s*(_width(x)+.006)),.009,.006,Vector3(0,0,s),5)
   for x:float in [-.42,.51]:
    _rail(st,Vector3(x-.06,.598,s*(_width(x)+.004)),Vector3(x+.06,.598,s*(_width(x)+.004)),.030,.025,Vector3(0,0,s),3)
   _rail(st,Vector3(.68,.75,s*.66),Vector3(.73,.82,s*.79),.035,.030,Vector3.UP,0)
