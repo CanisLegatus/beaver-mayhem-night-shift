@@ -9,6 +9,8 @@ var passed:=0
 var capture_folder:=""
 
 const Notes=preload("res://scripts/nightshift/handover_notes.gd")
+const CardSession=preload("res://scripts/cards/shared/session.gd")
+const CardStats=preload("res://scripts/cards/shared/stats.gd")
 func _initialize()->void:call_deferred("_probe")
 func check(ok:bool,label:String)->bool:
  if not ok:
@@ -142,6 +144,7 @@ func _probe()->void:
  await tap(room.action.get_global_rect().get_center());await frames(4)
  if not check(room.has_open_newspaper(),"home held paper"):return
  var reader=room.newspaper_reader;var book=reader.book
+ if not check(is_instance_valid(book),"reader model compiles"):return
  var press:Vector2=reader.get_global_rect().position+reader._physical_rect().get_center()*reader.size/Vector2(reader.viewport.size)
  await tap(press)
  if not await wait_for(func():return is_instance_valid(book) and book.is_fullscreen() and not book.is_transitioning()):quit(1);return
@@ -160,14 +163,21 @@ func _probe()->void:
  if not check(is_instance_valid(t.desk_periodicals) and t.desk_periodicals.removed_triangles>0,"replace decorative copies on the actual desk"):return
  if not check(t.desk_periodicals.edition("newspaper").id==publication.id,"same physical daily edition at home/work"):return
  if not check(focus_terminal(t) and t.check_in(),"actual check-in"):return
- var prior_cards:Dictionary=g.card_games.duplicate(true)
+ var personal_id:String=g.inventory.grant_game_kit("cards",false)
+ var session=CardSession.new()
+ if not check(not personal_id.is_empty() and session.start("freecell","classic",31337,{"mode":"random"},CardStats.allocate(g.card_games.statistics)),"genuine legal solitaire session"):return
+ var slot:="guard:kit:%s:solo"%personal_id
+ g.card_games.slots[slot]={"session":session.data,"escrow":0,"settled":false}
+ var prior_cards:Dictionary=g.card_games.slots[slot].duplicate(true)
  var prior_money:int=g.money
  if not await read_guard(g,t,"newspaper",day):quit(1);return
  if not await read_guard(g,t,"handover",day):quit(1);return
- if not check(g.money==prior_money and g.card_games.get("games",{})==prior_cards.get("games",{}),"reading has no monetary or card game mutation"):return
+ if not check(g.money==prior_money and g.card_games.slots.get(slot,{})==prior_cards,"reading has no monetary or card game mutation"):return
  var progress:Dictionary=g.book_reading()
  var inv=load("res://scripts/nightshift/local_inventory.gd").new();inv.restore(g.inventory.snapshot())
  if not check(inv.card_book_progress()==progress,"cold inventory restore reading progress"):return
  if not check(str(Notes.issue(day,day).pages[-1].heading)=="День %d"%day,"dated colleague's note"):return
  print("NIGHT_SHIFT_DESK_PERIODICALS_OK ",passed)
+ g.queue_free();current_scene=null;g=null
+ await frames(12)
  quit(0)
