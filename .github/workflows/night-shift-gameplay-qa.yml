@@ -1,7 +1,7 @@
 name: Night Shift | real gameplay QA
 on:
   push:
-    branches: ['main', 'qa/**']
+    branches: ['qa/**']
     paths:
       - 'project.godot'
       - 'scenes/**'

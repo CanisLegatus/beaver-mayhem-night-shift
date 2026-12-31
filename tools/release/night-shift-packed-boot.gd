@@ -164,10 +164,14 @@ func _probe()->void:
  # board via the same authoritative store used by the guard venue.
  var store_script=load("res://scripts/intellectual/shared/store.gd")
  var pack:Dictionary=instance.inventory.intellectual_games
- var held_item:Dictionary=store_script.at(pack,"guard","cabinet:rubik")
- var desk_item:Dictionary=store_script.at(pack,"guard","cabinet:fifteen")
- if not _check(not held_item.is_empty() and not desk_item.is_empty(),"profile reset fixture items"):quit(1);return
- if not _check(store_script.move(pack,held_item.id,"inventory","") and store_script.move(pack,desk_item.id,"guard","workbench"),"fixture held and placed physical games"):quit(1);return
+ # The former free cabinet was intentionally removed. Seed two genuinely
+ # private owned kits through the same authoritative inventory API.
+ var held_id:String=instance.inventory.grant_game_kit("rubik")
+ var desk_id:String=instance.inventory.grant_game_kit("fifteen")
+ var held_item:Dictionary=instance.inventory.game_kit(held_id)
+ var desk_item:Dictionary=instance.inventory.game_kit(desk_id)
+ if not _check(not held_item.is_empty() and not desk_item.is_empty() and not held_item.loan and not desk_item.loan,"private profile reset fixture kits"):quit(1);return
+ if not _check(held_item.location=="inventory" and instance.inventory.place_game_kit(desk_id,"solo"),"fixture held and placed owned physical games"):quit(1);return
  instance.intellectual_select(held_item.id)
  desk_item.state={"marker":"unfinished"}
  instance.money=777;instance.completed=1;instance.guard_stock.tea=1
@@ -193,7 +197,8 @@ func _probe()->void:
  if not await _enter_watch(instance):quit(1);return
  if not _check(instance.mode=="shift" and instance.money==250 and instance.completed==0 and instance.serial==1 and instance.guard_stock==load("res://scripts/jobs/guard_supply.gd").fresh(),"fresh shift, wallet, stock and counters"):quit(1);return
  var fresh:Dictionary=instance.inventory.intellectual_games
- if not _check(store_script.held(fresh).is_empty() and store_script.at(fresh,"guard","workbench").is_empty() and instance.intellectual_selected().is_empty() and fresh.instances.values().all(func(r):return r.state==null),"physical desk empty and no held game, pristine cabinet"):quit(1);return
+ var issued:Dictionary=instance.campaign_loan_record()
+ if not _check(store_script.held(fresh).is_empty() and store_script.at(fresh,"guard","workbench").is_empty() and instance.intellectual_selected().is_empty() and fresh.instances.size()==1 and issued.get("game")=="fifteen" and issued.get("location")=="company" and issued.get("loan",false) and issued.state==null and not is_instance_valid(instance.table.intellectual_venue.cabinet),"physical desk empty, only fresh company issue, no free cabinet"):quit(1);return
  if not _check(not instance.table._desk_occupied_by_intellectual() and instance.card_games.slots.is_empty() and not instance.inventory.owns_card_book("klondike") and instance.jigota_previous_maze.is_empty() and instance.manual_bookmark==0 and instance.kitchen_sim==null,"fresh card/reading/kitchen profile and real desk"):quit(1);return
  if not _check(instance.backgammon_save_path()!=previous_bg,"independent old narды save excluded from new profile"):quit(1);return
  instance.save_local()
@@ -216,12 +221,14 @@ func _enter_watch(instance)->bool:
  for i in 4:await process_frame
  if not _check(instance.mode=="apartment" and is_instance_valid(instance.home_room),"new shift enters physical apartment"):return false
  var room=instance.home_room
+ if not _check(absf(room._clock_hour()-18.)<.1,"packed apartment begins at 18:00"):return false
  room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await physics_frame
  if not _check(room.interact(),"apartment door actual ray/action"):return false
- var deadline:=Time.get_ticks_msec()+12000
- while instance.mode=="apartment" and Time.get_ticks_msec()<deadline:await process_frame
- if not _check(instance.mode=="intro","physical door opens day title"):return false
+ # The actual loading/warmup must finish before the chapter card appears.
+ var deadline:=Time.get_ticks_msec()+60000
+ while instance.mode in ["apartment","warming"] and Time.get_ticks_msec()<deadline:await process_frame
+ if not _check(instance.mode=="intro" and is_instance_valid(instance.table) and not instance.table.has_meta("guard_warming"),"physical door opens chapter only after warmup"):return false
  deadline=Time.get_ticks_msec()+30000
  while instance.mode=="intro" and Time.get_ticks_msec()<deadline:await process_frame
  if not _check(instance.mode=="shift" and is_instance_valid(instance.table),"day title enters physical guard"):return false

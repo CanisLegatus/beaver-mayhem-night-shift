@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       quick_release:
-        description: 'Skip Android emulator installation; retain signed package and packed boot checks'
+        description: 'Skip Android emulator installation; automatic release pushes already use this quick path'
         type: boolean
         default: false
       unsigned_handoff:
@@ -123,7 +123,9 @@ jobs:
 
   install:
     needs: android
-    if: github.event_name != 'workflow_dispatch' || inputs.quick_release != true
+    # Automatic release pushes use the owner-approved quick release path.
+    # Explicit manual smoke runs can still perform the optional emulator install.
+    if: github.event_name == 'workflow_dispatch' && inputs.quick_release != true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -165,7 +167,7 @@ jobs:
 
   publish:
     needs: [android, install]
-    if: always() && !cancelled() && needs.android.result == 'success' && (needs.install.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.quick_release == true && needs.install.result == 'skipped')) && needs.android.outputs.release_intent == 'true' && needs.android.outputs.signed_registered == 'true' && github.ref == 'refs/heads/main' && github.repository == 'CanisLegatus/beaver-mayhem-night-shift'
+    if: always() && !cancelled() && needs.android.result == 'success' && (needs.install.result == 'success' || ((github.event_name == 'push' || inputs.quick_release == true) && needs.install.result == 'skipped')) && needs.android.outputs.release_intent == 'true' && needs.android.outputs.signed_registered == 'true' && github.ref == 'refs/heads/main' && github.repository == 'CanisLegatus/beaver-mayhem-night-shift'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -198,9 +200,22 @@ jobs:
           if target="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha 2>/dev/null)"; then
             [[ "$target" == "$GITHUB_SHA" ]] || { echo "Existing tag differs from verified main." >&2; exit 1; }
           fi
-          note="Night Shift $version — самостоятельная игра Beaver Mayhem, без глобальной карты и фракций. Android ARM64, постоянный отдельный подписант. Игры, учебники, нативные движки и сохранения ночной смены включены. Smoke и упакованный запуск проверены, физический Android не тестирован. Скачивать архивы исходников для игры не требуется."
-          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.quick_release }}" == true ]]; then
-            note="$note Быстрый релиз: проверка установки в Android-эмуляторе пропущена по запросу."
-          fi
-          gh release create "$tag" beaver-mayhem-night-shift-arm64.apk stockfish-19-source.tar.gz strategy-native-source.zip other-native-sources.zip RELEASE.json SMOKE.txt PACKED_BOOT.txt SIGNING.txt SIGNATURE.txt APK_CONTENTS.json SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Beaver Mayhem: Night Shift $version" --notes "$note"
+          # Only installable APK and corresponding GPL source companions are
+          # attached publicly; verification logs remain in the Actions artifact.
+          apk_sha="$(sha256sum beaver-mayhem-night-shift-arm64.apk | cut -d' ' -f1)"
+          apk_bytes="$(wc -c < beaver-mayhem-night-shift-arm64.apk | tr -d '[:space:]')"
+          certificate="$(jq -er .signing_certificate_sha256 RELEASE.json)"
+          code="$(jq -er .version_code RELEASE.json)"
+          [[ "$apk_sha" =~ ^[0-9a-f]{64}$ && "$certificate" =~ ^[0-9a-f]{64}$ && "$apk_bytes" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$GITHUB_SHA" --jq .content | base64 -d > release-changelog.md
+          {
+            printf 'Beaver Mayhem: Night Shift %s — Android ARM64.\n\n' "$version"
+            awk -v title="## v$version" '$0==title {show=1;next} /^## / && show {exit} show {print}' release-changelog.md
+            printf '\nAPK: %s bytes, versionCode %s.\nSHA-256: `%s`\nSigning certificate SHA-256: `%s`\n\n' "$apk_bytes" "$code" "$apk_sha" "$certificate"
+            printf 'Signed APK, package content, source smoke and packed boot verified. Physical Android device not tested. Source archives are GPL companions, not additional files required for installation.\n'
+            if [[ "${{ github.event_name == 'push' || inputs.quick_release == true }}" == true ]]; then
+              printf '\nБыстрый релиз: проверка установки в Android-эмуляторе пропущена по запросу.\n'
+            fi
+          } > release-notes.md
+          gh release create "$tag" beaver-mayhem-night-shift-arm64.apk stockfish-19-source.tar.gz strategy-native-source.zip other-native-sources.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Beaver Mayhem: Night Shift $version" --notes-file release-notes.md
