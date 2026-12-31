@@ -38,7 +38,9 @@ static func _solo(out:Dictionary,view:Dictionary,e:Vector2)->void:
 			"grid":grid.append(z)
 			_:trays.append(z)
 	var cols:=maxi(1,maxi(fan.size(),trays.size()))
-	var w:=minf(.079,minf(e.x/(float(cols)+.5)*.84,e.y*.23))
+	# Fit the actual felt, not one small universal card size. Leave room
+	# for waste fan and a visible horizontal rank/suit band on each pile.
+	var w:=minf(.105,minf(e.x/(float(cols)+.5)*.87,e.y*.23))
 	if not grid.is_empty():w=minf(w,minf(e.x/10.5,e.y/(1.4*2+6*.47+.6)))
 	var h:=w*HEIGHT
 	var stride:=e.x/float(maxi(1,trays.size()))
@@ -57,7 +59,7 @@ static func _solo(out:Dictionary,view:Dictionary,e:Vector2)->void:
 			var n:int=p.cards.size()
 			# Face labels remain in exposed bands; compress tall columns rather
 			# than pushing the bottom cards through the edge of a real table.
-			var natural:=w*.38
+			var natural:=w*.45
 			var step:=minf(natural,maxf(0.,(z_max-z_min)/float(maxi(1,n-1))))
 			for i in n:_card(out,p,i,c+Vector2(0,step*i),w,0.0,i)
 	if not grid.is_empty():
@@ -89,7 +91,7 @@ static func _line(out:Dictionary,z:Dictionary,c:Vector2,w:float,span:float,yaw:f
 
 static func _multi(out:Dictionary,view:Dictionary,e:Vector2,hands:Array,other:Array)->void:
 	var n:=hands.size();var me:=int(view.get("seat",0));var pairs:Array=[];var central:Array=[]
-	var w:=minf(.079,minf(e.x*.115,e.y*.16))
+	var w:=minf(.105,minf(e.x*(.145 if n<=3 else .115),e.y*.16))
 	var h:=w*HEIGHT
 	# Six seats: three hands along each long edge with a gap in center.
 	# Two/three/four: cardinal edges, with facing rotations for real opponents.

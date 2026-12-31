@@ -456,6 +456,18 @@ func _show_fifteen(previous:Dictionary,v:Dictionary,animate:bool)->void:
 
 func _fifteen():
 	var n=int(observation.n);_board_cell=minf(extent.x,extent.y)*.86/n;_board(_board_cell*n,_board_cell*n)
+	# Small printer's mark directly on the near right wooden rail. The
+	# plate follows the existing bevel and is not a hit target or HUD.
+	const MARK_PATH="res://assets/nightshift/branding/evocorp-mark-light.svg"
+	if ResourceLoader.exists(MARK_PATH):
+		var dim:=_board_cell*n
+		var mark:=MeshInstance3D.new();mark.name="FifteenFactoryStamp"
+		var print_quad:=PlaneMesh.new();print_quad.size=Vector2(.016,.01067)
+		var ink:=StandardMaterial3D.new();ink.albedo_texture=load(MARK_PATH)
+		ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR;ink.alpha_scissor_threshold=.4
+		ink.roughness=.92;mark.mesh=print_quad;mark.material_override=ink
+		mark.position=Vector3(dim*.5-.014,.0236,dim*.5+.006)
+		_world.add_child(mark)
 	for i in observation.tiles.size():
 		var a=int(observation.tiles[i])
 		if a==0:continue
