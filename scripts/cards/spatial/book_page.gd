@@ -96,7 +96,7 @@ var data={}
 var number=0
 var count=0
 var title=""
-var font_px=38
+var font_px:int=38
 var marked=false
 var cover_only=false
 var links=[]
@@ -141,8 +141,8 @@ func _draw_notebook(f:Font)->void:
 	var y:=96
 	for line in _wrap(str(data.get("title","")),f,font_px+5,W-M*2):
 		draw_string(hand,Vector2(M+8,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,ink);y+=font_px+11
-	var step:=font_px+10
-	var rule:=y+font_px+7
+	var step:int=font_px+10
+	var rule:int=y+font_px+7
 	while rule<940:
 		draw_line(Vector2(26,rule),Vector2(W-23,rule),Color("#a8b7b3"),1.2)
 		rule+=step

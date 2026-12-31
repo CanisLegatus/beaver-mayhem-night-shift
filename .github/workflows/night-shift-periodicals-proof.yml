@@ -35,6 +35,9 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/import.log"
+          for script in scripts/cards/spatial/book_page.gd scripts/cards/spatial/book_3d.gd scripts/nightshift/desk_periodicals.gd scripts/jobs/freecell_table.gd; do
+            godot --headless --check-only -s "$script"
+          done
           if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$RUNNER_TEMP/import.log";then exit 1;fi
           for day in "$DAY";do
            export NS_LOAN_DAY="$day"
