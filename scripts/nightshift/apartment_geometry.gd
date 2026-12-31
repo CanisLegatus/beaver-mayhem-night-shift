@@ -3,7 +3,19 @@ extends Node3D
 ## batched static surfaces and separate collision proxies/interactive door.
 const BASE="res://assets/nightshift/art/materials/"
 const LAYER=1<<25
-const DOOR_CENTER=Vector3(.56,1.07,1.82)
+const Entry=preload("res://scripts/nightshift/apartment_entry.gd")
+const DOOR_CENTER=Entry.DOOR_CENTER
+var entry_lights:Array[OmniLight3D]=[]
+var interior_doors:Dictionary={}
+var switches:Dictionary={}
+var light_states={"bedroom":true,"entry":true,"kitchen":true}
+var current_phase:="evening"
+var kitchen:Script
+var door_stream=preload("res://assets/audio/jobs/guard/foley/front_open.ogg")
+var close_stream=preload("res://assets/audio/jobs/guard/foley/front_close_move.ogg")
+var latch_stream=preload("res://assets/audio/jobs/guard/foley/front_latch.ogg")
+var switch_on=preload("res://assets/audio/jobs/guard/foley/button_1.ogg")
+var switch_off=preload("res://assets/audio/jobs/guard/foley/button_2.ogg")
 var door_pivot:Node3D
 var minute_hand:Node3D
 var hour_hand:Node3D
@@ -40,6 +52,24 @@ func setup(low:bool, phase:String)->void:
  _detail()
  _dressing()
  _finish_batches()
+ var entry_start=get_child_count()
+ var entry_quality=low_quality
+ low_quality=true # Bevelled but efficient apartment trim/linoleum and distant entry meshes.
+ Entry.build(self)
+ low_quality=entry_quality
+ _finish_batches()
+ _mesh_layers_since(entry_start,4)
+ # Kitchen geometry uses the same batch API, but a separate local-light layer.
+ var kitchen_start=get_child_count()
+ if ResourceLoader.exists("res://scripts/nightshift/apartment_kitchen.gd"):
+  kitchen=load("res://scripts/nightshift/apartment_kitchen.gd")
+  kitchen.build(self)
+  _build_kitchen_door()
+  _finish_batches()
+  _mesh_layers_since(kitchen_start,8)
+ for id in interior_doors:
+  var layers:int=5 if id=="bedroom" else 12
+  for mi in interior_doors[id].pivot.find_children("*","MeshInstance3D",true,false):mi.layers=layers
  var exterior_start=get_child_count()
  var room_quality=low_quality
  low_quality=true # Distant set deliberately uses mobile-friendly geometric bevels.
@@ -450,27 +480,9 @@ func _shell()->void:
   _box(Vector3(x,1.085,1.925),Vector3(.12,2.17,.27),mats.wood_dark,.013)
   _box(Vector3(x,1.085,1.805),Vector3(.14,2.17,.055),mats.wood_light,.012)
  _box(Vector3(.56,2.15,1.91),Vector3(1.06,.12,.27),mats.wood_dark,.014)
- _box(Vector3(.56,.008,2.25),Vector3(1.10,.04,.68),mats.wood_dark,.006)
- _box(Vector3(.56,1.34,2.79),Vector3(1.20,2.68,.17),mats.plaster,.010)
- for x in [-.04,1.16]:
-  _box(Vector3(x,1.34,2.32),Vector3(.12,2.68,.85),mats.plaster,.010)
- _box(Vector3(.56,2.65,2.30),Vector3(1.20,.12,.90),mats.ceiling,.010)
- door_pivot=Node3D.new()
- door_pivot.position=Vector3(.13,0,1.90)
- add_child(door_pivot)
- _box(Vector3(.43,1.06,0),Vector3(.86,2.10,.075),mats.wood,.018,Vector3.ZERO,door_pivot)
- for y in [.55,1.55]:
-  _box(Vector3(.43,y,-.041),Vector3(.63,.82,.018),mats.wood_dark,.01,Vector3.ZERO,door_pivot)
-  _box(Vector3(.43,y,-.055),Vector3(.54,.73,.027),mats.wood,.013,Vector3.ZERO,door_pivot)
-  for dx in [.11,.75]:
-   _box(Vector3(dx,y,-.066),Vector3(.045,.86,.025),mats.wood_light,.008,Vector3.ZERO,door_pivot)
-  for dy in [-.42,.42]:
-   _box(Vector3(.43,y+dy,-.067),Vector3(.67,.043,.025),mats.wood_light,.008,Vector3.ZERO,door_pivot)
- _box(Vector3(.74,1.02,-.066),Vector3(.075,.19,.026),mats.gold,.012,Vector3.ZERO,door_pivot)
- _cyl(Vector3(.74,1.075,-.11),.027,.070,mats.bronze,Vector3(PI*.5,0,0),-1.,door_pivot)
- _box(Vector3(.68,1.075,-.15),Vector3(.15,.040,.035),mats.gold,.012,Vector3.ZERO,door_pivot)
- for y in [.33,1.72]:_cyl(Vector3(.01,y,-.032),.019,.13,mats.bronze,Vector3.ZERO,-1.,door_pivot)
- _floor_proxy(Vector3(.56,1.06,1.91),Vector3(.88,2.14,.12))
+ _box(Vector3(.56,.017,1.97),Vector3(1.02,.04,.22),mats.wood_dark,.006)
+ # Original bedroom leaf opens into the corridor rather than ending the shift.
+ _build_inner_door("bedroom",Vector3(.13,0,1.91),.86,0.,-PI*.5)
 
 func _wall(pos:Vector3,dim:Vector3)->void:
  _box(pos,dim,mats.wall,.012)
@@ -943,7 +955,9 @@ func _detail()->void:
   _ellipsoid(Vector3(x,1.89,1.68),Vector3(.050,.050,.050),mats.gold)
  _hanging_coat(Vector3(-.75,1.43,1.71))
  _box(Vector3(-.04,1.23,1.832),Vector3(.075,.10,.022),mats.plastic,.01)
- _box(Vector3(-.04,1.23,1.816),Vector3(.044,.045,.016),mats.key,.006)
+ var rocker=Node3D.new();rocker.position=Vector3(-.04,1.23,1.810);add_child(rocker)
+ _box(Vector3.ZERO,Vector3(.044,.045,.023),mats.key,.006,Vector3.ZERO,rocker)
+ register_switch("bedroom",rocker,rocker.position)
 
 # Folded broad leaf silhouette with pointed tip and raised midrib.
 func _leaf_mesh()->ArrayMesh:
@@ -1438,6 +1452,7 @@ func _lighting()->void:
 
 func set_phase(phase:String)->void:
  if not is_instance_valid(environment):return
+ current_phase=phase
  var lantern_power=0.
  var window_power=0.
  match phase:
@@ -1476,6 +1491,13 @@ func set_phase(phase:String)->void:
    lantern_power=.65
    window_power=.58
  lamp.shadow_enabled=false
+ mats.diffuser.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED if light_is_on("bedroom") else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+ mats.diffuser.emission_energy_multiplier=.09 if light_is_on("bedroom") else 0.
+ if not light_is_on("bedroom"):
+  lamp.light_energy=0.
+  desk_lamp.light_energy=0.
+ Entry.set_phase(self,phase)
+ if kitchen!=null:kitchen.set_phase(self,phase)
  mats.street_lit.emission_energy_multiplier=lantern_power*.72
  mats.house_lit.emission_energy_multiplier=window_power
  for practical in street_lights:
@@ -1483,3 +1505,111 @@ func set_phase(phase:String)->void:
   practical.visible=lantern_power>.01
  sky.ground_bottom_color=Color("494641")
  sky.ground_horizon_color=sky.sky_horizon_color
+
+## Reusable local door and switch state. Physics animations share the existing FPS
+## scene tree pause lifetime, and the hinge collision follows the actual leaf.
+func _build_kitchen_door()->void:
+ _build_inner_door("kitchen",Vector3(1.63,0,2.89),.88,-PI*.5,0.)
+
+func _build_inner_door(id:String,p:Vector3,w:float,closed:float,opened:float)->void:
+ var d=Node3D.new();d.name="ApartmentDoor_"+id;d.position=p;add_child(d)
+ _box(Vector3(w*.5,1.055,0),Vector3(w,2.095,.075),mats.wood,.018,Vector3.ZERO,d)
+ for face in [-1.,1.]:
+  for y in [.55,1.55]:
+   _box(Vector3(w*.5,y,face*.043),Vector3(w*.78,.82,.018),mats.wood_dark,.011,Vector3.ZERO,d)
+   _box(Vector3(w*.5,y,face*.057),Vector3(w*.65,.72,.025),mats.wood_light,.013,Vector3.ZERO,d)
+  _box(Vector3(w-.11,1.04,face*.061),Vector3(.075,.19,.026),mats.gold,.010,Vector3.ZERO,d)
+  _cyl(Vector3(w-.11,1.08,face*.102),.025,.066,mats.bronze,Vector3(PI*.5,0,0),-1.,d)
+  _box(Vector3(w-.168,1.08,face*.14),Vector3(.145,.039,.037),mats.gold,.010,Vector3.ZERO,d)
+ for y in [.33,1.72]:_cyl(Vector3(.015,y,-.041),.019,.13,mats.bronze,Vector3.ZERO,-1.,d)
+ var collider=AnimatableBody3D.new()
+ collider.name="LeafCollision_"+id
+ collider.collision_layer=LAYER;collider.collision_mask=0
+ collider.sync_to_physics=false
+ collider.position=Vector3(w*.5,1.055,0)
+ var shape=CollisionShape3D.new();var box=BoxShape3D.new();box.size=Vector3(w,2.095,.075);shape.shape=box
+ collider.add_child(shape);d.add_child(collider)
+ d.rotation.y=opened
+ interior_doors[id]={"pivot":d,"collider":collider,"closed":closed,"opened":opened,"open":true,"width":w,"moving":false}
+
+func register_switch(id:String,rocker:Node3D,anchor:Vector3)->void:
+ switches[id]={"rocker":rocker,"anchor":anchor,"closed_rotation":rocker.rotation}
+
+func light_is_on(id:String)->bool:
+ return bool(light_states.get(id,true))
+
+func toggle_light(id:String)->bool:
+ if not switches.has(id):return false
+ light_states[id]=not light_is_on(id)
+ var info:Dictionary=switches[id]
+ var rocker:Node3D=info.rocker
+ var r:Vector3=info.closed_rotation
+ rocker.rotation=r+Vector3(.10 if light_is_on(id) else -.12,0,.10 if light_is_on(id) else -.12)
+ var p=AudioStreamPlayer3D.new();p.bus=&"SFX";p.stream=switch_on if light_is_on(id) else switch_off;p.volume_db=-26.
+ p.position=info.anchor;add_child(p);p.play();p.finished.connect(p.queue_free)
+ set_phase(current_phase)
+ return true
+
+func door_is_open(id:String)->bool:
+ return bool(interior_doors.get(id,{}).get("open",false))
+
+func toggle_interior_door(id:String,player:Vector3)->bool:
+ if not interior_doors.has(id):return false
+ var info:Dictionary=interior_doors[id]
+ if bool(info.moving):return false
+ var d:Node3D=info.pivot
+ # Do not swing a solid leaf through a player standing in the swept sector.
+ # Check both directions; permit the person to stand beside the jamb,
+ # not in the hinge radius. This never introduces a hidden barrier.
+ var rel:Vector3=player-d.global_position
+ var planar:=Vector2(rel.x,rel.z)
+ if planar.length()<float(info.width)+.19:
+  var closed_dir:Vector3=Basis(Vector3.UP,float(info.closed))*Vector3.RIGHT
+  var open_dir:Vector3=Basis(Vector3.UP,float(info.opened))*Vector3.RIGHT
+  if planar.dot(Vector2(closed_dir.x,closed_dir.z))>-.16 and planar.dot(Vector2(open_dir.x,open_dir.z))>-.16:return false
+ var next_open:=not bool(info.open)
+ info.open=next_open;info.moving=true
+ var p=AudioStreamPlayer3D.new();p.bus=&"SFX";p.stream=door_stream if next_open else close_stream;p.volume_db=-17.
+ d.add_child(p);p.play();p.finished.connect(p.queue_free)
+ var tw=d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+ tw.tween_property(d,"rotation:y",float(info.opened if next_open else info.closed),.44)
+ tw.tween_callback(func():
+  info.moving=false
+  if not next_open:
+   var latch=AudioStreamPlayer3D.new();latch.bus=&"SFX";latch.stream=latch_stream;latch.volume_db=-17.
+   d.add_child(latch);latch.play();latch.finished.connect(latch.queue_free))
+ return true
+
+func door_id_from_collider(collider:Object)->String:
+ for id in interior_doors:
+  if interior_doors[id].collider==collider:return str(id)
+ return ""
+
+func _mesh_layers_since(start:int,layer:int)->void:
+ for i in range(start,get_child_count()):
+  var n:Node=get_child(i)
+  if n is MeshInstance3D:n.layers=layer
+  for mi in n.find_children("*","MeshInstance3D",true,false):mi.layers=layer
+
+func snapshot_layout()->Dictionary:
+ var doors={}
+ for id in interior_doors:doors[id]=bool(interior_doors[id].open)
+ return {"doors":doors,"lights":light_states.duplicate(true)}
+
+func restore_layout(state:Dictionary)->void:
+ var doors:Variant=state.get("doors",{})
+ var lights:Variant=state.get("lights",{})
+ if doors is Dictionary:
+  for id in interior_doors:
+   if doors.get(id) is bool:
+    var info:Dictionary=interior_doors[id]
+    info.open=bool(doors[id])
+    info.pivot.rotation.y=float(info.opened if info.open else info.closed)
+ if lights is Dictionary:
+  for id in light_states:
+   if lights.get(id) is bool:light_states[id]=lights[id]
+ for id in switches:
+  var sw:Dictionary=switches[id]
+  var r:Vector3=sw.closed_rotation
+  sw.rocker.rotation=r+Vector3(.10 if light_is_on(id) else -.12,0,.10 if light_is_on(id) else -.12)
+ set_phase(current_phase)

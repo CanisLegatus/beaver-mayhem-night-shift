@@ -68,7 +68,7 @@ func _test()->void:
  g.menu.start_requested.emit()
  if not ck(await wait_for(func():return g.mode=="apartment"),"actual apartment"):return
  var apt=g.home_room
- apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
+ apt.body.position=Vector3(-.84,0.,4.57);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
  await physics_frame
  if not ck(apt.interact(),"real door exits apartment"):return
  if "--kit-render-direct" in OS.get_cmdline_user_args():direct_mount(g)

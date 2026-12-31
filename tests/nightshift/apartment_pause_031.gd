@@ -122,7 +122,7 @@ func _test()->void:
  room=game.home_room
  # Existing production start path: put the deterministic QA walker in the
  # physical doorway and invoke its normal contextual action, never a fake scene.
- room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frames(2)
  if not expect(room.interact(),"actual door ray/context"):quit(1);return
  if not expect(await wait_for(func():return game.mode=="intro",20000),"physical departure reaches chapter"):quit(1);return

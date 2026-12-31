@@ -54,7 +54,7 @@ func focus_phone(t)->bool:
 func leave_apartment(instance,day:int)->bool:
  if not check(await wait_for(func():return instance.mode=="apartment" and is_instance_valid(instance.home_room)),"apartment mounted for day %d"%day):return false
  var apt=instance.home_room
- apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
+ apt.body.position=Vector3(-.84,0.,4.57);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
  await physics_frame
  if not check(apt.interact(),"real apartment door accepted"):return false
  if not check(await wait_for(func():return instance.mode=="intro",5000),"day title appears after opening door"):return false

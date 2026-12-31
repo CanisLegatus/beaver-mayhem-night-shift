@@ -120,7 +120,7 @@ func _test()->void:
  # This test is about the watch. Suppress only desktop software draw during
  # apartment transition/loading, then restore the actual watch renderer.
  apt.viewport.disable_3d=true
- apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
+ apt.body.position=Vector3(-.84,0.,4.57);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
  await physics_frame
  if not expect(apt.interact(),"real physical door interaction"):quit(1);return
  if not expect(await wait_for(func():return game.mode=="intro",15000),"real day-title transition"):quit(1);return

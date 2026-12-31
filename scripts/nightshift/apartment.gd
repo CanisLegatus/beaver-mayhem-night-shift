@@ -2,6 +2,8 @@ extends Control
 ## Standalone first-person room: actual 3D geometry, collision-backed walking,
 ## swipe look, physical door tap / E. Own viewport and sound lifetime.
 signal exit_requested()
+signal fixtures_changed(state:Dictionary)
+var fixture_state:Dictionary={}
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
 const News=preload("res://scripts/nightshift/newspaper_issue.gd")
 const NewspaperModel=preload("res://scripts/nightshift/newspaper_model.gd")
@@ -57,6 +59,7 @@ var step_player:AudioStreamPlayer3D
 var clock_audio:AudioStreamPlayer3D
 var room_audio:AudioStreamPlayer
 var outside_audio:AudioStreamPlayer3D
+var kitchen_outside_audio:AudioStreamPlayer3D
 var exiting=false
 var door_tween:Tween
 var enabled:=true:
@@ -97,6 +100,7 @@ func _ready()->void:
  surface.gui_input.connect(_surface_input)
  space=Node3D.new();viewport.add_child(space)
  art=Art.new();art.name="SovietBedroom";space.add_child(art);art.setup(low_quality,phase)
+ art.restore_layout(fixture_state)
  # The fresh folded issue lies on top of the existing bedside book stack,
  # leaving the PC desk, walking aisle, mug and all furniture untouched.
  newspaper_model=NewspaperModel.new();newspaper_model.name="DailyNewspaper"
@@ -161,6 +165,10 @@ func _setup_sound()->void:
  outside_audio.bus=&"SFX";outside_audio.volume_db=-25.
  outside_audio.unit_size=1.4;outside_audio.max_distance=6.
  outside_audio.position=Vector3(0,1.55,-1.80);space.add_child(outside_audio)
+ kitchen_outside_audio=AudioStreamPlayer3D.new();kitchen_outside_audio.name="KitchenCourtyardRecording"
+ kitchen_outside_audio.bus=&"SFX";kitchen_outside_audio.volume_db=-28.
+ kitchen_outside_audio.unit_size=1.4;kitchen_outside_audio.max_distance=4.2
+ kitchen_outside_audio.position=Vector3(3.82,1.55,2.1);space.add_child(kitchen_outside_audio)
  _outside()
 
 func _outside()->void:
@@ -169,6 +177,9 @@ func _outside()->void:
  elif phase in ["dawn","day"]:filename="dawn.ogg"
  outside_audio.stream=_recording("res://assets/audio/jobs/guard/"+filename,true)
  if outside_audio.stream!=null:outside_audio.play()
+ if is_instance_valid(kitchen_outside_audio):
+  kitchen_outside_audio.stream=outside_audio.stream
+  if kitchen_outside_audio.stream!=null:kitchen_outside_audio.play()
 
 func _clock_hour()->float:
  var start=18.0
@@ -191,7 +202,7 @@ func _physics_process(dt:float)->void:
  current_position=body.position
  var distance:=Vector2(previous_position.x-current_position.x,previous_position.z-current_position.z).length()
  if steps.advance(distance):
-  steps.play_recorded(step_player,FPS.FOOT_BANKS.wood,not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")))
+  steps.play_recorded(step_player,FPS.FOOT_BANKS.stone if body.position.z>4.05 or (body.position.z>2.03 and body.position.x>1.68) else FPS.FOOT_BANKS.wood,not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")))
  _advance_clock(dt)
 
 func _advance_clock(dt:float)->void:
@@ -240,6 +251,7 @@ func _door_tap(at:Vector2)->void:
  match _context_target(at):
   "newspaper":_open_newspaper()
   "door":_leave()
+  var target:_interact_local(target)
 
 func _unhandled_key_input(event:InputEvent)->void:
  if not is_instance_valid(camera) or exiting or not enabled or input_paused:return
@@ -278,6 +290,8 @@ func _refresh_context()->void:
  if action_caption.visible!=available:action_caption.visible=available
  if available:
   var caption:="Читать газету" if target=="newspaper" else "Выйти на смену"
+  if target.begins_with("door:"):caption="Закрыть дверь" if art.door_is_open(target.trim_prefix("door:")) else "Открыть дверь"
+  if target.begins_with("light:"):caption="Выключить свет" if art.light_is_on(target.trim_prefix("light:")) else "Включить свет"
   if action.text!=caption:action.text=caption;action.tooltip_text=caption;action_caption.text=caption
  var show_reticle:=enabled and not exiting and not input_paused
  if reticle.visible!=show_reticle:reticle.visible=show_reticle
@@ -294,7 +308,7 @@ func _newspaper_hit(screen:Vector2)->bool:
 func _context_target(screen:Vector2)->String:
  if _newspaper_hit(screen):return "newspaper"
  if _door_hit(screen):return "door"
- return ""
+ return _local_target(screen)
 
 func has_open_newspaper()->bool:
  return is_instance_valid(newspaper_reader)
@@ -356,7 +370,50 @@ func _door_hit(screen:Vector2)->bool:
  var t=(Art.DOOR_CENTER.z-origin.z)/ray.z
  if t<0. or t>2.0:return false
  var hit=origin+ray*t
- return absf(hit.x-Art.DOOR_CENTER.x)<.49 and hit.y>.04 and hit.y<2.17
+ if not (absf(hit.x-Art.DOOR_CENTER.x)<.49 and hit.y>.04 and hit.y<2.17):return false
+ var query=PhysicsRayQueryParameters3D.create(origin,hit+ray*.15,Art.LAYER)
+ var block:Dictionary=body.get_world_3d().direct_space_state.intersect_ray(query)
+ return block.is_empty() or origin.distance_to(block.position)>=t-.10
+
+func _local_target(screen:Vector2)->String:
+ if not is_instance_valid(camera) or not is_instance_valid(body):return ""
+ var p=_viewport_point(screen)
+ var origin=camera.project_ray_origin(p)
+ var ray=camera.project_ray_normal(p)
+ var end=origin+ray*2.0
+ var query=PhysicsRayQueryParameters3D.create(origin,end,Art.LAYER)
+ var result:Dictionary=body.get_world_3d().direct_space_state.intersect_ray(query)
+ var blocker:float=2.0 if result.is_empty() else origin.distance_to(result.position)
+ # Small rockers are forgiving within ~9 cm of the physical control, but
+ # cannot be activated through the next wall, closed door or furniture.
+ var nearest:float=2.0
+ var target:=""
+ for id in art.switches:
+  var anchor:Vector3=art.switches[id].anchor
+  var t:=ray.dot(anchor-origin)
+  if t<.0 or t>1.75 or t>blocker+.10:continue
+  if (origin+ray*t).distance_to(anchor)<.10 and t<nearest:
+   nearest=t;target="light:"+str(id)
+ if not target.is_empty():return target
+ if not result.is_empty():
+  var id:String=art.door_id_from_collider(result.collider)
+  if not id.is_empty() and blocker<1.75:return "door:"+id
+ return ""
+
+func _interact_local(target:String)->bool:
+ if target.begins_with("door:"):
+  var changed:bool=art.toggle_interior_door(target.trim_prefix("door:"),body.position)
+  if changed:
+   fixture_state=art.snapshot_layout();fixtures_changed.emit(fixture_state)
+  _refresh_context()
+  return changed
+ if target.begins_with("light:"):
+  var changed:bool=art.toggle_light(target.trim_prefix("light:"))
+  if changed:
+   fixture_state=art.snapshot_layout();fixtures_changed.emit(fixture_state)
+  _refresh_context()
+  return changed
+ return false
 
 ## Called by E, the shared radial action and integration tests.
 func interact()->bool:
@@ -364,6 +421,7 @@ func interact()->bool:
  match _context_target(surface.size*.5):
   "newspaper":return _open_newspaper()
   "door":_leave();return true
+  var target:return _interact_local(target)
  return false
 
 func _leave()->void:
@@ -378,4 +436,3 @@ func _leave()->void:
  door_tween.tween_property(art.door_pivot,"rotation:y",-1.32,.56)
  door_tween.tween_interval(.12)
  door_tween.tween_callback(func():exit_requested.emit())
-

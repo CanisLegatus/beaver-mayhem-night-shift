@@ -49,7 +49,7 @@ func load_saved()->Dictionary:
 func door()->bool:
  if not await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),12000):return false
  var room:Control=game.home_room
- room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await frames(2)
  if not expect(room.action.visible,"actual shared apartment door context"):return false
  await tap(room.action)

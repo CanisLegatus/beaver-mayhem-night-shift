@@ -216,7 +216,7 @@ func _enter_watch(instance)->bool:
  for i in 4:await process_frame
  if not _check(instance.mode=="apartment" and is_instance_valid(instance.home_room),"new shift enters physical apartment"):return false
  var room=instance.home_room
- room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await physics_frame
  if not _check(room.interact(),"apartment door actual ray/action"):return false
  var deadline:=Time.get_ticks_msec()+12000

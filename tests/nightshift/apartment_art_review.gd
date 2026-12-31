@@ -93,7 +93,7 @@ func _test()->void:
  room.configure(1,false,"dawn")
  await shot("10_dawn_arrival")
  # Corresponding actual door route returns through actual application transition.
- await place(Vector3(.56,0.,.85),Vector3(.56,1.55,1.82))
+ await place(Vector3(-.84,0.,4.57),Vector3(-.84,1.55,5.46))
 
  # Final art + shared HUD must be visible together, from the exact gameplay
  # camera, not an isolated room or an image overlay.

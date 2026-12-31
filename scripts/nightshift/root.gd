@@ -34,6 +34,7 @@ var jigota_previous_maze:=""
 var sound:Node
 var menu:Control
 var home_room:Control
+var apartment_fixtures:Dictionary={}
 var table:Control
 var activity:Control
 var library:Control
@@ -151,7 +152,7 @@ func start_shift()->void:
  # Keep the independent account, stock, game/book data and campaign day.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity):return
  if not shift.is_empty():CampaignLoan.withdraw(shift.night,inventory,card_games)
- shift={};chapter_pending=false
+ shift={};chapter_pending=false;apartment_fixtures={}
  save_local();_show_apartment("evening")
 func _show_apartment(phase:String)->void:
  var source:=load("res://scripts/nightshift/apartment.gd") as Script
@@ -161,6 +162,8 @@ func _show_apartment(phase:String)->void:
  _dispose(home_room);home_room=null;mode="apartment";sound.set_menu(false)
  home_room=source.new()
  home_room.configure(campaign_day,low_quality,phase,maxi(1,serial+1))
+ home_room.fixture_state=apartment_fixtures.duplicate(true)
+ home_room.fixtures_changed.connect(func(state:Dictionary):apartment_fixtures=state.duplicate(true))
  home_room.exit_requested.connect(_depart_apartment,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  add_child(home_room)
  _install_pause_hud(home_room,true)
@@ -596,7 +599,7 @@ func end_loading(screen:Control)->void:
  if active_loader==screen:active_loader=null
  _dispose(screen)
 func snapshot()->Dictionary:
- return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"chapter_pending":chapter_pending,"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
+ return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"chapter_pending":chapter_pending,"apartment_fixtures":apartment_fixtures.duplicate(true),"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
 # Autosave does not perform I/O in the active shift. The main thread takes a
 # pure Variant snapshot; the worker owns only immutable data and path strings.
 # At explicit checkpoints join the worker before writing the newest version.
@@ -639,6 +642,7 @@ func restore_local()->void:
  profile_id=saved_profile if saved_profile.length()==32 and saved_profile.is_valid_hex_number(false) else ""
  money=clampi(int(data.get("money",250)),0,100000000);serial=maxi(0,int(data.get("serial",0)));completed=clampi(int(data.get("completed",0)),0,serial)
  campaign_day=Campaign.day(int(data.get("campaign_day",1)))
+ apartment_fixtures=data.get("apartment_fixtures",{}).duplicate(true) if data.get("apartment_fixtures",{}) is Dictionary else {}
  guard_stock=GuardSupply.restore(data.get("guard_stock"));card_games=CardStore.restore(data.get("card_games"));inventory.restore(data.get("inventory",{}) if data.get("inventory") is Dictionary else {})
  jigota_charge.restore(data.get("jigota_charge"));jigota_previous_maze=str(data.get("jigota_previous_maze",""));manual_bookmark=maxi(0,int(data.get("manual_bookmark",0)))
  if data.get("kitchen") is Dictionary and not data.kitchen.is_empty():

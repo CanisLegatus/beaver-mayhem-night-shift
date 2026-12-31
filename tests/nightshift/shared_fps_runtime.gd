@@ -99,7 +99,7 @@ func _run()->void:
  check(room.reticle.position==room.surface.get_rect().get_center()-FPS.RETICLE_OFFSET,"reticle centered on actual surface")
  if not guard_only:await _apartment_checks()
  # Real door context button from actual room, not emitting its signal.
- await position(Vector3(.56,0,.85),PI,0.)
+ await position(Vector3(-.84,0,4.57),PI,0.)
  await frames(2)
  check(room.action.visible and room.action_caption.visible and room.action.text=="Выйти на смену","guard-style real door action visible")
  check(room.action.size==Vector2(86,86) and room.action.get_node_or_null("GuardActionGlyph")!=null,"identical radial button artwork/size")

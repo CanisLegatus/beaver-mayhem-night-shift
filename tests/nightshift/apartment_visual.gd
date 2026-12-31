@@ -56,7 +56,7 @@ func _run()->void:
  await capture("04_dawn_home")
  room.configure(1,false,"night")
  await capture("05_night")
- room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame
  check(room._door_hit(room.size*.5),"standing near door targets physical leaf")
  check(room.interact(),"same E/ray interaction opens door")

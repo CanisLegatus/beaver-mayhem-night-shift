@@ -27,7 +27,7 @@ func _test()->void:
  expect(g.mode=="apartment" and is_instance_valid(g.home_room),"new watch opens playable apartment")
  if not is_instance_valid(g.home_room):quit(1);return
  var room=g.home_room
- room.body.position=Vector3(.56,0.,.85);room.yaw=PI;room.pitch=0.;room._apply_look()
+ room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await physics_frame
  expect(room.interact(),"real apartment door interaction")
  expect(await wait_for(func():return g.mode=="intro",8000),"departure opens day title")

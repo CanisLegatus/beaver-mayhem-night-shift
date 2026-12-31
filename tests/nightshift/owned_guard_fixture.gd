@@ -7,7 +7,7 @@ static func enter(tree:SceneTree,g:Control,skip_3d_for_fixture:=false)->Control:
  while (g.mode!="apartment" or not is_instance_valid(g.home_room)) and Time.get_ticks_msec()<deadline:await tree.process_frame
  if g.mode!="apartment" or not is_instance_valid(g.home_room):return null
  var apt=g.home_room
- apt.body.position=Vector3(.56,0.,.85);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
+ apt.body.position=Vector3(-.84,0.,4.57);apt.yaw=PI;apt.pitch=0.;apt._apply_look()
  await tree.physics_frame
  if not apt.interact():return null
  deadline=Time.get_ticks_msec()+60000
