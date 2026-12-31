@@ -386,7 +386,7 @@ func _layout()->void:
  claim_button.visible=active and mode=="bag" and order.get("phase")=="open"
  panel.visible=active and mode in ["phone","claim"]
  var rac=table.raccoons
- var event_live:bool=is_instance_valid(rac) and rac.active() and active and mode=="phone"
+ var event_live:bool=is_instance_valid(rac) and rac.active() and (rac.has_threat() or rac.state.service_due>=0.) and active and mode=="phone"
  control_service.visible=event_live;control_status.visible=event_live
  if event_live:
   var called:bool=rac.state.service_due>=0.

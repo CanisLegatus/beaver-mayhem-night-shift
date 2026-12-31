@@ -140,7 +140,9 @@ func warm_bodies()->Array[Node3D]:
  return result
 
 func active()->bool:return Logic.active(state)
-func busy()->bool:return dog_bound or Logic.dog_busy(state,float(table.night.seconds))
+func has_threat()->bool:return Logic.has_threat(state)
+func fighting()->bool:return Logic.dog_busy(state,float(table.night.seconds))
+func busy()->bool:return dog_bound or fighting()
 
 func apertures()->Dictionary:
  var p=table.cozy.portals
@@ -164,7 +166,7 @@ func frighten(origin:Vector3)->int:
  var count:=Logic.scare(state,to_local(origin))
  if count>0:
   for actor:Dictionary in state.actors:
-   if actor.phase in ["escape","hide","exit_room"] and actor.pos.distance_squared_to(to_local(origin))<576.:
+   if Logic.spooked(actor) and actor.pos.distance_squared_to(to_local(origin))<576.:
     _sound("agitated",actor.pos,actor.inside);break
   table._set_notice("Еноты испугались громкого выстрела.",table.AQUA)
  return count
@@ -306,6 +308,8 @@ func advance(dt:float)->void:
    _open_service_door_once()
    if not table._guard_asleep():table._set_notice("Служба отлова прибыла. Ждите, пока двор очистят.",table.AQUA)
    _sound("service",cue.pos,false)
+  elif kind=="service_cancel":
+   if not table._guard_asleep():table._set_notice("Еноты уходят. Вызов P.E.S.T. отменён.",table.AQUA)
   elif kind=="service_defeat":
    if not table._guard_asleep():table._set_notice("P.E.S.T. терпит поражение! Инфестация продолжается.",table.GOLD)
    _sound("agitated",cue.pos,false)
@@ -329,7 +333,7 @@ func advance(dt:float)->void:
     table.cozy.portals.toggle("front_door",_player_position())
    if int(state.get("bill_count",0))==0:
     state.service_door_owned=false
-    if not table._guard_asleep():table._set_notice("Еноты ушли. Запасы снова в безопасности.",table.AQUA)
+    if not table._guard_asleep():table._set_notice("Еноты ушли. Вызов P.E.S.T. отменён." if state.get("service_cancelled",false) else "Еноты ушли. Запасы снова в безопасности.",table.AQUA)
   elif kind=="loot":
    stock_changed=true
    _sound(kind,cue.pos,true)
@@ -509,7 +513,8 @@ func _sync_cast(dt:float)->void:
   var wanted_yaw:=float(source.yaw)
   if draw.seen and Vector2(motion.x,motion.z).length()>.0001:wanted_yaw=atan2(-motion.x,-motion.z)
   var old_yaw:=node.rotation.y
-  var yaw:=wanted_yaw if not draw.seen else lerp_angle(old_yaw,wanted_yaw,panic_weight if source.get("panic",false) else turn_weight)
+  var fast:bool=source.get("panic",false) or (Logic.spooked(source) and source.phase!="spook_return")
+  var yaw:=wanted_yaw if not draw.seen else lerp_angle(old_yaw,wanted_yaw,panic_weight if fast else turn_weight)
   if old_yaw!=yaw:node.rotation.y=yaw
   draw.seen=true
   if draw.interior!=source.inside:
@@ -521,7 +526,7 @@ func _sync_cast(dt:float)->void:
   var climb:bool=moving and absf(float(path[index].y)-aim.y)>.11
   var pounding:bool=source.phase=="pressure" and not moving
   var phase:String=source.phase
-  var pose:=&"climb" if climb or pounding else &"flee" if moving and (phase=="escape" or phase=="exit_room") else &"walk" if moving else &"sniff" if phase in ["yard","inside","sack"] else &"idle"
+  var pose:=&"climb" if climb or pounding else &"flee" if moving and (phase=="escape" or phase=="exit_room" or fast) else &"walk" if moving else &"sniff" if phase in ["yard","inside","sack"] else &"idle"
   var ap:AnimationPlayer=draw.anim
   draw.clock+=dt
   var cadence:=0. if source.inside or near_ids.has(i) else 1./15.
@@ -534,7 +539,7 @@ func _sync_cast(dt:float)->void:
     # Distance-driven phase keeps contact speed stable across render fps.
     var pace:float=Logic.segment_speed(source,source.pos,path[index]) if moving else 0.
     var nominal:=.39 if pose=="flee" else .14
-    var scale_rate:=clampf(pace/nominal,.8,6.5 if source.get("panic",false) and pose=="flee" else 4.5) if moving and not climb else 1.
+    var scale_rate:=clampf(pace/nominal,.8,6.5 if fast and pose=="flee" else 4.5) if moving and not climb else 1.
     ap.advance(elapsed*scale_rate)
   # Climbing body pitch follows the actual trajectory. Root never floats
   # merely because a loop is playing; feet meet the measured waypoints.

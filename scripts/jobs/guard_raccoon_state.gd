@@ -358,7 +358,7 @@ static func valid(v:Variant)->bool:
  for i in actors.size():
   var a=actors[i]
   if not a is Dictionary or a.get("id")!=i:return false
-  if a.get("phase") not in ["waiting","enter_yard","yard","enter_room","inside","exit_room","escape","hide","gone","pressure","roof","roof_exit","sack","sack_exit","pressure_exit"]:return false
+  if a.get("phase") not in ["waiting","enter_yard","yard","enter_room","inside","exit_room","escape","hide","gone","pressure","roof","roof_exit","sack","sack_exit","pressure_exit","spook_retreat","spook_wait","spook_return"]:return false
   if not a.get("pos") is Vector3 or not a.pos.is_finite() or a.pos.length()>40.:return false
   if not a.get("path") is Array or a.path.size()>24:return false
   for p in a.path:
@@ -372,6 +372,12 @@ static func valid(v:Variant)->bool:
   for k:String in ["serial","cross","loot_serial"]:
    if not a.get(k) is int:return false
   if not a.get("crossing_out") is bool:return false
+  if a.has("spook_until") and (not (a.spook_until is int or a.spook_until is float) or not is_finite(float(a.spook_until)) or a.spook_until<0. or a.spook_until>MAX_TIME):return false
+  if a.has("spook_serial") and (not a.spook_serial is int or a.spook_serial<0):return false
+  if a.has("spook_return_path"):
+   if not a.spook_return_path is Array or a.spook_return_path.size()>24:return false
+   for point in a.spook_return_path:
+    if not point is Vector3 or not point.is_finite() or point.length()>40.:return false
   if a.has("panic") and not a.panic is bool:return false
   if a.has("panic_lane") and (not a.panic_lane is int or a.panic_lane<0 or a.panic_lane>2):return false
   if a.has("panic_at") and (not (a.panic_at is float or a.panic_at is int) or not is_finite(float(a.panic_at))):return false
@@ -409,15 +415,33 @@ static func attach(n:Dictionary)->Dictionary:
  return n.raccoons
 
 static func call_service(v:Dictionary,seed_value:int,now:float)->int:
- if v.phase!="active" or v.service_due>=0.:return -1
+ if v.phase!="active" or v.service_due>=0. or not has_threat(v):return -1
  var rng:=RandomNumberGenerator.new();rng.seed=hash(["guard-control-v1",seed_value]) if int(v.get("service_attempt",0))==0 else hash(["guard-control-v1",seed_value,v.service_attempt])
  var delay:=rng.randi_range(180,300)
+ v.erase("service_cancelled")
  v.service_due=now+float(delay)
  v.service_attempt=int(v.get("service_attempt",0))+1
  return delay
 
+static func has_threat(v:Dictionary)->bool:
+ return v.actors.any(func(a):return a.phase!="gone" and not a.get("permanent_retreat",false))
+
+static func _cancel_pending_service(v:Dictionary)->void:
+ v.service_due=-1.;v.service_at=-1.;v.service_end=-1.;v.service_started=false
+ v.service_door_attempted=false;v.service_door_owned=false
+ v.service_cancelled=true
+
 static func active(v:Dictionary)->bool:return v.get("phase") in ["active","service"]
-static func dog_busy(v:Dictionary,now:float)->bool:return active(v) and int(v.get("dog_id",-1))>=0 and now<float(v.get("dog_until",0.))
+static func _dog_target_valid(a:Dictionary)->bool:
+ return a.inside and a.phase in ["inside","enter_room"] and not a.get("permanent_retreat",false) and not spooked(a)
+
+static func dog_busy(v:Dictionary,now:float)->bool:
+ var id:=int(v.get("dog_id",-1))
+ return active(v) and id>=0 and id<v.actors.size() and _dog_target_valid(v.actors[id]) and now<float(v.get("dog_until",0.))
+
+static func spooked(a:Dictionary)->bool:return float(a.get("spook_until",0.))>0.
+static func _clear_spook(a:Dictionary)->void:
+ a.erase("spook_until");a.erase("spook_return_path")
 
 static func _rng(seed_value:int,a:Dictionary)->RandomNumberGenerator:
  var rng:=RandomNumberGenerator.new()
@@ -547,36 +571,100 @@ static func _escape(a:Dictionary)->void:
  points.append(Vector3(side*8.60,FLOOR,float(a.lane)-1.2))
  _path(a,points,"escape")
 
+# A report only frightens unhit animals. Temporary retreat uses the existing
+# sampled indoor floor graph / exterior fence approach fields, but never the
+# permanent escape phase. The return is the same safe ground path in reverse.
+static func _spook_prepare(a:Dictionary,now:float)->void:
+ if a.phase=="enter_yard":return # finish the actual fence descent first
+ if a.phase=="roof" or a.phase=="roof_exit":_roof_descend(a,false);return
+ if a.phase=="sack":_sack_cancel(a,now,false);return
+ if a.phase=="pressure":_pressure_cancel(a,now,false);return
+ if a.phase in ["pressure_exit","sack_exit"]:return
+ if a.phase=="enter_room":
+  if a.inside:return # finish crossing and descent; don't cut through the desk
+  var back:Array=[]
+  for j in range(a.index-1,-1,-1):
+   back.append(a.path[j])
+   if a.path[j].y<=.20:break
+  _path(a,back,"yard");return
+ if a.pos.y>.20 and not a.path.is_empty():
+  if a.inside:return
+  var back:Array=[]
+  for j in range(a.index-1,-1,-1):
+   back.append(a.path[j])
+   if a.path[j].y<=.20:break
+  if back.is_empty() or back.back().y>.20:
+   back=[]
+   for j in range(a.index,a.path.size()):
+    back.append(a.path[j])
+    if a.path[j].y<=.20:break
+  if not back.is_empty():_path(a,back,"yard");return
+ _path(a,[],"inside" if a.inside else "yard")
+ a.forage=""
+
+static func _spook_retreat(a:Dictionary,now:float)->void:
+ var origin:Vector3=a.pos
+ var points:Array=[]
+ if a.inside:
+  # Select among real clear aisles. No path crosses a closed door or tabletop.
+  var refuges:=[2,14,17,8,7,4,6]
+  var first:=posmod(int(a.id)+int(a.get("spook_serial",0)),refuges.size())
+  for j in refuges.size():
+   var dest:int=refuges[(first+j)%refuges.size()]
+   if origin.distance_squared_to(ROOM_POINTS[dest])<.36:continue
+   points=_floor_path(origin,dest,int(a.id)+int(a.get("spook_serial",0)))
+   if not points.is_empty():break
+ else:
+  # Ground refuges are the same verified fence approach grid used by PEST.
+  # Use three directions and independent lanes; no full fence crossing on a
+  # routine scare, and no new expensive path search on every simulation tick.
+  var serial:=int(a.get("spook_serial",0))
+  var direction:=posmod(int(a.id)+serial-1,3)
+  var lane:=int(a.id/3)+serial-1
+  for _attempt in 3:
+   var field:int
+   var goal:Vector3
+   if direction==2:
+    var j:=posmod(lane,NORTH_LANES.size())
+    goal=Vector3(NORTH_LANES[j],FLOOR,-17.70);field=10+j
+   else:
+    var j:=posmod(lane,SIDE_LANES.size())
+    goal=Vector3((-1. if direction==0 else 1.)*7.20,FLOOR,SIDE_LANES[j]);field=direction*SIDE_LANES.size()+j
+   if origin.distance_squared_to(goal)>.81:
+    points=_yard_path(origin,goal,field)
+    if not points.is_empty():break
+   direction=(direction+1)%3
+ if points.size()>23:points.resize(23)
+ if points.is_empty():
+  # A narrow corner can be blocked. Wait in place rather than teleporting.
+  _path(a,[],"spook_wait");a.wait_until=maxf(now+1.,float(a.spook_until));a.spook_return_path=[];return
+ var reverse:Array=points.duplicate()
+ reverse.reverse()
+ reverse.pop_front() # already at the retreat endpoint
+ reverse.append(origin)
+ a.spook_return_path=reverse
+ _path(a,points,"spook_retreat")
+
 static func scare(v:Dictionary,origin:Vector3,radius:=24.0)->int:
- if not active(v):return 0
+ if not active(v) or (v.phase=="service" and v.get("service_started",false) and not v.get("service_failure_selected",false)):return 0
  var count:=0
+ var now:=float(v.last)
  for a:Dictionary in v.actors:
-  if a.phase in ["waiting","gone","escape","exit_room","hide"] or a.get("permanent_retreat",false):continue
+  if a.phase in ["waiting","gone","escape","exit_room"] or a.get("permanent_retreat",false) or a.get("panic",false):continue
   if origin.distance_squared_to(a.pos)>radius*radius:continue
-  if a.phase in ["roof","roof_exit"]:_roof_descend(a,true)
-  elif a.phase=="sack":_sack_cancel(a,float(v.last),true)
-  elif a.phase=="pressure":_pressure_cancel(a,float(v.last),true)
-  elif a.inside:
-   # Finish the physical desk descent before hiding or turning for an exit.
-   # Otherwise a scared animal can hang in the air above the table.
-   if a.phase=="enter_room" and a.pos.y>.22:a.scare_pending=true
-   else:_path(a,[],"hide");a.wait_until=v.last+8.
-  elif a.phase=="enter_yard":
-   var retreat:Array=[]
-   for i in range(a.index-1,-1,-1):retreat.append(a.path[i])
-   retreat.append(Vector3(a.side*8.6,FLOOR,float(a.lane)-1.2))
-   _path(a,retreat,"escape")
-  elif a.phase=="enter_room" or a.pos.y>.15:
-   # Back down the actual route before departing; never fly directly
-   # from a sill or hopper to the fence behind a solid wall.
-   var retreat:Array=[]
-   for i in range(a.index-1,-1,-1):retreat.append(a.path[i])
-   retreat.append(_front_hub(a))
-   retreat.append(Vector3(a.side*1.7,FLOOR,-15.58))
-   retreat.append_array(_entry_fence(a,true))
-   retreat.append(Vector3(a.side*8.6,FLOOR,float(a.lane)-1.2))
-   _path(a,retreat,"escape")
-  else:_escape(a)
+  var serial:=int(a.get("spook_serial",0))+1
+  a.spook_serial=serial
+  var was_spooked:=spooked(a)
+  var delay:=float(8+posmod(hash(["raccoon-spook",a.id,serial]),13))
+  a.spook_until=minf(MAX_TIME,maxf(float(a.get("spook_until",0.)),now+delay))
+  if a.phase=="spook_wait":a.wait_until=maxf(a.wait_until,a.spook_until)
+  elif a.phase=="spook_return":
+   a.erase("spook_return_path");_spook_prepare(a,now)
+  elif not was_spooked:
+   _spook_prepare(a,now)
+  # Release the fight ownership at once; the fleeing animal must not remain
+  # frozen in a dog brawl or be retargeted while frightened.
+  if int(v.dog_id)==int(a.id):v.dog_id=-1;v.dog_until=0.
   v.scared+=1;count+=1
  return count
 
@@ -585,6 +673,7 @@ static func hit(v:Dictionary,id:int)->bool:
  var a:Dictionary=v.actors[id]
  if a.phase in ["waiting","gone"] or a.get("permanent_retreat",false):return false
  a.permanent_retreat=true
+ _clear_spook(a)
  if int(v.dog_id)==id:v.dog_id=-1;v.dog_until=0.
  if a.phase not in ["escape","exit_room"]:
   if a.phase=="hide":a.wait_until=MAX_TIME
@@ -600,6 +689,9 @@ static func _finish_path(a:Dictionary,now:float)->void:
   "enter_room":
    if a.get("scare_pending",false):a.phase="hide";a.wait_until=now+8.;a.scare_pending=false
    else:a.phase="inside";a.next=now+.2;a.loot_next=now+4.+float(a.id%4)*.5
+  "spook_retreat":a.phase="spook_wait";a.wait_until=maxf(now+1.,float(a.get("spook_until",now)))
+  "spook_return":
+   _clear_spook(a);a.phase="inside" if a.inside else "yard";a.next=now+.25+float(a.id%4)*.13;a.loot_next=now+4.
   "escape":a.phase="gone"
   "pressure","sack":a.next=now
   "roof":a.next=now+3.+float(a.id%4)
@@ -618,7 +710,8 @@ static func _finish_path(a:Dictionary,now:float)->void:
 # piecewise integrator as the authoritative 8 Hz watch; no per-frame RNG.
 static func segment_speed(a:Dictionary,from:Vector3,to:Vector3)->float:
  var panic:bool=a.get("panic",false)
- var pace:float=a.pace*((2.6+float(a.id%4)*.17) if panic else 1.9 if a.phase in ["escape","exit_room"] else 1.)
+ var fleeing:bool=panic or (spooked(a) and a.phase!="spook_return")
+ var pace:float=a.pace*((2.6+float(a.id%4)*.17) if fleeing else 1.9 if a.phase in ["escape","exit_room"] else 1.)
  if absf(to.y-from.y)>.20:pace*=.65 if panic else .72
  return pace
 
@@ -857,13 +950,23 @@ static func _tick_actor(a:Dictionary,v:Dictionary,stock:Dictionary,seed_value:in
  if v.phase=="service" and v.get("service_started",false) and not v.get("service_failure_selected",false) and not a.get("panic",false):
   # At most six new routes per 8Hz simulation tick and a natural half-second
   # stagger as the animals react. Ordinary motion continues until start.
-  if now>=float(a.get("panic_at",now)):_panic_prepare(a,now)
+  if now>=float(a.get("panic_at",now)):
+   _clear_spook(a);_panic_prepare(a,now)
   elif not a.path.is_empty():_walk(a,now,open);return
   else:return
  if a.id==int(v.dog_id) and now<float(v.dog_until):return
  if a.phase=="sack" and _sack_available(v,sacks,int(a.get("sack_index",-1))).is_empty():_sack_cancel(a,now,false)
  if not a.path.is_empty():
   _walk(a,now,open)
+  return
+ if spooked(a):
+  if a.phase=="spook_wait":
+   if now>=a.wait_until:
+    var path:Array=a.get("spook_return_path",[])
+    if path.is_empty():
+     _clear_spook(a);a.phase="inside" if a.inside else "yard";a.next=now;a.loot_next=now+4.
+    else:_path(a,path,"spook_return")
+  else:_spook_retreat(a,now)
   return
  if a.phase=="hide":
   var available:=_open_keys(open)
@@ -926,6 +1029,8 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary,sack
  if v.phase=="active" and v.get("service_failed",false) and now>=float(v.service_end)+SERVICE_CLEAR_TIME:
   v.service_due=-1.;v.service_at=-1.;v.service_end=-1.;v.service_started=false;v.service_failed=false;v.service_failure_selected=false;v.service_retreat_due=-1.
   v.service_door_attempted=false;v.service_door_owned=false
+ if v.service_due>=0. and v.phase=="active" and not v.get("service_failed",false) and not has_threat(v):
+  _cancel_pending_service(v);cues.append({"kind":"service_cancel","pos":Vector3.ZERO,"inside":true})
  if v.service_due>=0. and v.phase=="active" and not v.get("service_failed",false) and now>=v.service_due:
   v.phase="service";v.service_at=float(v.service_due);v.service_end=float(v.service_due)+SERVICE_ENGAGE_DELAY+55.;v.service_started=false
   for actor:Dictionary in v.actors:
@@ -965,6 +1070,7 @@ static func tick(v:Dictionary,n:Dictionary,stock:Dictionary,open:Dictionary,sack
   for key in v.get("pressures",{}).keys():
    if open.get(key,false) or (not v.pressures[key].done and not v.actors.any(func(a):return a.phase=="pressure" and a.get("pressure_portal","")==key and a.path.is_empty())):v.pressures.erase(key)
   if v.actors.all(func(a):return a.phase=="gone"):
+   if v.phase=="active" and v.service_due>=0. and not v.get("service_failed",false):_cancel_pending_service(v)
    if v.phase=="service" and v.get("service_started",false) and not v.get("service_failed",false) and not v.get("service_failure_selected",false):
     v.bill_count=v.actors.filter(func(actor):return actor.get("pest_target",false)).size()
     if v.bill_count>0:
@@ -979,17 +1085,17 @@ static func dog_contact(v:Dictionary,now:float,dog_pos:Vector3,can_start:bool)->
   v.dog_id=-1;v.dog_until=0.;return -1
  var target:=int(v.dog_id)
  if target>=0:
-  if target>=v.actors.size() or v.actors[target].phase in ["gone","escape","exit_room","hide"] or now>=v.dog_until:
-   if target<v.actors.size() and v.actors[target].inside:
-    var a:Dictionary=v.actors[target]
-    _path(a,[],"hide");a.wait_until=now+11.
-   elif target<v.actors.size() and v.actors[target].phase!="gone":_escape(v.actors[target])
-   v.dog_id=-1;v.dog_until=0.
+  if target>=v.actors.size() or not _dog_target_valid(v.actors[target]):
+   v.dog_id=-1;v.dog_until=0.;target=-1
+  elif now>=v.dog_until:
+   var a:Dictionary=v.actors[target]
+   _path(a,[],"hide");a.wait_until=now+11.
+   v.dog_id=-1;v.dog_until=0.;target=-1
   else:return target
  if not can_start:return -1
  var dist:=INF
  for a:Dictionary in v.actors:
-  if not a.inside or a.get("permanent_retreat",false) or a.phase not in ["inside","enter_room"]:continue
+  if not _dog_target_valid(a):continue
   # Dog is grounded: never start a fight through the tabletop or a wall.
   if a.pos.y>.22 or absf(a.pos.x)>1.5 or a.pos.z< -3.30 or a.pos.z> -1.35 or not floor_clear(a.pos):continue
   var d:float=dog_pos.distance_squared_to(a.pos)

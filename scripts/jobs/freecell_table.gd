@@ -1434,7 +1434,7 @@ func _guard_dog_in_motion()->bool:
 func _guard_dog_block_reason()->String:
  if night.is_empty() or night.finished or _guard_asleep():return "Смена недоступна."
  if not _zhuchka_available():return "Жучки нет рядом."
- if is_instance_valid(raccoons) and raccoons.busy():return "Жучка отбивается от енотов."
+ if is_instance_valid(raccoons) and raccoons.busy():return "Жучка отбивается от енотов." if raccoons.fighting() else "Жучка возвращается."
  if night.dogs>0.0:return "Жучка отдыхает · %d с."%ceili(night.dogs)
  if _guard_dog_in_motion():return "Жучка ещё во дворе."
  if GuardNight.active(night) and int(night.get("dog_wait_visit",-1))==int(night.index):return "Жучка уже выходит…"

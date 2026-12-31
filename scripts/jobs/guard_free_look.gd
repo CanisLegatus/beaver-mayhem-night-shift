@@ -758,6 +758,7 @@ func refresh()->void:
   var compact:=""
   if t.night.dogs>0.:compact="%d с"%ceili(t.night.dogs)
   elif "енотов" in reason:compact="Еноты"
+  elif "возвращается" in reason:compact="Возвращается…"
   elif "во дворе" in reason:compact="Во дворе"
   elif "выходит" in reason:compact="Выходит…"
   elif float(t.supply_stock.get("satiety",100.))<20.:compact="Голодна"
