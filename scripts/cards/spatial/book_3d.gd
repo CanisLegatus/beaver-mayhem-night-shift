@@ -350,7 +350,7 @@ func _bind(surface:int,slot:int):
 func _paint(slot:int,i:int):
 	var pg:Dictionary=_pages[i] if i>=0 and i<_pages.size() else {}
 	if pg.is_empty() and bool(_legacy_style.get("notebook",false)):pg={"notebook":true,"blank":true,"title":"","rows":[]}
-	_slots[slot].page.paint(pg,i,_pages.size(),str(_book.title),_font_px(),not pg.is_empty() and _mark_key(i) in _record().get("marks",[]))
+	_slots[slot].page.paint(pg,i,_pages.size(),str(_book.title),_font_px(),i>=0 and i<_pages.size() and _mark_key(i) in _record().get("marks",[]))
 	_slots[slot].viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 func _display(i:int):
 	var left=i-i%2
