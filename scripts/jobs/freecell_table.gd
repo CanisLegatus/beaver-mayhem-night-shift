@@ -361,6 +361,7 @@ func _mount_checkin()->void:
   if original_face:original_face.hide()
   var face_art:Node3D=(load("res://assets/jobs/guard/fixtures/guard-checkin-r16.glb") as PackedScene).instantiate()
   face_art.name="GuardTimeclockHousing";checkin_terminal.add_child(face_art)
+  preload("res://scripts/nightshift/evocorp_print.gd").replace_surface(face_art,"Printed serial fascia",preload("res://assets/nightshift/branding/terminal_print_evocorp.png"))
   cozy.mark_room(face_art)
   for part:MeshInstance3D in face_art.find_children("*","MeshInstance3D",true,false):
    part.set_meta("guard_walk_collider",true)
