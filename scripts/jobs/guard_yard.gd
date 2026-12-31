@@ -37,6 +37,7 @@ var lamp_glass:StandardMaterial3D
 var render_key:=[]
 var relight_at:=-1.0
 var visual_updates:=0
+const ExteriorProps=preload("res://scripts/nightshift/art/props/guard_exterior_props.gd")
 const ContactAO=preload("res://scripts/nightshift/art/lighting/contact_shadow.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Finish=preload("res://scripts/jobs/guard_yard_finish_r12.gd")
@@ -132,6 +133,8 @@ func setup(_high_quality:=true)->void:
  add_child(facility)
  Finish.front(facility)
  Urban.apply(facility)
+ var detailed_skip:=ExteriorProps.skip(facility)
+ wet_surfaces.append({"material":detailed_skip.material_override,"rough":1.,"color":Color.WHITE,"wet_rough":.79,"wet_tint":Color("#c4cbc6")})
  perimeter_infill=load("res://assets/jobs/guard/keeper-perimeter-r14.glb").instantiate()
  perimeter_infill.name="GuardR14SolidSideFence";add_child(perimeter_infill)
  Finish.apply(perimeter_infill)
@@ -226,23 +229,18 @@ void fragment(){
   sack_spots.append(at)
   var obj:Node3D=cast.make_ground_sack()
   add_child(obj)
-  # Reuse the authored sack texture as an extremely faint night adaptation
-  # layer, not a light source. This only touches stationary bags, never NPCs.
+  # Three immutable baked meshes with the exact original ground origin and
+  # knot/grip. No per-frame geometry, no change to six authoritative bags.
   var sack_mesh:=obj as MeshInstance3D
   if sack_mesh==null:
    var sack_meshes:=obj.find_children("*","MeshInstance3D",true,false)
    if not sack_meshes.is_empty():sack_mesh=sack_meshes[0] as MeshInstance3D
   if sack_mesh is MeshInstance3D:
+   sack_mesh.mesh=ExteriorProps.REFUSE[posmod(i,ExteriorProps.REFUSE.size())]
    if not sack_moon_sheen:
-    var original:Material=sack_mesh.get_active_material(0)
-    if original is StandardMaterial3D:
-     sack_moon_sheen=original.duplicate() as StandardMaterial3D
-     sack_moon_sheen.emission_enabled=true
-     sack_moon_sheen.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
-     sack_moon_sheen.emission_texture=sack_moon_sheen.albedo_texture
-     sack_moon_sheen.emission=Color("#52677b")
-     sack_moon_sheen.emission_energy_multiplier=0.
-   if sack_moon_sheen:sack_mesh.material_override=sack_moon_sheen
+    sack_moon_sheen=ExteriorProps.sack_material()
+    wet_surfaces.append({"material":sack_moon_sheen,"rough":1.,"color":Color.WHITE,"wet_rough":.84,"wet_tint":Color("#bac2bd")})
+   sack_mesh.material_override=sack_moon_sheen
   # Grip is a real world-space feature of the same mesh used in the hand.
   var grip:=Marker3D.new();grip.name="PickupGrip";obj.add_child(grip)
   grip.position=cast.ground_sack_grip_local()
@@ -293,8 +291,8 @@ func set_yard_wetness(value:float)->void:
  last_wetness=damp
  for row:Dictionary in wet_surfaces:
   var m:StandardMaterial3D=row.material
-  m.roughness=lerpf(float(row.rough),.27,damp)
-  m.albedo_color=Color(row.color)*Color.WHITE.lerp(Color("#aeb6bf"),damp*.48)
+  m.roughness=lerpf(float(row.rough),float(row.get("wet_rough",.27)),damp)
+  m.albedo_color=Color(row.color)*Color.WHITE.lerp(Color(row.get("wet_tint",Color("#aeb6bf"))),damp*.48)
 
 func set_power_available(enabled:bool)->void:
  if enabled==power_available:return

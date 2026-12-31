@@ -215,32 +215,76 @@ static func _shrub(st:SurfaceTool,at:Vector3,w:float,h:float,tile:int,rng:Random
  var tone:=Color("#376847").lerp(Color("#88a653"),rng.randf_range(.15,.80))
  var grasses:=tile==2 and rng.randf()<.44
  var aspect:=rng.randf_range(.78,1.17)
- var count:=7 if not grasses else 6
+ var count:=8 if not grasses else 6
  for j in count:
   var a:=yaw+float(j)*2.399+rng.randf_range(-.29,.29)
   var upper:=j>=5
   var radius:=w*(.47 if not upper else .29)*rng.randf_range(.72,1.22)
   var blade_h:=h*(.43 if not upper else .75)*rng.randf_range(.66,1.15)
-  var blade_w:=w*(.043 if grasses else rng.randf_range(.11,.168) if hero else rng.randf_range(.094,.144))
+  var blade_w:=w*(.043 if grasses else rng.randf_range(.080,.126) if hero else rng.randf_range(.086,.126))
   if grasses:
    radius*=.63;blade_h*=1.13
   var foot:=base+Vector3(cos(a)*w*.04,0.,sin(a)*w*.04)
   var end:=base+Vector3(cos(a)*radius*aspect,blade_h,sin(a)*radius/aspect)
   _leaf(st,foot,end,blade_w,tone.lerp(Color("#91af64"),rng.randf_range(.0,.24)), .8,hero and not grasses and j<4)
  if tile!=3:return
- # Cluster of warm, cup-shaped flowers, just above the outer rosette.
+ # Broad overlapping, individually curled petals on three stems. They are
+ # actual curved triangles with smooth normals; not the leaf shape tinted orange.
  for j in 3:
   var a:=yaw+float(j)*2.094
-  var center:=base+Vector3(cos(a)*w*.16,h*rng.randf_range(.77,1.05),sin(a)*w*.16)
-  _stalk(st,base,center,.009,Color("#617c45"))
-  var c:=Color("#d66d43") if j%2==0 else Color("#efbb5a")
-  for k in 5:
-   var t:=a+float(k)*TAU/5.
-   _leaf(st,center,center+Vector3(cos(t)*w*.128,h*.050,sin(t)*w*.128),w*.064,c,.9,hero and j==0,true)
-  var pollen_radius:=w*.032
-  for k in 6:
-   var aa:=float(k)*TAU/6.;var bb:=aa+TAU/6.
-   _facet(st,center+Vector3.UP*pollen_radius*.6,center+Vector3(cos(aa)*pollen_radius,.004,sin(aa)*pollen_radius),center+Vector3(cos(bb)*pollen_radius,.004,sin(bb)*pollen_radius),Color("#eec16a"),.85)
+  var center:=base+Vector3(cos(a)*w*.17,h*rng.randf_range(.80,1.10),sin(a)*w*.17)
+  _stalk(st,base,center,.0085,Color("#57773e"))
+  var petal_tone:=Color("#ce6947") if (j+posmod(int(absf(yaw)*10.),3))%3!=1 else Color("#e8bf68")
+  var length:=w*rng.randf_range(.135,.165)
+  var count_petal:=6 if j!=2 else 7
+  for k in count_petal:
+   var theta:=a+float(k)*TAU/float(count_petal)
+   _petal(st,center,theta,length*(.93+.13*sin(theta*3.1+a)),petal_tone,k,hero)
+  _flower_eye(st,center+Vector3.UP*.009,length*.26,a)
+
+# Each petal uses an arched, soft rounded edge/cup, plus continuous derivative
+# normals. Detail only at the two walkable gardens. UV x 2..3 identifies paint.
+static func _petal_point(base:Vector3,a:float,l:float,t:float,v:float,k:int)->Vector3:
+ var forward:=Vector3(cos(a),0,sin(a));var across:=Vector3(-sin(a),0,cos(a))
+ var w:=l*.45*pow(maxf(0.,sin(PI*t)),.54)
+ var lip:=l*(.075+.30*t*t-.11*sin(PI*t)+.18*v*v*sin(PI*t)+.045*sin(float(k)*2.8+t*4.)*t)
+ return base+forward*(.005+l*t)+across*(v*w)+Vector3.UP*lip
+
+static func _petal(st:SurfaceTool,base:Vector3,a:float,l:float,tone:Color,k:int,hero:bool)->void:
+ var ts:=[0.,.20,.42,.66,.85,1.]
+ var vs:=[-1.,-.53,0.,.53,1.] if hero else [-1.,0.,1.]
+ for i in ts.size()-1:
+  for j in vs.size()-1:
+   for tri:Array in [[Vector2i(i,j),Vector2i(i,j+1),Vector2i(i+1,j+1)],[Vector2i(i,j),Vector2i(i+1,j+1),Vector2i(i+1,j)]]:
+    var p0:=_petal_point(base,a,l,ts[tri[0].x],vs[tri[0].y],k)
+    var p1:=_petal_point(base,a,l,ts[tri[1].x],vs[tri[1].y],k)
+    var p2:=_petal_point(base,a,l,ts[tri[2].x],vs[tri[2].y],k)
+    var cross:Vector3=(p2-p0).cross(p1-p0)
+    if cross.length_squared()<.00000000001:continue
+    if cross.y<0.:
+     var q:Vector2i=tri[1];tri[1]=tri[2];tri[2]=q
+    for key:Vector2i in tri:
+     var t:float=ts[key.x];var v:float=vs[key.y]
+     var along:=_petal_point(base,a,l,minf(.999,t+.012),v,k)-_petal_point(base,a,l,maxf(.001,t-.012),v,k)
+     var side:=_petal_point(base,a,l,maxf(.025,minf(t,.975)),minf(1.,v+.018),k)-_petal_point(base,a,l,maxf(.025,minf(t,.975)),maxf(-1.,v-.018),k)
+     var n:=side.cross(along).normalized()
+     if n.y<0.:n=-n
+     if n.length_squared()<.05:n=Vector3.UP
+     var c:=tone.lerp(Color("#99503b"),(1.-t)*.24).lightened(.10*t+.07*v*v)
+     st.set_normal(n);st.set_color(c);st.set_uv(Vector2(2.5+.43*v,.68+.23*t));st.add_vertex(_petal_point(base,a,l,t,v,k))
+
+# Domed amber disk, softly shaded rather than a black angular hole.
+static func _flower_eye(st:SurfaceTool,base:Vector3,r:float,yaw:float)->void:
+ for i in 12:
+  var a:=yaw+float(i)*TAU/12.;var b:=a+TAU/12.
+  var p:=Vector3(cos(a),0,sin(a));var q:=Vector3(cos(b),0,sin(b))
+  var points:=[base+Vector3.UP*r*.65,base+p*r*.72+Vector3.UP*r*.32,base+q*r*.72+Vector3.UP*r*.32,base+p*r,base+q*r]
+  for k:int in [0,1,2,1,3,4,1,4,2]:
+   var pt:Vector3=points[k]
+   var offset:=pt-base
+   var normal:=(Vector3(offset.x/r,.85,offset.z/r)).normalized()
+   var co:=Color("#cf8d38").lightened(.31 if k==0 else .13 if k<3 else .01)
+   st.set_normal(normal);st.set_color(co);st.set_uv(Vector2(3.2,.83));st.add_vertex(pt)
 
 static func _commit(root:Node3D,st:SurfaceTool,label:String,limit:=60.)->void:
  var mesh:=MeshInstance3D.new()
