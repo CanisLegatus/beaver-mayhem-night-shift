@@ -251,7 +251,7 @@ func _sack_items()->Array:
  var protected:Array[int]=[]
  if Watch.active(table.night):protected.append(int(table.night.get("current_bag",-1)))
  for row:Dictionary in table.night.get("thief_group",{}).get("actors",[]):
-  if Watch.active(row.watch):protected.append(int(row.bag))
+  if int(row.bag)>=0 and Watch.active(row.watch):protected.append(int(row.bag))
  for i in table.yard.sack_spots.size():
   result.append({"index":i,"pos":to_local(table.yard.to_global(table.yard.sack_spots[i])),"intact":i in intact and i not in protected})
  return result

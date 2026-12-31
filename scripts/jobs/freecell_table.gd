@@ -1520,10 +1520,31 @@ func _raid_events()->void:
  var pos:=Vector3.INF
  if is_instance_valid(head_look) and is_instance_valid(head_look.walk) and is_instance_valid(head_look.walk.body):pos=yard.to_local(head_look.walk.body.global_position)
  var outdoors:bool=is_instance_valid(head_look) and is_instance_valid(head_look.walk) and head_look.walk.active and head_look.walk.outdoor
- var cues:=GuardRaidGroup.step(night,yard,outdoors,pos,raid_cast.released)
+ var cues:=GuardRaidGroup.step(night,yard,outdoors,pos,raid_cast.released,_scenario_visible)
  if "loss" in cues and not _guard_asleep():_set_notice("Мешок унесли · −⅙ заработка." if night.has(Payroll.KEY) else "Мешок унесли · −$%d."%GuardNight.PENALTY,GOLD)
  var scared:=GuardRaidGroup.dog_step(night,supply_stock) if _zhuchka_available() and not _guard_dog_in_motion() and (not is_instance_valid(raccoons) or not raccoons.busy()) else 0
  if scared>0:_wave_dog_cue(scared)
+
+# Defer the appearance/removal of new scripted 3D visitors when the actual
+# camera could see their extreme route endpoint. No physics/nav change.
+var _scenario_visibility_cache:Dictionary={}
+func _scenario_visible(route:int,bag:int,departure:bool)->bool:
+ if not is_instance_valid(camera) or not is_instance_valid(yard):return true
+ var key:=[route,bag,departure]
+ var record:Dictionary=_scenario_visibility_cache.get(key,{})
+ if not record.is_empty() and float(night.seconds)>=float(record.at) and float(night.seconds)-float(record.at)<.18:return bool(record.visible)
+ var sample:Dictionary=yard.scenario_exit_sample(route,bag,1.) if departure else yard.cautious_route_sample(route,bag,0.)
+ if sample.is_empty():return false
+ var where:Vector3=yard.to_global(Vector3(sample.position)+Vector3.UP*.85)
+ var visible:=camera.is_position_in_frustum(where)
+ if visible and not camera.is_position_behind(where):
+  var world:World3D=yard.get_world_3d()
+  if world!=null:
+   var ray:=PhysicsRayQueryParameters3D.create(camera.global_position,where,1<<25)
+   visible=world.direct_space_state.intersect_ray(ray).is_empty()
+ if _scenario_visibility_cache.size()>=24:_scenario_visibility_cache.erase(_scenario_visibility_cache.keys()[0])
+ _scenario_visibility_cache[key]={"at":float(night.seconds),"visible":visible}
+ return visible
 
 func _wave_dogs()->void:
  if not GuardRadio.dog_eligible(night):return

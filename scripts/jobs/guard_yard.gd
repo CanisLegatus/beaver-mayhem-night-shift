@@ -756,24 +756,39 @@ func cautious_route_count()->int:
   const PATH="res://scripts/jobs/guard_thief_routes.gd"
   if ResourceLoader.exists(PATH):
    var provider:Script=load(PATH)
-   if provider!=null:_cautious_routes=provider.routes()
+   if provider!=null:
+    _cautious_routes=provider.routes()
+    if provider.has_method("scenario_routes"):_cautious_routes.append_array(provider.scenario_routes())
  return _cautious_routes.size()
 
+func scenario_ids(role:String)->Array[int]:
+ cautious_route_count()
+ var ids:Array[int]=[]
+ for i in range(25,_cautious_routes.size()):
+  if String(_cautious_routes[i].get("role","steal"))==role:ids.append(i)
+ return ids
+
+func scenario_role(route_id:int)->String:
+ if route_id<0 or route_id>=cautious_route_count():return "steal"
+ return String(_cautious_routes[route_id].get("role","steal"))
+
 func cautious_shape(route_id:int,bag:int)->Dictionary:
- if route_id<0 or route_id>=cautious_route_count() or bag<0 or bag>=sack_spots.size():return {}
+ if route_id<0 or route_id>=cautious_route_count():return {}
+ var source:Dictionary=_cautious_routes[route_id]
+ var observer:bool=String(source.get("role","steal"))=="observe_only"
+ if (observer and bag!=-1) or (not observer and (bag<0 or bag>=sack_spots.size())):return {}
  var key:=Vector2i(route_id,bag)
  if _cautious_shapes.has(key):return _cautious_shapes[key]
- var source:Dictionary=_cautious_routes[route_id]
  var points:PackedVector3Array=source.points.duplicate()
  if points.size()<2:return {}
- var facing:=_sack_yaw(bag)
- var grip:Vector3=sack_spots[bag]+Basis(Vector3.UP,facing)*cast.ground_sack_grip_local()
- var target:=grip-Basis(Vector3.UP,facing)*cast.pickup_grasp_local();target.y=HEAP_FLOOR
- var alignment:=PICKUP_ALIGNMENT if bag<3 else -PICKUP_ALIGNMENT
- # The authored approach ends in the actual sack-side aisle; the same
- # planted grip/lead used by direct visitors remains exact.
- points.append(Vector3(points[points.size()-1].x,PAVING_FLOOR,target.z+alignment))
- points.append(Vector3(target.x,PAVING_FLOOR,target.z+alignment));points.append(target)
+ if not observer:
+  var facing:=_sack_yaw(bag)
+  var grip:Vector3=sack_spots[bag]+Basis(Vector3.UP,facing)*cast.ground_sack_grip_local()
+  var target:=grip-Basis(Vector3.UP,facing)*cast.pickup_grasp_local();target.y=HEAP_FLOOR
+  var alignment:=PICKUP_ALIGNMENT if bag<3 else -PICKUP_ALIGNMENT
+  # Actual bag-side grip lead remains unchanged for real thefts.
+  points.append(Vector3(points[points.size()-1].x,PAVING_FLOOR,target.z+alignment))
+  points.append(Vector3(target.x,PAVING_FLOOR,target.z+alignment));points.append(target)
  var cumulative:=PackedFloat64Array([0.]);var total:=0.
  for i in range(1,points.size()):
   total+=points[i-1].distance_to(points[i]);cumulative.append(total)
@@ -782,6 +797,17 @@ func cautious_shape(route_id:int,bag:int)->Dictionary:
  for index:int in source.hides:
   if index>0 and index<source.points.size():hides.append(float(cumulative[index])/total)
  hides.sort()
+ var looks:Array=[]
+ var authored:Dictionary=source.get("look_seconds",{})
+ for raw in authored:
+  var index:=int(raw)
+  if index<1 or index>=source.points.size():continue
+  var seconds:=clampf(float(authored[raw]),.3,25.)
+  var pose:String=String(source.get("look_poses",{}).get(raw,"hide" if index in source.hides else "look"))
+  looks.append({"index":index,"p":float(cumulative[index])/total,"seconds":seconds,"pose":pose})
+ if observer and not looks.any(func(a):return a.p>=.9999):
+  looks.append({"index":source.points.size()-1,"p":1.,"seconds":4.,"pose":"look"})
+ looks.sort_custom(func(a,b):return float(a.p)<float(b.p))
  var ranges:Array=[]
  if int(source.get("climb_first",-1))>=0:ranges.append(Vector2i(source.climb_first,source.climb_last))
  for extra in source.get("climbs",[]):ranges.append(Vector2i(extra))
@@ -801,7 +827,7 @@ func cautious_shape(route_id:int,bag:int)->Dictionary:
   if destination>0 and destination<source.points.size():
    jumps.append(destination);jump_ends.append(float(cumulative[destination])/total)
  var shape:={"points":points,"distance":cumulative,"total":total,"hides":hides,"climbs":climbs,"jumps":jumps,"jump_ends":jump_ends,
-  "min_retreat":float(jump_ends.back()) if not jump_ends.is_empty() else 2.,"jump_lift":float(source.get("jump_lift",.27)),"source":source}
+  "looks":looks,"observer":observer,"compact":source.get("compact_segments",PackedInt32Array()),"min_retreat":float(jump_ends.back()) if not jump_ends.is_empty() else 2.,"jump_lift":float(source.get("jump_lift",.27)),"source":source}
  # Bounded cache, no per-frame mesh creation or pathfinder allocation.
  if _cautious_shape_keys.size()>=16:_cautious_shapes.erase(_cautious_shape_keys.pop_front())
  _cautious_shape_keys.append(key);_cautious_shapes[key]=shape
@@ -810,6 +836,9 @@ func cautious_shape(route_id:int,bag:int)->Dictionary:
 func cautious_route_sample(route_id:int,bag:int,p:float)->Dictionary:
  var shape:=cautious_shape(route_id,bag)
  if shape.is_empty():return {"position":Vector3.ZERO,"climb":-1.,"jump":-1.}
+ return _sample_scenario_shape(shape,p)
+
+func _sample_scenario_shape(shape:Dictionary,p:float)->Dictionary:
  var wanted:=clampf(p,0.,1.)*float(shape.total)
  var points:PackedVector3Array=shape.points
  var distance:PackedFloat64Array=shape.distance
@@ -822,7 +851,7 @@ func cautious_route_sample(route_id:int,bag:int,p:float)->Dictionary:
    var jump:=-1.
    if i in shape.jumps:
     jump=u;place.y+=4.*u*(1.-u)*float(shape.jump_lift)
-   var sample:={"position":place,"climb":-1.,"jump":jump,"side":0.}
+   var sample:={"position":place,"climb":-1.,"jump":jump,"side":0.,"compact":i in shape.get("compact",PackedInt32Array())}
    for climb:Dictionary in shape.climbs:
     if i>climb.first and i<=climb.last:
      var first:=float(distance[climb.first]);var last:=float(distance[climb.last])
@@ -831,6 +860,53 @@ func cautious_route_sample(route_id:int,bag:int,p:float)->Dictionary:
      break
    return sample
  return {"position":points[points.size()-1],"climb":-1.,"jump":-1.,"side":0.}
+
+# Authored terminal routes. Observer heads straight off the scene, without
+# ever fabricating a sack; a carry exit prepends its exact original grip lead.
+var _scenario_exits:Dictionary={}
+func scenario_exit_shape(route_id:int,bag:int)->Dictionary:
+ var key:=Vector2i(route_id,bag)
+ if _scenario_exits.has(key):return _scenario_exits[key]
+ var shape:=cautious_shape(route_id,bag)
+ if shape.is_empty():return {}
+ var source:Dictionary=shape.source
+ var tail:PackedVector3Array=source.get("exit_points",PackedVector3Array())
+ if tail.size()<2:return {}
+ var points:=PackedVector3Array()
+ if not shape.observer:
+  for i in range(shape.points.size()-1,source.points.size()-1,-1):points.append(shape.points[i])
+ # Tail begins at the exact authored approach endpoint. When carrying, the
+ # original pickup alignment points above return to that same staging point.
+ var offset:=points.size()
+ points.append_array(tail)
+ var distance:=PackedFloat64Array([0.]);var total:=0.
+ for i in range(1,points.size()):total+=points[i-1].distance_to(points[i]);distance.append(total)
+ if total<=.001:return {}
+ var climbs:=[]
+ var rails:PackedVector3Array=source.get("exit_rails",PackedVector3Array())
+ var spans:Array=source.get("exit_climbs",[])
+ for i in spans.size():
+  var span:=Vector2i(spans[i])+Vector2i(offset,offset)
+  if span.x<0 or span.y>=points.size() or span.y<=span.x:continue
+  var dir:=points[span.y]-points[span.x];dir.y=0.;dir=dir.normalized()
+  if dir.length_squared()<.01:continue
+  climbs.append({"first":span.x,"last":span.y,"dir":dir,"rail":rails[i] if i<rails.size() else points[(span.x+span.y)/2]})
+ var jumps:Array[int]=[]
+ for i:int in source.get("exit_jumps",[]):
+  if i>0 and i<tail.size():jumps.append(i+offset)
+ var compact:=PackedInt32Array()
+ for i:int in source.get("exit_compact_segments",PackedInt32Array()):compact.append(i+offset)
+ var result:={"points":points,"distance":distance,"total":total,"climbs":climbs,"jumps":jumps,"compact":compact,"jump_lift":float(source.get("exit_jump_lift",.27))}
+ if _scenario_exits.size()>=8:_scenario_exits.erase(_scenario_exits.keys()[0])
+ _scenario_exits[key]=result
+ return result
+
+func scenario_exit_sample(route_id:int,bag:int,p:float)->Dictionary:
+ var shape:=scenario_exit_shape(route_id,bag)
+ if shape.is_empty():return {}
+ var sample:=_sample_scenario_shape(shape,p)
+ sample.outbound=true
+ return sample
 
 
 # A terminal interruption after committing a one-way rooftop jump can never

@@ -56,6 +56,8 @@ func mount(seed:int)->void:
  await frames(2);t.fit_full_frame(t.get_global_transform_with_canvas().affine_inverse()*root.get_visible_rect());await frames(1)
  ck(Context.checked_in(t),"physical check-in succeeds")
  ck(n.has(Group.KEY) and is_instance_valid(t.raid_cast),"campaign automatically mounts one bounded cast")
+ # Simulate a shift saved by the previous catalog, exact old path indexes.
+ n.thief_group.erase("catalog");n.thief_group.erase("scout_plan");n.thief_group.erase("scout_index")
  t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  t.set_process(false);t.head_look.walk.set_physics_process(false);t.head_look.set_process(false)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()

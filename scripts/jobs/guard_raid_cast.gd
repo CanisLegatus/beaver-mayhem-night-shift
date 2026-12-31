@@ -1,5 +1,4 @@
 extends "res://scripts/jobs/guard_radio_actors.gd"
-const Group=preload("res://scripts/jobs/guard_raid_group.gd")
 const FOOT=[preload("res://assets/audio/street/step_stone_a.ogg"),preload("res://assets/audio/street/step_stone_b.ogg"),preload("res://assets/audio/street/step_stone_c.ogg")]
 const LAND=preload("res://assets/audio/jobs/guard/foley/visitor_land.ogg")
 const FENCE=preload("res://assets/audio/jobs/guard/foley/visitor_fence.ogg")
@@ -48,7 +47,8 @@ func sync(n:Dictionary,dt:float)->void:
   if not active_nodes.has(id):
    if row.watch.index!=0:continue
    active_nodes[id]=pool[row.slot];active_nodes[id].bag_id=row.bag;active_nodes[id].hide_pose=false
-   last_pos[id]=Vector3.INF;distance[id]=0.;seen_landing[id]=row.landings;seen_climb[id]=false;seen_hide[id]=row.mode=="hide"
+   last_pos[id]=Vector3.INF;distance[id]=0.;seen_landing[id]=row.landings;seen_climb[id]=false;seen_hide[id]=Group.hidden(row)
+  active_nodes[id].render_now=float(n.seconds)
   _present(row,active_nodes[id],dt,id==dog_and_actor_id)
   var actor:Node3D=active_nodes[id].actor
   if row.watch.index!=0 or not actor.visible:continue
@@ -57,8 +57,8 @@ func sync(n:Dictionary,dt:float)->void:
   var vis:Dictionary=active_nodes[id]
   var climb:bool=vis.get("audio_climb",false)
   var airborne:bool=vis.get("audio_airborne",false)
-  var hiding:bool=row.get("mode","travel")=="hide"
-  if last.is_finite() and not hiding and not climb and not airborne:distance[id]=float(distance.get(id,0.))+Vector2(last.x-at.x,last.z-at.z).length()
+  var hiding:bool=Group.hidden(row)
+  if last.is_finite() and not hiding and row.mode!="look" and not climb and not airborne:distance[id]=float(distance.get(id,0.))+Vector2(last.x-at.x,last.z-at.z).length()
   var enter_climb:=climb and not bool(seen_climb.get(id,false))
   var enter_hide:=hiding and not bool(seen_hide.get(id,false))
   seen_climb[id]=climb;seen_hide[id]=hiding
@@ -77,7 +77,7 @@ func sync(n:Dictionary,dt:float)->void:
  # completely silent. Real source coordinates, never a global warning ping.
  for row:Dictionary in group.actors:
   var id:int=row.id
-  if row.watch.index!=0 or row.get("mode","travel")=="hide" or not active_nodes.has(id) or float(distance.get(id,0.))<.64:continue
+  if row.watch.index!=0 or row.get("mode","travel") in ["hide","look"] or not active_nodes.has(id) or float(distance.get(id,0.))<.64:continue
   distance[id]=fmod(float(distance[id]),.64);var actor:Node3D=active_nodes[id].actor
   if not actor.visible or active_nodes[id].get("audio_climb",false) or active_nodes[id].get("audio_airborne",false):continue
   foot_voice.stream=FOOT[posmod(hash([id,roundi(float(row.watch.seconds)*10.)]),FOOT.size())]

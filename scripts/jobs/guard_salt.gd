@@ -144,7 +144,7 @@ func _possible_targets()->Array[Dictionary]:
    if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row})
  if Group.active(t.night) and is_instance_valid(t.raid_cast):
   for row:Dictionary in t.night[Group.KEY].actors:
-   if not Watch.active(row.watch):continue
+   if not Group.active_thief(row):continue
    var actor:Node3D=t.raid_cast.body(row.id)
    if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row,"group":true})
  if is_instance_valid(t.raccoons):

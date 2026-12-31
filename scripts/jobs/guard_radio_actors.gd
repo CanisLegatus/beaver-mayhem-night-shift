@@ -3,6 +3,7 @@ extends Node3D
 const Cast=preload("res://scripts/jobs/guard_chase_cast.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
+const Group=preload("res://scripts/jobs/guard_raid_group.gd")
 var yard
 var active_nodes:Dictionary={}
 var pool:Dictionary={}
@@ -74,13 +75,14 @@ func _clear()->void:
  active_nodes.clear();dog_and_actor_id=-1
 
 func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
+ if Group.observer(row):_present_observer(row,vis,dt);return
  var a:Dictionary=row.watch
  var stage:=String(a.stage) if a.index==0 else "quiet"
  var id:=int(row.bag)
  var thief:Node3D=vis.actor
  var style:Cast=vis.cast
  var active:=stage in ["approach","carry","flee","escaped"]
- thief.visible=active
+ thief.rotation.x=0.;thief.visible=active
  if not active:
   vis.hide_pose=false;vis.audio_climb=false;vis.audio_airborne=false
   style.tick("quiet","",0.,dt,thief,yard,-1.,false,-1.,leads_dog)
@@ -112,7 +114,8 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
    if Watch.visitor_style(a)=="rush" and p<.85:presented="jog"
   "carry":
    bone_phase=float(phase.carry_progress)
-   route=yard.visitor_route_sample(exit,sack,1.-bone_phase,exit_curve,align)
+   route=yard.scenario_exit_sample(row.route,id,bone_phase) if cautious else {}
+   if route.is_empty():route=yard.visitor_route_sample(exit,sack,1.-bone_phase,exit_curve,align)
    if phase.is_lifting:
     presented="pickup";bone_phase=float(phase.pickup_progress)
    if a.has("sprint_at"):presented="escaped"
@@ -121,11 +124,17 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
    if old.get("leg")=="approach":
     route=yard.cautious_escape_sample(row.route,id,float(old.approach_progress),p) if cautious else yard.visitor_route_sample(entry,sack,float(old.approach_progress)*(1.-p),approach_curve,align)
    else:
-    route=yard.visitor_route_sample(exit,sack,(1.-float(old.get("carry_progress",0.)))*(1.-p),exit_curve,align)
+    route=yard.scenario_exit_sample(row.route,id,lerpf(float(old.get("carry_progress",0.)),1.,p)) if cautious else {}
+    if route.is_empty():route=yard.visitor_route_sample(exit,sack,(1.-float(old.get("carry_progress",0.)))*(1.-p),exit_curve,align)
    if a.last in ["salt_miss","dogs_miss"]:presented="escaped"
   "escaped":
-   place=yard.visitor_escape(exit,p)
+   var ending:Dictionary=yard.scenario_exit_shape(row.route,id) if cautious else {}
+   if ending.is_empty():place=yard.visitor_escape(exit,p)
+   else:
+    var last:Vector3=ending.points[-1];var direction:Vector3=last-ending.points[-2];direction.y=0.
+    place=last+direction.normalized()*1.5*p
  var climb:=float(route.get("climb",-1.))
+ if mode=="look" or Group.hidden(row):climb=-1.
  # Acoustic contact flags describe actual visible animation, not guessed
  # global threat status. Roof facade climb is not a metal fence.
  vis.audio_climb=climb>=0.
@@ -136,13 +145,19 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  thief.position=place
  if reaction=="retreat" or (stage=="approach" and cautious and mode=="retreat"):presented="jog"
  elif reaction=="wait":presented="quiet"
- elif stage=="approach" and cautious and mode=="hide":presented="hide"
+ elif stage=="approach" and cautious and Group.hidden(row):presented="hide"
+ elif stage=="approach" and cautious and mode=="look":presented="quiet"
  if float(route.get("jump",-1.))>=0.:presented="jog"
  if climb>=0.:
   var travel:Vector3=Vector3(route.dir)*(-1. if outgoing and not route.get("outbound",false) else 1.) if route.has("dir") else Vector3(float(route.side)*(1. if outgoing else -1.),0.,0.)
   thief.rotation.y=atan2(-travel.x,-travel.z)
  elif presented=="pickup":
   thief.rotation.y=facing
+ elif cautious and mode=="look":
+  var shape:Dictionary=yard.cautious_shape(row.route,id)
+  var look_at:Vector3=shape.source.get("look_target",Vector3(0.,1.4,-3.6))
+  var aim:=look_at-place;aim.y=0.
+  if aim.length_squared()>.001:thief.rotation.y=lerp_angle(thief.rotation.y,atan2(-aim.x,-aim.z),clampf(dt*8.,0.,1.))
  elif Vector2(delta.x,delta.z).length_squared()>.0001:
   var yaw:=atan2(-delta.x,-delta.z)
   thief.rotation.y=lerp_angle(thief.rotation.y,yaw,clampf(dt*17.,0.,1.))
@@ -153,11 +168,14 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   # every frame. Leaving the checkpoint restores the original walk clip.
   if not vis.get("hide_pose",false):
    style.tick("approach",label,bone_phase,0.,thief,yard,-1.,false,-1.,leads_dog)
-   style.pose_hide();vis.hide_pose=true
+   if row.get("look_pose","")=="bin":style.pose_bin()
+   else:style.pose_hide()
+   vis.hide_pose=true
  else:
   vis.hide_pose=false
   style.tick(presented,label,bone_phase,dt,thief,yard,float(phase.get("pickup_elapsed",-1.)),carry,-1.,leads_dog)
   if float(route.get("jump",-1.))>=0.:style.pose_airborne(float(route.jump))
+  elif bool(route.get("compact",false)):style.pose_bin()
  if climb>=0.:
   var rail_x:float=(Vector3(route.rail)-place).dot(Vector3(route.dir))*(-1. if outgoing and not route.get("outbound",false) else 1.) if route.has("rail") else (yard.CLIMB_WALL_X*float(route.side)-place.x)*float(route.side)*(1. if outgoing else -1.)
   var rail_y:float=Vector3(route.rail).y-place.y if route.has("rail") else yard.CLIMB_TOP-place.y
@@ -178,3 +196,52 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   bag.position=Vector3(vis.drop_from).lerp(yard.sack_spots[id],smoothstep(0.,.75,float(vis.drop_age)))
   bag.show()
   if vis.drop_age>.75:vis.has_contact=false
+
+
+func _present_observer(row:Dictionary,vis:Dictionary,dt:float)->void:
+ var thief:Node3D=vis.actor;var style:Cast=vis.cast
+ var active:bool=row.watch.index==0
+ thief.visible=active;thief.rotation.x=0.
+ vis.audio_climb=false;vis.audio_fence=false;vis.audio_airborne=false
+ if not active:return
+ var shape:Dictionary=yard.cautious_shape(row.route,-1)
+ if shape.is_empty():thief.hide();return
+ var mode:String=row.mode
+ var sample:Dictionary=yard.cautious_route_sample(row.route,-1,float(row.watch.progress))
+ if mode=="depart":
+  var origin:float=row.get("exit_origin",1.)
+  var exit:Dictionary=yard.scenario_exit_sample(row.route,-1,float(row.exit_progress)) if origin>.9999 else {}
+  sample=exit if not exit.is_empty() else yard.cautious_escape_sample(row.route,-1,origin,float(row.exit_progress))
+ var at:Vector3=sample.position;var delta:=at-thief.position;thief.position=at
+ var climb:float=sample.get("climb",-1.);var jump:float=sample.get("jump",-1.)
+ vis.audio_climb=climb>=0.;vis.audio_fence=climb>=0. and (not sample.has("rail") or Vector3(sample.rail).y<2.2);vis.audio_airborne=jump>=0.
+ var look_pose:String=row.get("look_pose","look")
+ if mode=="look":
+  vis.audio_climb=false;vis.audio_fence=false;vis.audio_airborne=false
+  var look_at:Vector3=shape.source.get("look_target",Vector3(0.,1.4,-3.4))
+  if look_pose=="peek_upside_down":
+   look_at=shape.source.get("look_target",Vector3(shape.source.get("peek_window",Vector3(0.,1.5,-4.8)))+Vector3(0.,0.,1.))
+   thief.position=shape.source.get("peek_anchor",at)
+  var aim:=look_at-thief.position;aim.y=0.
+  if look_pose=="peek_upside_down":aim=-aim
+  if aim.length_squared()>.001:thief.rotation.y=atan2(-aim.x,-aim.z) if look_pose=="peek_upside_down" else lerp_angle(thief.rotation.y,atan2(-aim.x,-aim.z),clampf(dt*7.,0.,1.))
+  style.tick("approach","",0.,0.,thief,yard,-1.,false,-1.,false)
+  if look_pose=="peek_upside_down":
+   var fraction:=Group.peek_fraction(row,float(vis.get("render_now",row.look_started)))
+   style.pose_peek(fraction);thief.rotation.x=-PI*fraction
+  elif look_pose=="bin":style.pose_bin()
+  elif look_pose=="hide":style.pose_hide()
+  return
+ if climb>=0.:
+  var dir:Vector3=sample.get("dir",Vector3.FORWARD)
+  var outgoing:bool=mode=="depart" and not sample.get("outbound",false)
+  if outgoing:dir=-dir
+  thief.rotation.y=atan2(-dir.x,-dir.z)
+  style.tick("approach","",0.,dt,thief,yard,-1.,false,-1.,false)
+  var rail:Vector3=sample.get("rail",at+Vector3.UP)
+  style.pose_fence_climb(1.-climb if outgoing else climb,(rail-at).dot(dir),rail.y-at.y,false)
+ else:
+  if Vector2(delta.x,delta.z).length_squared()>.0001:thief.rotation.y=lerp_angle(thief.rotation.y,atan2(-delta.x,-delta.z),clampf(dt*14.,0.,1.))
+  style.tick("approach","",0.,dt,thief,yard,-1.,false,-1.,false)
+  if jump>=0.:style.pose_airborne(jump)
+  elif bool(sample.get("compact",false)):style.pose_bin()

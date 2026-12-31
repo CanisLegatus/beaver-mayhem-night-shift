@@ -433,6 +433,19 @@ func pose_hide()->void:
  player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
  _low_visitor_pose(.29,0.)
 
+func pose_bin()->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
+ player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
+ # Fold real elbows, knees and torso into the tiny open prop cavity.
+ _low_visitor_pose(.76,.14)
+
+func pose_peek(at:float)->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
+ # The outer actor root rotates around its roof contact; keeping the soles
+ # at the physical anchor prevents a floating inverted head.
+ player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
+ _low_visitor_pose(.025*at,0.)
+
 func pose_airborne(at:float)->void:
  if not is_instance_valid(player) or not is_instance_valid(thief_skin):return
  var tuck:=sin(PI*clampf(at,0.,1.))

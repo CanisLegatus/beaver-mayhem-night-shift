@@ -460,6 +460,12 @@ static func _valid_thief_group(n:Dictionary)->bool:
  if not g.get("dog_due") is float or not is_finite(g.dog_due) or g.dog_due<0.:return false
  if not g.get("dog_id") is int or g.dog_id< -1 or g.dog_id>=MAX_VISITS+5:return false
  if not g.get("queue") is Array or g.queue.size()>MAX_VISITS+5 or not g.get("actors") is Array or g.actors.size()>5:return false
+ if g.has("catalog"):
+  if g.catalog!=2 or not g.get("scout_plan") is Array or g.scout_plan.size()>3 or not g.get("scout_index") is int or g.scout_index<0 or g.scout_index>g.scout_plan.size():return false
+  var prior_scout:=0
+  for due in g.scout_plan:
+   if not due is int or due<OPEN_GRACE or due<=prior_scout or due>int(duration(n))-38:return false
+   prior_scout=due
  var ids:={};var slots:={};var bags:={}
  for entry:Variant in g.queue:
   if not entry is Dictionary or not entry.get("id") is int or not entry.get("radio") is bool or ids.has(entry.id):return false
@@ -469,15 +475,25 @@ static func _valid_thief_group(n:Dictionary)->bool:
   ids[entry.id]=true
  for row:Variant in g.actors:
   if not row is Dictionary or not row.get("id") is int or not row.get("radio") is bool or ids.has(row.id):return false
-  if row.id<0 or row.id>=MAX_VISITS+5 or (row.radio != (row.id>=MAX_VISITS)):return false
-  if not row.radio and (row.id>=n.index or row.id>=visit_count(n)):return false
+  var scout:bool=row.get("role","steal")=="observe_only"
+  if row.get("role","steal") not in ["steal","observe_only"]:return false
+  if scout:
+   if g.get("catalog",1)!=2 or row.radio or row.id<MAX_VISITS+5 or row.id>=MAX_VISITS+5+int(g.scout_index):return false
+   if row.get("recorded",false) or row.get("bag")!=-1 or not row.get("route") is int or row.route<25:return false
+   for key in ["exit_progress","exit_origin"]:
+    if not row.get(key) is float or not is_finite(row[key]) or row[key]<0. or row[key]>1.:return false
+  else:
+   if row.id<0 or row.id>=MAX_VISITS+5 or (row.radio != (row.id>=MAX_VISITS)):return false
+   if not row.radio and (row.id>=n.index or row.id>=visit_count(n)):return false
   ids[row.id]=true
   if not row.get("slot") is int or row.slot<0 or row.slot>=5 or slots.has(row.slot):return false
   slots[row.slot]=true
-  if not row.get("bag") is int or row.bag<0 or row.bag>=LOT or bags.has(row.bag):return false
-  bags[row.bag]=true
+  if not row.get("bag") is int:return false
+  if not scout:
+   if row.bag<0 or row.bag>=LOT or bags.has(row.bag):return false
+   bags[row.bag]=true
   if not row.get("route") is int or row.route< -1 or row.route>255:return false
-  if not row.get("recorded") is bool or row.get("mode") not in ["travel","hide","retreat"]:return false
+  if not row.get("recorded") is bool or row.get("mode") not in ["travel","hide","retreat","look","depart"]:return false
   if not row.get("watch") is Dictionary or row.watch.has("thief_group") or not valid(row.watch,true):return false
   # Per-actor route clocks are virtual: waiting freezes them, moving
   # along a physical jump can advance them faster than the shift clock.
@@ -487,6 +503,16 @@ static func _valid_thief_group(n:Dictionary)->bool:
    if not row.get(key) is float or not is_finite(row[key]):return false
   if row.retreat_to<0. or row.retreat_to>1. or not row.get("landings") is int or row.landings<0:return false
   if row.has("pending_scare") and not row.pending_scare is bool:return false
+  if row.get("mode")=="depart" and not scout:return false
+  if row.has("look_seen"):
+   if not row.look_seen is Array or row.look_seen.size()>64:return false
+   var looked:={}
+   for checkpoint in row.look_seen:
+    if not checkpoint is int or checkpoint<1 or checkpoint>255 or looked.has(checkpoint):return false
+    looked[checkpoint]=true
+  if row.get("mode")=="look":
+   if not row.get("look_started") is float or not is_finite(row.look_started) or row.look_started<0. or row.look_started>n.seconds or row.ready_at<row.look_started or row.ready_at>row.look_started+25.00001:return false
+   if row.get("look_pose") not in ["hide","look","bin","peek_upside_down"]:return false
  return true
 
 static func valid(n:Variant,allow_end:=false)->bool:
