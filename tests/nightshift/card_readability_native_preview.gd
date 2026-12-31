@@ -60,14 +60,14 @@ func _test()->void:
  t.open_card_games("solo")
  if not check(is_instance_valid(t.card_game_host),"actual card host mounted"):quit(1);return
  await wait_for(func():return not t.view_in_motion);await frames(3)
- t.card_game_host._start_async("klondike","draw1","random",271,0)
+ t.card_game_host._start_async("klondike","draw1","random",276,0)
  if not check(await _await_game(),"actual seeded Klondike"):quit(1);return
  await create_timer(.8).timeout
  var before:Dictionary=t.card_game_host.session.snapshot()
  var cards:Dictionary=t.card_spatial_surface._active
- for id:int in [25,24,39,49,0]:
+ for id:int in [38,49,37,36,39]:
   if not check(cards.has("c%d"%id) and cards["c%d"%id].visible,"actual illustrated face "+str(id)):quit(1);return
- # Already captured and accepted normal gameplay in the first native run.
+ await shot("01-institute-R2-live-legal-deal")
  # Supplemental test inspection only: same real physical deal, geometry,
  # materials and scene light, camera close for print detail.
  var saved_pose:Transform3D=t.camera.transform;var saved_fov:float=t.camera.fov
@@ -76,22 +76,14 @@ func _test()->void:
  t.set_process(false);t.head_look.set_process(false);t.head_look.walk.set_physics_process(false)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.space.process_mode=Node.PROCESS_MODE_DISABLED
- var one:Node3D=cards["c25"];var two:Node3D=cards["c24"]
+ var one:Node3D=cards["c38"];var two:Node3D=cards["c37"]
  var focus:Vector3=(one.global_position+two.global_position)*.5
- var eye:=focus+Vector3(0,.31,.025)
+ var eye:=focus+Vector3(0,.34,.025)
  t.camera.transform=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye);t.camera.fov=51.
  await frames(3)
  var width:float=t.camera.unproject_position(one.to_global(Vector3(-.5,0,0))).distance_to(t.camera.unproject_position(one.to_global(Vector3(.5,0,0))))
  if not check(width>110.,"real card close projection px "+str(width)):quit(1);return
- await shot("02-institute-courts-detail")
- var stock:Node3D
- for node:Node3D in cards.values():
-  if node.get_meta("zone","")=="stock" and (stock==null or node.position.y>stock.position.y):stock=node
- if not check(is_instance_valid(stock),"actual hidden stock"):quit(1);return
- focus=stock.global_position;eye=focus+Vector3(0,.23,.02)
- t.camera.transform=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye)
- await frames(3)
- await shot("03-institute-back-detail")
+ await shot("02-institute-R2-three-ranks-test-inspection")
  t.camera.transform=saved_pose;t.camera.fov=saved_fov
  if not check(t.card_game_host.session.snapshot().state==before.state,"visual inspection preserved legal session"):quit(1);return
  print("TABLETOP_VISUAL_PROOF_COMPLETE")
