@@ -91,6 +91,15 @@ func pick_company(instance,day:int)->bool:
  if not check(focus_company(t),"open safe target"):return false
  if not check(not instance.campaign_hud.subtitle_panel.visible and not instance.campaign_hud.subtitle_text.text.contains(code),"open safe never reveals code"):return false
  await capture("day%d-open"%day)
+ if DisplayServer.get_name()!="headless":
+  # Same real player camera and lighting, close look at the case in place.
+  var at:Vector3=t.company_cell.kit.global_position+Vector3(0.,-.04,0.)
+  var forward:Vector3=t.company_cell.global_transform.basis.z
+  var eye:Vector3=at+forward*.42+Vector3.UP*.13
+  var view:=Transform3D(Basis.looking_at(at-eye,Vector3.UP),eye)
+  t.camera.global_transform=view;t.head_look.wanted=view;t.head_look._angles(view.basis)
+  await capture("day%d-case-close"%day)
+  if not focus_company(t):return false
  t.head_look.primary.pressed.emit()
  if not check(instance.campaign_loan_id()==assigned_id and instance.campaign_has_loan() and not t.company_cell.kit.visible,"physical pickup only after unlocking"):return false
  await capture("day%d-empty"%day)
