@@ -82,7 +82,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var thief:Node3D=vis.actor
  var style:Cast=vis.cast
  var active:=stage in ["approach","carry","flee","escaped"]
- thief.rotation.x=0.;thief.visible=active
+ thief.rotation.x=0.;thief.rotation.z=0.;thief.visible=active
  if not active:
   vis.hide_pose=false;vis.audio_climb=false;vis.audio_airborne=false
   style.tick("quiet","",0.,dt,thief,yard,-1.,false,-1.,leads_dog)
@@ -157,7 +157,12 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   var shape:Dictionary=yard.cautious_shape(row.route,id)
   var look_at:Vector3=shape.source.get("look_target",Vector3(0.,1.4,-3.6))
   var aim:=look_at-place;aim.y=0.
-  if aim.length_squared()>.001:thief.rotation.y=lerp_angle(thief.rotation.y,atan2(-aim.x,-aim.z),clampf(dt*8.,0.,1.))
+  if row.get("look_pose","")=="bin":
+   # Long axis of the seated body follows the long axis of the real bin.
+   aim=Vector3.LEFT
+  if aim.length_squared()>.001:
+   var yaw:=atan2(-aim.x,-aim.z)
+   thief.rotation.y=yaw if row.get("look_pose","")=="bin" else lerp_angle(thief.rotation.y,yaw,clampf(dt*8.,0.,1.))
  elif Vector2(delta.x,delta.z).length_squared()>.0001:
   var yaw:=atan2(-delta.x,-delta.z)
   thief.rotation.y=lerp_angle(thief.rotation.y,yaw,clampf(dt*17.,0.,1.))
@@ -175,7 +180,8 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   vis.hide_pose=false
   style.tick(presented,label,bone_phase,dt,thief,yard,float(phase.get("pickup_elapsed",-1.)),carry,-1.,leads_dog)
   if float(route.get("jump",-1.))>=0.:style.pose_airborne(float(route.jump))
-  elif bool(route.get("compact",false)):style.pose_bin()
+  elif bool(route.get("compact",false)):style.pose_compact()
+  elif mode=="look":style.pose_stand()
  if climb>=0.:
   var rail_x:float=(Vector3(route.rail)-place).dot(Vector3(route.dir))*(-1. if outgoing and not route.get("outbound",false) else 1.) if route.has("rail") else (yard.CLIMB_WALL_X*float(route.side)-place.x)*float(route.side)*(1. if outgoing else -1.)
   var rail_y:float=Vector3(route.rail).y-place.y if route.has("rail") else yard.CLIMB_TOP-place.y
@@ -201,7 +207,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
 func _present_observer(row:Dictionary,vis:Dictionary,dt:float)->void:
  var thief:Node3D=vis.actor;var style:Cast=vis.cast
  var active:bool=row.watch.index==0
- thief.visible=active;thief.rotation.x=0.
+ thief.visible=active;thief.rotation.x=0.;thief.rotation.z=0.
  vis.audio_climb=false;vis.audio_fence=false;vis.audio_airborne=false
  if not active:return
  var shape:Dictionary=yard.cautious_shape(row.route,-1)
@@ -228,9 +234,13 @@ func _present_observer(row:Dictionary,vis:Dictionary,dt:float)->void:
   style.tick("approach","",0.,0.,thief,yard,-1.,false,-1.,false)
   if look_pose=="peek_upside_down":
    var fraction:=Group.peek_fraction(row,float(vis.get("render_now",row.look_started)))
-   style.pose_peek(fraction);thief.rotation.x=-PI*fraction
+   style.pose_peek(fraction)
+   # Keep the actual roof-contact pivot fixed while angling the shoulders
+   # outward past the fascia and tilting the face toward the clear pane.
+   thief.basis=Basis(Vector3(0.,0.,1.),.10*fraction)*Basis(Vector3.UP,thief.rotation.y)*Basis(Vector3.RIGHT,-(PI-.30)*fraction)
   elif look_pose=="bin":style.pose_bin()
   elif look_pose=="hide":style.pose_hide()
+  else:style.pose_stand()
   return
  if climb>=0.:
   var dir:Vector3=sample.get("dir",Vector3.FORWARD)
@@ -242,6 +252,6 @@ func _present_observer(row:Dictionary,vis:Dictionary,dt:float)->void:
   style.pose_fence_climb(1.-climb if outgoing else climb,(rail-at).dot(dir),rail.y-at.y,false)
  else:
   if Vector2(delta.x,delta.z).length_squared()>.0001:thief.rotation.y=lerp_angle(thief.rotation.y,atan2(-delta.x,-delta.z),clampf(dt*14.,0.,1.))
-  style.tick("approach","",0.,dt,thief,yard,-1.,false,-1.,false)
+  style.tick("jog" if row.get("scared",false) and mode=="depart" else "approach","",0.,dt,thief,yard,-1.,false,-1.,false)
   if jump>=0.:style.pose_airborne(jump)
-  elif bool(sample.get("compact",false)):style.pose_bin()
+  elif bool(sample.get("compact",false)):style.pose_compact()

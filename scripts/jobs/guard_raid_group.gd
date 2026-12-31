@@ -105,19 +105,30 @@ static func peek_fraction(row:Dictionary,now:float)->float:
  var started:=float(row.get("look_started",now));var end:=float(row.ready_at)
  return smoothstep(0.,.85,now-started)*smoothstep(0.,.85,end-now)
 
-static func _observer_step(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,visible:Callable=Callable())->void:
+static func _observer_step(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,outdoors:bool,guard_pos:Vector3,visible:Callable=Callable())->void:
  var w:Dictionary=row.watch
  if row.mode=="depart":
   var departure:Dictionary=yard.scenario_exit_shape(row.route,-1)
-  var meters:=float(departure.get("total",shape.total))*float(row.get("exit_origin",1.))
-  row.exit_progress=minf(1.,float(row.exit_progress)+dt*1.65/maxf(1.,meters))
+  var origin:float=row.get("exit_origin",1.)
+  var meters:=float(departure.get("total",shape.total)) if origin>.9999 else float(shape.total)*origin
+  var speed:=3.05 if row.get("scared",false) else 1.65
+  if row.get("scared",false):
+   var pose:Dictionary=yard.cautious_escape_sample(row.route,-1,origin,float(row.exit_progress))
+   if float(pose.get("climb",-1.))>=0.:speed=1.35
+  row.exit_progress=minf(1.,float(row.exit_progress)+dt*speed/maxf(1.,meters))
   if row.exit_progress>=1.:
    # The final waypoint is outside the site. If the player happens to look
    # directly at that point, the distant visitor stays physically present
    # until the camera turns away rather than vanishing in plain view.
-   if not visible.is_valid() or not bool(visible.call(int(row.route),-1,true)):
+   if not visible.is_valid() or not bool(visible.call(int(row.route),-1,origin>.9999)):
     w.index=1;w.stage="quiet";row.done_at=now
   return
+ # A nearby visible fictional guard can frighten a ground-level lookout.
+ # The reaction follows the actual previous ingress, never a teleport or
+ # new theft appointment. Remote roof visitors remain ambient silhouettes.
+ var current:Dictionary=yard.cautious_route_sample(row.route,-1,float(w.progress))
+ if outdoors and float(current.get("climb",-1.))<0. and float(current.get("jump",-1.))<0. and guard_pos.distance_squared_to(current.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(current.position,guard_pos):
+  row.mode="depart";row.exit_origin=float(w.progress);row.exit_progress=0.;row.scared=true;return
  if row.mode=="look":
   if now<float(row.ready_at):return
   if w.progress>=.9999:
@@ -296,7 +307,7 @@ static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,releas
   var w:Dictionary=row.watch
   if observer(row):
    var scout_shape:Dictionary=yard.cautious_shape(row.route,-1)
-   if not scout_shape.is_empty():_observer_step(row,scout_shape,yard,now,dt,visible)
+   if not scout_shape.is_empty():_observer_step(row,scout_shape,yard,now,dt,outdoors,guard_pos,visible)
    continue
   if (Watch.sack_mask(n)&(1<<int(row.bag)))!=0 and not row.recorded and Watch.active(w):
    # Another genuine incident already destroyed this specific sack. Withdraw

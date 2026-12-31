@@ -61,7 +61,7 @@ func _test()->void:
      var head:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("head")).origin)
      var anchor:Vector3=shape.source.peek_anchor
      if not peek_seen:
-      ck(actor.position.distance_to(anchor)<.002 and head.y<anchor.y-1.1 and absf(actor.rotation.x)>3.,"actual inverted head below anchored roof edge")
+      ck(actor.position.distance_to(anchor)<.002 and head.y<anchor.y-1.1 and actor.basis.y.dot(Vector3.UP)<-.85,"actual inverted head below anchored roof edge")
       print("PEEK HEAD ",head," ANCHOR ",anchor);peek_seen=true
     if row.get("look_pose","")=="bin" and not bin_seen:
      var rig:Skeleton3D=cast.active_nodes[row.id].cast.thief_skin
@@ -96,6 +96,26 @@ func _test()->void:
  ck(delayed_row.watch.index==0 and delayed_row.exit_progress==1. and cast.body(delayed_row.id).visible,"watched outside departure endpoint remains physically present")
  visibility.blocked=false;Night.tick(delayed,.15);Group.step(delayed,yard,false,Vector3.INF,cast.released,probe);cast.sync(delayed,.15)
  ck(delayed_row.watch.index==1 and delayed.lost==0,"observer safely removed after looking away; zero theft")
+ # Ground-level observers also react to an actual close guard, but their
+ # withdrawal remains a scenic exit and cannot invent a theft/cash result.
+ var listener_id:=-1
+ for route in scouts:
+  if yard.cautious_shape(route,-1).source.id=="left_window_listener":listener_id=route;break
+ var listener_seed:=0
+ for seed in range(5000):
+  if scouts[posmod(hash([seed,0,"scout-route"]),scouts.size())]==listener_id:listener_seed=seed;break
+ var close_watch:=fixture(listener_seed,true);cast.sync(close_watch,0.);step(close_watch,yard,cast,32.)
+ var listener:Dictionary=close_watch.thief_group.actors[0]
+ for _i in range(500):
+  step(close_watch,yard,cast,.15)
+  if listener.mode=="look":break
+ var where:Vector3=cast.body(listener.id).global_position
+ Night.tick(close_watch,.15);Group.step(close_watch,yard,true,where+Vector3(.08,0.,0.),cast.released);cast.sync(close_watch,.15)
+ ck(listener.mode=="depart" and listener.get("scared",false),"actual close guard frightens reachable ground lookout")
+ for _i in range(500):
+  step(close_watch,yard,cast,.15)
+  if listener.watch.index!=0:break
+ ck(listener.watch.index==1 and close_watch.lost==0 and Night.valid(close_watch),"frightened observer physically exits without fake theft")
  ck(endpoints.size()>=17,"meaningfully diverse authored scene destinations")
  ck(peek_seen and bin_seen and roof_seen,"distinct roof inversion, open bin, and roof lookout actually reached")
  print("SCENARIOS ",checks-failures,"/",checks," endpoints=",endpoints.size()," outcomes=",outcomes)

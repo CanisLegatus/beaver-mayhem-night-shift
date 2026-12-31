@@ -81,7 +81,7 @@ func route_id(name:String)->int:
   if routes[i].id==name:return 25+i
  return -1
 func _test()->void:
- root.size=Vector2i(1280,720)
+ root.size=Vector2i(960,450)
  folder=OS.get_environment("NIGHTSHIFT_SCENARIO_CAPTURE_DIR")
  if not folder.is_empty():DirAccess.make_dir_recursive_absolute(folder)
  var routes:=Routes.scenario_routes()
@@ -97,9 +97,15 @@ func _test()->void:
  var actor:Node3D=t.raid_cast.body(row.id)
  var rig:Skeleton3D=t.raid_cast.active_nodes[row.id].cast.thief_skin
  var head:=rig.to_global(rig.get_bone_global_pose(rig.find_bone("head")).origin)
- ck(row.mode=="look" and absf(actor.rotation.x)>3. and head.y<actor.global_position.y-1.1,"roof-anchored inverted visitor in actual booth")
+ ck(row.mode=="look" and actor.basis.y.dot(Vector3.UP)<-.85 and head.y<actor.global_position.y-1.1,"roof-anchored inverted visitor in actual booth")
  await capture("01-upside-down-window-player-eye",Vector3(-.43,1.57,-3.35),Vector3(-.68,1.78,-4.65),63.)
  ck(not t.camera.is_position_behind(head) and Rect2(Vector2.ZERO,t.viewport.get_visible_rect().size).has_point(t.camera.unproject_position(head)),"inverted head lies within player camera frustum")
+ var portals=t.cozy.portals
+ for key in ["window_left","window_right"]:
+  if portals.opened[key]:
+   portals.toggle(key,Vector3(-.43,0.,-3.35));portals.tweens[key].custom_step(.60)
+ ck(not portals.opened.window_left and absf(portals.windows.window_left.rotation.y)<.001 and head.z< -4.51,"actual closed glass, hanging muzzle stays outside wall plane")
+ await capture("01b-upside-down-window-closed",Vector3(-.43,1.57,-3.35),Vector3(-.68,1.78,-4.65),63.)
  await capture("02-upside-down-roof-inspection",Vector3(-3.2,2.7,-6.8),actor.global_position+Vector3.DOWN*.6,62.)
  for _i in range(120):
   step(.1)

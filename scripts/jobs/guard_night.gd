@@ -503,6 +503,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
    if not row.get(key) is float or not is_finite(row[key]):return false
   if row.retreat_to<0. or row.retreat_to>1. or not row.get("landings") is int or row.landings<0:return false
   if row.has("pending_scare") and not row.pending_scare is bool:return false
+  if row.has("scared") and (not scout or not row.scared is bool):return false
   if row.get("mode")=="depart" and not scout:return false
   if row.has("look_seen"):
    if not row.look_seen is Array or row.look_seen.size()>64:return false

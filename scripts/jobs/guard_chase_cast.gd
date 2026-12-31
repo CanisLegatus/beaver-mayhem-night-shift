@@ -433,18 +433,56 @@ func pose_hide()->void:
  player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
  _low_visitor_pose(.29,0.)
 
+func pose_stand()->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
+ player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
+ _low_visitor_pose(.025,0.,.025)
+
 func pose_bin()->void:
  if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
  player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
- # Fold real elbows, knees and torso into the tiny open prop cavity.
- _low_visitor_pose(.76,.14)
+ # A seated crouch, not an excessively lowered standing pose: keep hem and
+ # feet above the cavity floor, then fold elbows across the chest.
+ pose_bin_fit(.39,1.05,Vector3(.12,0.,0.))
+
+func pose_compact()->void:
+ if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
+ player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
+ _low_visitor_pose(.46,0.,.60)
+ _tuck_arms(.20,.15,.13)
+
+func pose_bin_fit(lower:float,lean:float,shift:Vector3)->void:
+ _low_visitor_pose(lower,0.,lean,shift)
+ _tuck_arms(.33,.24,.13)
+
+func _tuck_arms(forward:float,up:float,width:float)->void:
+ var pelvis:Vector3=thief_skin.get_bone_global_pose(thief_skin.find_bone("pelvis")).origin
+ for side:String in ["L","R"]:
+  var sign_:=1. if side=="R" else -1.
+  var upper:="upper_arm_"+side;var fore:="forearm_"+side
+  var ru:=thief_skin.get_bone_global_rest(thief_skin.find_bone(upper))
+  var re:=thief_skin.get_bone_global_rest(thief_skin.find_bone(fore))
+  var hand:=Vector3(HAND_GRIP_BIND.x,HAND_GRIP_BIND.y,sign_*HAND_GRIP_BIND.z)
+  var shoulder:=thief_skin.get_bone_global_pose(thief_skin.find_bone(upper)).origin
+  var goal:=pelvis+Vector3(forward,up,sign_*width)
+  var arms:=_climb_joint(shoulder,goal,ru.origin.distance_to(re.origin),re.origin.distance_to(hand),Vector3(.12,-.75,sign_*.1))
+  _climb_link(upper,shoulder,arms[0],ru.origin,re.origin,1.)
+  _climb_link(fore,arms[0],arms[1],re.origin,hand,1.)
 
 func pose_peek(at:float)->void:
  if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
  # The outer actor root rotates around its roof contact; keeping the soles
  # at the physical anchor prevents a floating inverted head.
  player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
- _low_visitor_pose(.025*at,0.)
+ _low_visitor_pose(0.,0.,.01)
+ _tuck_arms(.08,.27,.12)
+ # An elongated expressive neck/chest gesture, not a rescaled body; both
+ # neck and shoulders participate, with the original feet contact kept.
+ for part:String in ["spine","chest","head","upper_arm_L","upper_arm_R","forearm_L","forearm_R"]:
+  var i:=thief_skin.find_bone(part)
+  if i<0:continue
+  var lift:=.11 if part=="head" else .04 if part=="spine" else .07
+  thief_skin.set_bone_pose_position(i,thief_skin.get_bone_pose_position(i)+Vector3.UP*lift*at)
 
 func pose_airborne(at:float)->void:
  if not is_instance_valid(player) or not is_instance_valid(thief_skin):return
@@ -452,10 +490,10 @@ func pose_airborne(at:float)->void:
  if tuck<.001:return
  _low_visitor_pose(.16*tuck,.25*tuck)
 
-func _low_visitor_pose(lower:float,tuck:float)->void:
+func _low_visitor_pose(lower:float,tuck:float,lean_override:float=-1.,pelvis_shift:=Vector3(-.06,0.,0.))->void:
  var rest_pelvis:=Vector3(0.,.88,0.)
- var pelvis:=rest_pelvis-Vector3.UP*lower+Vector3(-.06,0.,0.)
- var lean:=Quaternion(Vector3.FORWARD,.24+lower*.45)
+ var pelvis:=rest_pelvis-Vector3.UP*lower+pelvis_shift
+ var lean:=Quaternion(Vector3.FORWARD,lean_override if lean_override>=0. else .24+lower*.45)
  for part:String in ["pelvis","spine","chest","head","tail_1","tail_2","upper_arm_L","upper_arm_R","forearm_L","forearm_R"]:
   var i:=thief_skin.find_bone(part)
   if i<0:continue
