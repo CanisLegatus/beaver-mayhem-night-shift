@@ -30,7 +30,9 @@ static func prepare(n:Dictionary,inventory,card_games:Dictionary)->String:
  var game:=game_for(n)
  if mission.is_empty() or game.is_empty() or inventory==null or not inventory.has_method("grant_game_kit"):return ""
  var existing:=record(n,inventory)
- if not existing.is_empty():return loan_id(n)
+ if not existing.is_empty():
+  _ensure_safe(n)
+  return loan_id(n)
  # A pre-loan finished legacy campaign can finish with its original receipt.
  # Never magically issue a second object after the terminal already closed.
  if n.get("finished",false):return ""
@@ -44,6 +46,7 @@ static func prepare(n:Dictionary,inventory,card_games:Dictionary)->String:
  var id:String=inventory.grant_game_kit(game,true,"company")
  if id.is_empty():return ""
  mission[KEY]={"id":id,"game":game}
+ _ensure_safe(n)
  return id
 
 static func taken(n:Dictionary,inventory)->bool:
@@ -51,7 +54,7 @@ static func taken(n:Dictionary,inventory)->bool:
  return not kit.is_empty() and String(kit.get("location",""))!="company"
 
 static func pickup(n:Dictionary,inventory)->bool:
- if n.get("finished",true):return false
+ if n.get("finished",true) or not opened(n):return false
  var kit:=record(n,inventory)
  if kit.is_empty() or String(kit.get("location",""))!="company":return false
  return bool(inventory.take_game_kit(loan_id(n)))
@@ -75,3 +78,37 @@ static func _erase_card_slots(card_games:Dictionary,id:String)->void:
  if not slots is Dictionary:return
  # No broad guard:solo, guard:multi, reading or statistics deletion.
  for kind:String in ["solo","multi"]:slots.erase("guard:kit:%s:%s"%[id,kind])
+
+static func _ensure_safe(n:Dictionary)->void:
+ var state:=Campaign.current(n)
+ var entry:Dictionary=state.get(KEY,{})
+ if entry.is_empty():return
+ var raw:Variant=entry.get("code","")
+ if not raw is String or raw.length()!=4 or not raw.is_valid_int():
+  entry.code="%04d"%(1000+posmod(hash([n.get("seed",0),entry.id,"issue-safe-v1"]),9000))
+  entry.unlocked=false;entry.open=false
+ entry.unlocked=bool(entry.get("unlocked",false))
+ entry.open=entry.unlocked and bool(entry.get("open",false))
+
+static func code(n:Dictionary)->String:
+ return str(Campaign.current(n).get(KEY,{}).get("code",""))
+
+static func unlocked(n:Dictionary)->bool:
+ return bool(Campaign.current(n).get(KEY,{}).get("unlocked",false))
+
+static func opened(n:Dictionary)->bool:
+ return unlocked(n) and bool(Campaign.current(n).get(KEY,{}).get("open",false))
+
+static func briefed(n:Dictionary)->bool:
+ return Campaign.active(n) and Campaign.current(n).get("phase","") in ["assigned","reported"]
+
+static func unlock(n:Dictionary,entered:String)->bool:
+ if not briefed(n) or code(n).is_empty() or entered!=code(n):return false
+ var state:=Campaign.current(n)
+ state[KEY].unlocked=true;state[KEY].open=true
+ return true
+
+static func toggle(n:Dictionary)->bool:
+ if not briefed(n) or not unlocked(n):return false
+ Campaign.current(n)[KEY].open=not opened(n)
+ return true
