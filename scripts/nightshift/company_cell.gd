@@ -79,8 +79,6 @@ func _housing()->void:
   for y:float in [-.15,.16]:_screw(self,Vector3(x*.92,y,-.079))
   _box(self,"Lower bracket",Vector3(.035,.105,.148),Vector3(x*.82,-.270,-.026),rim,.006)
  _box(self,"Front retaining rail",Vector3(.55,.024,.024),Vector3(0,-.194,.126),rim,.004)
- _box(self,"Brass issue plaque",Vector3(.348,.056,.009),Vector3(0,.258,.13),brass,.004)
- _print(self,"ВЫДАЧА • ЗАДАНИЕ",Vector3(0,.258,.135),.00079,Color("#f4e3b9"),36)
  door=Node3D.new();door.name="SafeDoorHinge";door.position=Vector3(-.278,.005,.14);add_child(door)
  _box(door,"Enamel steel safe door",Vector3(.548,.416,.038),Vector3(.274,0,0),casing,.011)
  _box(door,"Inset reinforced door face",Vector3(.50,.37,.012),Vector3(.274,0,.022),Paint.finish(&"grey_enamel",1),.008)
@@ -98,8 +96,6 @@ func _housing()->void:
    _print(door,["1","2","3","4","5","6","7","8","9","×","0","✓"][row*3+col],p+Vector3(0,0,.005),.00052,Color("#e7e4d7"),25)
  _box(door,"Handle foot",Vector3(.047,.11,.016),Vector3(.19,-.02,.04),rim,.006)
  _box(door,"Handle grip",Vector3(.033,.13,.033),Vector3(.19,-.02,.072),brass,.009)
- _box(door,"Dark badge",Vector3(.173,.054,.005),Vector3(.190,.125,.032),dark,.003)
- _print(door,"СЕЙФ КПП",Vector3(.190,.125,.035),.00104,Color("#f4e3b9"),34)
 
 func _puzzle_case()->void:
  # Real fitted carrying case: two wood shells, recessed lid and seam.
@@ -111,8 +107,6 @@ func _puzzle_case()->void:
  _box(kit,"Fitted hardwood lid",Vector3(.452,.376,.032),Vector3(0,-.008,.052),wood,.009)
  _box(kit,"Recessed central lid panel",Vector3(.419,.342,.006),Vector3(0,-.008,.067),edge,.002)
  _decor(kit,"Printed Fifteen lid",Vector2(.398,.321),Vector3(0,-.008,.0703),_puzzle_art())
- _print(kit,"ПЯТНАШКИ",Vector3(0,.103,.071),.00160,Color("#f4e8cc"),36)
- _print(kit,"ЛОГИЧЕСКАЯ ИГРА  ·  15",Vector3(0,-.116,.071),.00069,Color("#f4e8cc"),30)
  for x:float in [-.145,.145]:
   _box(kit,"Brass upper hinge leaf",Vector3(.055,.023,.012),Vector3(x,.174,.057),brass,.003)
   _box(kit,"Brass lower hinge leaf",Vector3(.055,.018,.012),Vector3(x,.174,.016),brass,.003)
@@ -136,8 +130,6 @@ func _card_packet()->void:
  # Print wraps the front as ink and crosses no physical opening seam.
  _decor(kit,"Solitaire printed carton face",Vector2(.319,.140),Vector3(0,-.124,.0744),_cards_art())
  _decor(kit,"Printed cap band",Vector2(.321,.038),Vector3(0,-.026,.0774),_cap_art())
- _print(kit,"ПАСЬЯНС",Vector3(0,-.027,.078),.00122,Color("#faeccb"),33)
- _print(kit,"2 × 52  ·  ИГРАЛЬНЫЕ КАРТЫ",Vector3(0,-.172,.0752),.00068,Color("#f7e6be"),28)
  for x:float in [-.158,.158]:
   _box(kit,"Folded carton edge",Vector3(.006,.17,.004),Vector3(x,-.107,.074),wrap,.001)
 
@@ -165,13 +157,48 @@ func _puzzle_art()->String:
    svg+='<rect x="%d" y="%d" width="56" height="56" rx="5" fill="%s" stroke="#543e2e" stroke-width="3"/><path d="M%d %dh43" stroke="#e9ce95" stroke-width="3"/>'%[x,y,["#bd8b52","#c49c64","#d1b07b"][(row+col)%3],x+6,y+5]
    # Engraved-like marks are printed only, deliberately not playable tiles.
    svg+='<circle cx="%d" cy="%d" r="4" fill="#50392c"/>'%[x+28,y+28]
+ # All words are paths in the same UV texture as the art; no separate labels.
+ svg+=_ink_words("ПЯТНАШКИ",320.,40.,52.,"#f1dfb3",.80)
+ svg+=_ink_words("ЛОГИЧЕСКАЯ ИГРА",320.,441.,23.,"#f1dfb3",.64)
  return svg+'</svg>'
 
 func _cards_art()->String:
- return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="280" viewBox="0 0 640 280"><rect width="640" height="280" fill="#723b32"/><rect x="10" y="10" width="620" height="260" rx="9" fill="#ced2aa" stroke="#f0d7a2" stroke-width="7"/><path d="M20 220H620V265H20Z" fill="#435849"/><g transform="translate(220 115) rotate(-17)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -37C-16 -57 -40 -37 -26 -12L0 19 26 -12C40 -37 16 -57 0 -37Z" fill="#9d3932"/></g><g transform="translate(315 100) rotate(-3)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -46C-20 -17 -38 -3 -20 12C-8 21 -3 8 0 5C3 8 8 21 20 12C38 -3 20 -17 0 -46ZM-7 8L-16 31H16L7 8Z" fill="#27352e"/></g><g transform="translate(413 114) rotate(14)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -45L29 0 0 45 -29 0Z" fill="#a83c31"/></g><path d="M75 60L113 110 75 160 37 110Z M565 60L603 110 565 160 527 110Z" fill="#723b32"/><path d="M80 89C57 64 42 90 55 108L80 140 105 108C118 90 103 64 80 89Z" fill="#e1cda4"/><path d="M565 82C548 100 525 119 543 128Q555 135 565 118Q575 135 587 128C605 119 582 100 565 82ZM558 123L551 141H579L572 123Z" fill="#e1cda4"/></svg>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="280" viewBox="0 0 640 280"><rect width="640" height="280" fill="#723b32"/><rect x="10" y="10" width="620" height="260" rx="9" fill="#ced2aa" stroke="#f0d7a2" stroke-width="7"/><path d="M20 220H620V265H20Z" fill="#435849"/><g transform="translate(220 115) rotate(-17)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -37C-16 -57 -40 -37 -26 -12L0 19 26 -12C40 -37 16 -57 0 -37Z" fill="#9d3932"/></g><g transform="translate(315 100) rotate(-3)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -46C-20 -17 -38 -3 -20 12C-8 21 -3 8 0 5C3 8 8 21 20 12C38 -3 20 -17 0 -46ZM-7 8L-16 31H16L7 8Z" fill="#27352e"/></g><g transform="translate(413 114) rotate(14)"><rect x="-49" y="-75" width="98" height="150" rx="7" fill="#f3e5c4" stroke="#624e3c" stroke-width="4"/><path d="M0 -45L29 0 0 45 -29 0Z" fill="#a83c31"/></g><path d="M75 60L113 110 75 160 37 110Z M565 60L603 110 565 160 527 110Z" fill="#723b32"/><path d="M80 89C57 64 42 90 55 108L80 140 105 108C118 90 103 64 80 89Z" fill="#e1cda4"/><path d="M565 82C548 100 525 119 543 128Q555 135 565 118Q575 135 587 128C605 119 582 100 565 82ZM558 123L551 141H579L572 123Z" fill="#e1cda4"/>'+_ink_words("2 × 52  ·  ИГРАЛЬНЫЕ КАРТЫ",320.,233.,19.,"#f7e6be",.72)+'</svg>'
 
 func _cap_art()->String:
- return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="76"><rect width="640" height="76" fill="#435849"/><path d="M0 5H640M0 71H640" stroke="#cdb482" stroke-width="5"/><path d="M26 38L42 15 58 38 42 61Z M582 38L598 15 614 38 598 61Z" fill="#cdb482"/></svg>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="76"><rect width="640" height="76" fill="#435849"/><path d="M0 5H640M0 71H640" stroke="#cdb482" stroke-width="5"/><path d="M26 38L42 15 58 38 42 61Z M582 38L598 15 614 38 598 61Z" fill="#cdb482"/>'+_ink_words("ПАСЬЯНС",320.,20.,36.,"#faeccb",.80)+'</svg>'
+
+# Original monoline display face. Each path is ink inside the generated texture;
+# cap-height, tracking and center alignment are dimensioned in UV coordinates.
+func _ink_words(words:String,cx:float,top:float,height:float,tint:String,weight:float)->String:
+ var glyphs:Dictionary={
+  "А":"M0 8L2.5 0 5 8M1 5H4",
+  "Г":"M0 8V0H5","Е":"M5 0H0V8H5M0 4H4",
+  "И":"M0 0V8L5 0V8","К":"M0 0V8M5 0L0 4 5 8",
+  "Л":"M0 8L2 0H5V8","Н":"M0 0V8M5 0V8M0 4H5",
+  "О":"M2.5 0C0.7 0 0 1.2 0 3V5C0 6.8 .7 8 2.5 8S5 6.8 5 5V3C5 1.2 4.3 0 2.5 0Z",
+  "П":"M0 8V0H5V8","Р":"M0 8V0H2.8C5.7 0 5.7 4.2 2.8 4.2H0",
+  "С":"M5 1.2C3.6 -.4 0 -.3 0 3V5C0 8.3 3.6 8.4 5 6.8",
+  "Т":"M0 0H5M2.5 0V8","Ч":"M0 0V3C0 5 3 5.2 5 4V0M5 4V8",
+  "Ш":"M0 0V8H5V0M2.5 0V8",
+  "Ы":"M0 0V8H1.5C4 8 4 4 1.5 4H0M5 0V8",
+  "Ь":"M0 0V8H2.8C5.7 8 5.7 4 2.8 4H0",
+  "Я":"M5 8V0H2.2C-.7 0 -.7 4 2.2 4H5M2.5 4L0 8",
+  "2":"M0 1C2 -1 5 -.2 5 2C5 4 0 6 0 8H5",
+  "5":"M5 0H0V3.8H2.8C5.9 3.8 5.9 8 2.8 8H0",
+  "×":"M.5 2L4.5 6M4.5 2L.5 6","·":"M2.5 4h.1"
+ }
+ var scale_factor:=height/8.
+ var width:=0.
+ for ch in words:width+=3.8 if ch==" " else 6.65
+ width=maxf(0.,width-1.65)*scale_factor
+ var x:=cx-width*.5
+ var svg:='<g fill="none" stroke="%s" stroke-width="%.3f" stroke-linecap="round" stroke-linejoin="round">'%[tint,weight]
+ for ch in words:
+  if glyphs.has(ch):
+   svg+='<path d="%s" transform="translate(%.3f %.3f) scale(%.4f)"/>'%[glyphs[ch],x,top,scale_factor]
+  x+=(3.8 if ch==" " else 6.65)*scale_factor
+ return svg+"</g>"
 
 func _print(parent:Node3D,words:String,at:Vector3,pixel:float,color:Color,font_px:int)->void:
  var label:=Label3D.new()

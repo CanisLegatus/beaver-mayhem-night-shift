@@ -68,6 +68,9 @@ func pick_company(instance,day:int)->bool:
  if not check(code.length()==4 and not instance.campaign_safe_open(),"registered code, closed safe"):return false
  if DisplayServer.get_name()=="headless" and not check(cold_safe(instance,false,false),"cold root restore locked safe"):return false
  if not check(focus_company(t) and t.head_look.primary.text=="Ввести код","safe target and keypad action"):return false
+ if not check(t.company_cell.find_child("Brass issue plaque",true,false)==null and t.company_cell.kit.find_children("*","Label3D",true,false).is_empty(),"no instruction plaque or floating kit lettering"):return false
+ var printed:MeshInstance3D=t.company_cell.kit.find_child("Printed Fifteen lid" if day==1 else "Solitaire printed carton face",true,false)
+ if not check(is_instance_valid(printed) and is_instance_valid(printed.material_override.albedo_texture),"printed case texture is present"):return false
  await capture("day%d-closed"%day)
  t.head_look.primary.pressed.emit()
  if not check(t.guard_overlay_kind=="safe_code","keypad mounted"):return false
