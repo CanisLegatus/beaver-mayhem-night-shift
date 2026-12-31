@@ -4,6 +4,10 @@ extends Control
 signal exit_requested()
 signal fixtures_changed(state:Dictionary)
 var fixture_state:Dictionary={}
+# Root sets this before mounting. Standalone previews keep their old lifecycle.
+var preparing:=false
+var warmup_report:Dictionary={}
+var newspaper_reader_script:Script
 const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
 const News=preload("res://scripts/nightshift/newspaper_issue.gd")
@@ -105,7 +109,7 @@ func _ready()->void:
  viewport.own_world_3d=true
  viewport.audio_listener_enable_3d=true
  viewport.msaa_3d=Viewport.MSAA_DISABLED if low_quality else Viewport.MSAA_2X
- viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+ viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED if preparing else SubViewport.UPDATE_WHEN_VISIBLE
  add_child(viewport)
  surface=SceneResolution.texture_surface(self,viewport)
  surface.name="ApartmentInputSurface"
@@ -153,9 +157,25 @@ func _ready()->void:
  action_caption=FPS.make_context_caption(hud)
  action_caption.text="Выйти на смену"
  action.text=action_caption.text;action.tooltip_text=action.text
+ if preparing:enabled=false
  _fit_hud()
  resized.connect(_fit_hud)
  surface.resized.connect(_fit_hud)
+
+## Complete only after the actual arrival viewport draw. No audio or game
+## clock was started during construction and warmup.
+func complete_warmup(report:Dictionary)->void:
+ warmup_report=report.duplicate(true)
+ if not preparing:return
+ preparing=false
+ viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+ elapsed=0.;clock_tick=-1
+ _sync_apartment_time(true)
+ for player in [clock_audio,room_audio,outside_audio,kitchen_outside_audio]:
+  if is_instance_valid(player) and player.stream!=null and not player.playing:player.play()
+ reset_input()
+ enabled=true
+ _refresh_context()
 
 func _recording(path:String,looped:bool)->AudioStream:
  if not ResourceLoader.exists(path):return null
@@ -172,11 +192,11 @@ func _setup_sound()->void:
  clock_audio.bus=&"SFX";clock_audio.volume_db=-25.;clock_audio.unit_size=1.4
  clock_audio.max_distance=5.;space.add_child(clock_audio)
  clock_audio.stream=_recording(SOUND_DIR+"clock.ogg",true)
- if clock_audio.stream!=null:clock_audio.play()
+ if clock_audio.stream!=null and not preparing:clock_audio.play()
  room_audio=AudioStreamPlayer.new();room_audio.name="RecordedRoomTone"
  room_audio.bus=&"SFX";room_audio.volume_db=-30.;add_child(room_audio)
  room_audio.stream=_recording(SOUND_DIR+"room.ogg",true)
- if room_audio.stream!=null:room_audio.play()
+ if room_audio.stream!=null and not preparing:room_audio.play()
  # Both banks are prepared at entry: no node creation or disk load when
  # the phase changes. Outgoing voices keep playing during the crossfade.
  for key in ["dawn","evening","night"]:
@@ -210,7 +230,7 @@ func _outside()->void:
  if outdoor_key.is_empty():
   outdoor_key=key
   outside_audio.stream=clip;kitchen_outside_audio.stream=clip
-  outside_audio.play();kitchen_outside_audio.play()
+  if not preparing:outside_audio.play();kitchen_outside_audio.play()
   return
  outdoor_key=key
  outside_spare.stop();kitchen_outside_spare.stop()
@@ -251,7 +271,7 @@ func _sync_apartment_time(force:bool=false)->void:
   _outside()
 
 func _physics_process(dt:float)->void:
- if not is_instance_valid(body):return
+ if not is_instance_valid(body) or preparing:return
  if not enabled or exiting or input_paused:
   previous_position=current_position
   if has_open_newspaper() and not input_paused and not exiting:_advance_clock(dt)
@@ -267,7 +287,7 @@ func _physics_process(dt:float)->void:
  _advance_clock(dt)
 
 func _advance_clock(dt:float)->void:
- if get_tree().paused or input_paused or exiting:return
+ if preparing or get_tree().paused or input_paused or exiting:return
  elapsed+=maxf(0.,dt)
  _fade_outside(dt)
  _sync_apartment_time()
@@ -376,7 +396,7 @@ func has_open_newspaper()->bool:
 
 func _open_newspaper()->bool:
  if has_open_newspaper() or exiting or newspaper_issue.is_empty():return false
- var reader_script:=load("res://scripts/books/portable_reader.gd") as Script
+ var reader_script:=newspaper_reader_script if newspaper_reader_script!=null else load("res://scripts/books/portable_reader.gd") as Script
  if reader_script==null:return false
  var host:=get_parent()
  var progress:Dictionary=newspaper_progress.duplicate(true)

@@ -155,18 +155,45 @@ func start_shift()->void:
  shift={};chapter_pending=false;apartment_fixtures={}
  save_local();_show_apartment("evening")
 func _show_apartment(phase:String)->void:
- var source:=load("res://scripts/nightshift/apartment.gd") as Script
- if source==null:return
  _clear_pause_hud();_clear_campaign_hud();_clear_menu()
  _dispose(day_intro);day_intro=null
- _dispose(home_room);home_room=null;mode="apartment";sound.set_menu(false)
+ _dispose(home_room);home_room=null;mode="apartment_warming";sound.set_menu(false)
+ current_request+=1
+ var request:=current_request
+ var cover:=begin_loading("Подготовка квартиры")
+ cover.begin(0,"Загрузка квартиры")
+ # First paint the existing opaque loader, before any synchronous scene work.
+ if DisplayServer.get_name()!="headless" and RenderingServer.render_loop_enabled:
+  await get_tree().process_frame
+  await RenderingServer.frame_post_draw
+ if request!=current_request or not is_instance_valid(cover):return
+ var source:=load("res://scripts/nightshift/apartment.gd") as Script
+ var warm_script:=load("res://scripts/nightshift/apartment_warmup.gd") as Script
+ if source==null or warm_script==null:
+  cover.set_error("Не удалось загрузить квартиру")
+  cover.acknowledged_error.connect(show_menu,CONNECT_ONE_SHOT)
+  return
  home_room=source.new()
+ home_room.preparing=true
  home_room.configure(campaign_day,low_quality,phase,maxi(1,serial+1))
  home_room.fixture_state=apartment_fixtures.duplicate(true)
  home_room.fixtures_changed.connect(func(state:Dictionary):apartment_fixtures=state.duplicate(true))
  home_room.exit_requested.connect(_depart_apartment,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  add_child(home_room)
- _install_pause_hud(home_room,true)
+ var owner:=home_room
+ var warm=warm_script.new()
+ owner.add_child(warm)
+ var result:Dictionary=await warm.run(owner,cover)
+ if request!=current_request or not is_instance_valid(owner) or owner!=home_room or not is_instance_valid(cover):return
+ warm.queue_free()
+ if not bool(result.get("ready",false)):
+  cover.set_error("Не удалось подготовить первый кадр квартиры")
+  cover.acknowledged_error.connect(show_menu,CONNECT_ONE_SHOT)
+  return
+ owner.complete_warmup(result)
+ mode="apartment"
+ _install_pause_hud(owner,true)
+ end_loading(cover)
 
 func _depart_apartment()->void:
  if mode!="apartment" or not is_instance_valid(home_room):return
