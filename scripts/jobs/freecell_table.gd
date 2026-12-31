@@ -8,7 +8,9 @@ const CheckIn=preload("res://scripts/jobs/shift_check_in.gd")
 const Payroll=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const CHECKIN_ART=preload("res://assets/jobs/mining/check-in-terminal.glb")
-const CHECKIN_ORIGIN:=Vector3(-1.60,1.16,-4.29)
+# The rear plate meets the timber face (z=-4.402..-4.408); its entire
+# 184 mm width lies on the clear wall between the door jamb and curtain.
+const CHECKIN_ORIGIN:=Vector3(-1.36,1.16,-4.328)
 const CHECKIN_TARGET:=CHECKIN_ORIGIN+Vector3(0.,.125,.11)
 var checkin_terminal:Node3D
 var checkin_clock:Label3D

@@ -145,6 +145,19 @@ func _test()->void:
   var pool_bound:Variant=t.weather.film_mat.get_shader_parameter("pool_map_bound")
   if not expect(typeof(pool_bound)==TYPE_BOOL and pool_bound==true,"authored organic wet-depth mask bound and shader compiled"):quit(1);return
  light(511,35.,false)
+ if OS.get_environment("NS_TERMINAL_ONLY")=="1":
+  var checkin:Node3D=t.checkin_terminal
+  expect(is_instance_valid(checkin) and checkin.has_node("GuardTimeclockHousing"),"guard terminal mounted")
+  expect(checkin.position.is_equal_approx(t.CHECKIN_ORIGIN),"visual and original collision share corrected anchor")
+  expect(checkin.position.x-.092> -1.50 and checkin.position.x+.092< -1.187,"entire mounting plate on clear timber between door jamb and curtain")
+  expect(absf(checkin.position.z-.081-(-4.408))<.002,"rear mounting plate flush to timber")
+  var existing:=checkin.find_child("ShiftClock_body",true,false) as MeshInstance3D
+  expect(is_instance_valid(existing) and existing.has_meta("guard_walk_collider"),"original physical check-in collision kept")
+  pose(Vector3(-1.07,1.43,-3.69),checkin.position+Vector3(0,.115,.06),false);t.camera.fov=38.;await shot("terminal_close")
+  pose(Vector3(-.75,1.56,-2.93),Vector3(-1.36,1.37,-4.30),false);t.camera.fov=60.;await shot("terminal_overview")
+  Engine.time_scale=1.
+  print("FIXTURE_DONE ",checks-failed,"/",checks)
+  quit(0 if failed==0 else 1);return
  var cabinet=t.supply.props.cabinet
  var door=t.supply.props.cabinet_door
  expect(is_instance_valid(door),"actual cabinet hinge intact")
@@ -158,7 +171,7 @@ func _test()->void:
  expect(is_instance_valid(terminal) and terminal.has_node("GuardTimeclockHousing"),"new authored terminal mounted")
  var old:=terminal.find_child("ShiftClock_body",true,false) as MeshInstance3D
  expect(is_instance_valid(old) and not old.visible and old.has_meta("guard_walk_collider"),"old hidden collision geometry kept")
- pose(Vector3(-1.60,1.43,-3.64),Vector3(-1.60,1.27,-4.29),false);t.camera.fov=38.;await shot("terminal_close")
+ pose(terminal.position+Vector3(.29,.27,.638),terminal.position+Vector3(0,.11,.06),false);t.camera.fov=38.;await shot("terminal_close")
  Engine.time_scale=1.
  print("FIXTURE_DONE ",checks-failed,"/",checks)
  quit(0 if failed==0 else 1)
