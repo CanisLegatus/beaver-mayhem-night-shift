@@ -22,6 +22,7 @@ var speech_time:=0.0
 var subtitle_time:=0.0
 var receiver_raised:=false
 var status_age:=0.0
+var subtitle_side:=false
 
 func setup(owner:Control,table:Control)->void:
  host=owner;watch=table
@@ -178,6 +179,17 @@ func _process(dt:float)->void:
     _start_call(phase=="reported")
  last_phase=phase
  observed=true
+ var side:bool=watch.get("guard_overlay_kind")=="safe_code"
+ if side!=subtitle_side:
+  subtitle_side=side
+  if side:
+   subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+   subtitle_panel.offset_left=14.;subtitle_panel.offset_right=298.
+   subtitle_panel.offset_top=-100.;subtitle_panel.offset_bottom=80.
+  else:
+   subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+   subtitle_panel.offset_left=-274.;subtitle_panel.offset_right=274.
+   subtitle_panel.offset_top=-132.;subtitle_panel.offset_bottom=-82.
  subtitle_panel.visible=active and subtitle_time>0.
  if subtitle_panel.visible:subtitle_panel.modulate.a=clampf(subtitle_time/.35,0.,1.)
 
