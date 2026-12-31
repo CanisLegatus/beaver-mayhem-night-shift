@@ -62,7 +62,7 @@ func _test()->void:
  var b:Button=game.menu.find_child("NewShift",true,false)
  if not expect(b!=null and not b.disabled,"menu NewShift"):quit(1);return
  await mouse_click(b)
- if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room)),"actual apartment entry"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),60000),"actual apartment entry"):quit(1);return
  var room:Control=game.home_room
  var hud:Control=game.pause_hud
  if not expect(is_instance_valid(hud) and hud.watch==room and game.find_children("PauseShift","Button",true,false).size()==1,"exactly one shared real pause HUD for apartment"):quit(1);return
@@ -118,7 +118,7 @@ func _test()->void:
  expect(file!=null and file.get_var(false)==state_before_menu and state_before_menu.shift.is_empty(),"isolated saved profile identical, no fabricated watch")
  file=null
  await mouse_click(game.menu.find_child("NewShift",true,false))
- if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room)),"return via actual menu"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),60000),"return via actual menu"):quit(1);return
  room=game.home_room
  # Existing production start path: put the deterministic QA walker in the
  # physical doorway and invoke its normal contextual action, never a fake scene.

@@ -110,6 +110,8 @@ func _test()->void:
  await wait(2.4)
  if is_instance_valid(walker):print("CHECKOUT GATE body=",walker.body.position," pointer=",walker.pointer," axis=",walker.axis," gate=",walker.gate_open," exit=",walker.has_crossed_exit()," mode=",g.mode)
  await joy(stick,false)
+ var home_deadline:=Time.get_ticks_msec()+60000
+ while g.mode=="apartment_warming" and Time.get_ticks_msec()<home_deadline:await process_frame
  check(g.mode=="apartment" and not is_instance_valid(g.table) and g.money==starting_wallet+97 and g.shift.is_empty(),"walk through open perimeter returns home, payout retained")
  print("Guard checkout R9 runtime ",checks-failure,"/",checks)
  g.queue_free();await wait(.2)

@@ -23,8 +23,8 @@ func _test()->void:
  expect(not ResourceLoader.exists("res://scripts/game.gd") and not ResourceLoader.exists("res://scripts/world/world_runtime.gd"),"world and faction engine absent")
  expect(Cards.descriptors().size()==17 and Puzzles.rows().size()==21,"38 games")
  expect(Books.CARD_IDS.size()==18 and Books.INTELLECTUAL_IDS.size()==21,"39 guides")
- g.menu.start_requested.emit();await frames()
- expect(g.mode=="apartment" and is_instance_valid(g.home_room),"new watch opens playable apartment")
+ g.menu.start_requested.emit()
+ expect(await wait_for(func():return g.mode=="apartment" and is_instance_valid(g.home_room),60000),"new watch opens warmed playable apartment")
  if not is_instance_valid(g.home_room):quit(1);return
  var room=g.home_room
  room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()

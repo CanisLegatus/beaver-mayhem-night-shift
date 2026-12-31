@@ -115,7 +115,7 @@ func _test()->void:
  var b:Button=game.menu.find_child("NewShift",true,false)
  if not expect(b!=null and not b.disabled,"real menu NewShift"):quit(1);return
  await click(b)
- if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room)),"real first-person apartment mounted"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),60000),"real first-person apartment mounted"):quit(1);return
  var apt=game.home_room
  # This test is about the watch. Suppress only desktop software draw during
  # apartment transition/loading, then restore the actual watch renderer.

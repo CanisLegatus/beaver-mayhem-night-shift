@@ -56,7 +56,8 @@ func _test()->void:
  var new:Button=game.menu.find_child("NewShift",true,false)
  if not check(new!=null and not new.disabled,"real NewShift entry"):quit(1);return
  await click_button(new)
- await frames(8)
+ var apartment_deadline:=Time.get_ticks_msec()+60000
+ while game.mode!="apartment" and Time.get_ticks_msec()<apartment_deadline:await process_frame
  if not check(game.mode=="apartment" and is_instance_valid(game.home_room),"actual standalone apartment reached"):quit(1);return
  room=game.home_room
  check(room.art.find_children("*","StaticBody3D",true,false).size()==17,"all original physics proxies intact")

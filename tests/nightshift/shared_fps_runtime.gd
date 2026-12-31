@@ -86,7 +86,7 @@ func _run()->void:
  var start:Button=g.menu.find_child("NewShift",true,false)
  if not is_instance_valid(start):check(false,"actual NewShift menu entry");quit(1);return
  await tap_button(start)
- if not await until(func():return g.mode=="apartment" and is_instance_valid(g.home_room),12000):
+ if not await until(func():return g.mode=="apartment" and is_instance_valid(g.home_room),60000):
   check(false,"actual menu opens apartment");quit(1);return
  room=g.home_room
  await frames(4)

@@ -47,7 +47,7 @@ func load_saved()->Dictionary:
  var data:Variant=f.get_var(false)
  return data if data is Dictionary else {}
 func door()->bool:
- if not await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),12000):return false
+ if not await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),60000):return false
  var room:Control=game.home_room
  room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await frames(2)

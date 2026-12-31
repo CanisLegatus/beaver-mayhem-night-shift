@@ -75,7 +75,7 @@ func _test()->void:
   if not expect(await wait_for(func():return game.mode=="menu" and is_instance_valid(game.menu)),id+" closes to public title"):quit(1);return
   await frames(4)
  if not await click("NewShift"):quit(1);return
- if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),30000),"actual apartment before shift"):quit(1);return
+ if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),60000),"actual apartment before shift"):quit(1);return
  var apt=game.home_room
  await shot("04-apartment")
  apt.body.position=Vector3(-.84,0.,4.57);apt.yaw=PI;apt.pitch=0.;apt._apply_look()

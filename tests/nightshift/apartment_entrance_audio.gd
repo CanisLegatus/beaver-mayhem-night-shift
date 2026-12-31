@@ -65,7 +65,7 @@ func _run()->void:
  ck(room.art.door_pivot.rotation.y<-.01 and room.art.door_pivot.rotation.y>Art.EXIT_OPEN_ANGLE and room.entrance_air.volume_db>-65.,"hinge moves in sync with recording and crack grows subtle outdoor sound")
  await create_timer(.31).timeout
  ck(absf(room.art.door_pivot.rotation.y-Art.EXIT_OPEN_ANGLE)<.02 and exits==0 and room.door_voice.playing,"17-degree hold retains recording tail")
- var deadline:=Time.get_ticks_msec()+8000
+ var deadline:=Time.get_ticks_msec()+60000
  while not ended and Time.get_ticks_msec()<deadline:await process_frame
  ck(ended and exits==1 and entry_audio_done and elapsed_ms>=1300,"real recording finishes before single exit")
  print("APT_DOOR_AUDIO elapsed_ms=",elapsed_ms," captured_frames=",captured.size())

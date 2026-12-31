@@ -73,7 +73,7 @@ func _run()->void:
  if not is_instance_valid(start):check(false,"new game button");quit(1);return
  var p:=start.get_global_rect().get_center()
  await touch(6,p,true);await touch(6,p,false)
- var deadline:=Time.get_ticks_msec()+12000
+ var deadline:=Time.get_ticks_msec()+60000
  while game.mode!="apartment" and Time.get_ticks_msec()<deadline:await process_frame
  check(game.mode=="apartment","actual menu opens apartment")
  if game.mode!="apartment":quit(1);return

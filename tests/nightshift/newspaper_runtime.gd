@@ -118,7 +118,8 @@ func run()->void:
  var new_button=g.menu.find_child("NewShift",true,false)
  ck(is_instance_valid(new_button),"actual NewShift button")
  if is_instance_valid(new_button):await tap(new_button.get_global_rect().get_center())
- await frames(8)
+ var apartment_deadline:=Time.get_ticks_msec()+60000
+ while g.mode!="apartment" and Time.get_ticks_msec()<apartment_deadline:await process_frame
  ck(g.mode=="apartment" and is_instance_valid(g.home_room),"actual menu enters apartment")
  if not is_instance_valid(g.home_room):quit(1);return
  var room=g.home_room

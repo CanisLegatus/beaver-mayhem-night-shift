@@ -30,7 +30,8 @@ func _run()->void:
   var ev:=InputEventScreenTouch.new()
   ev.index=5;ev.position=p;ev.pressed=pressed
   root.push_input(ev,true);await process_frame
- await frames(4)
+ var deadline:=Time.get_ticks_msec()+60000
+ while g.mode!="apartment" and Time.get_ticks_msec()<deadline:await process_frame
  ck(g.mode=="apartment","actual NewShift opens apartment")
  if g.mode!="apartment":quit(1);return
  room=g.home_room

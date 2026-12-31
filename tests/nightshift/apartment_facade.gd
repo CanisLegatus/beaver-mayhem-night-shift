@@ -74,7 +74,7 @@ func _run()->void:
  await pose(Vector3(-.40,0.,4.63),Vector3(-.52,1.40,5.46))
  var prior:Vector3=leaf.global_position
  ck(room._context_target(room.surface.size*.5)=="door" and room.interact(),"actual entrance door context initiates departure")
- var deadline:=Time.get_ticks_msec()+10000
+ var deadline:=Time.get_ticks_msec()+60000
  while is_instance_valid(room) and not room.is_queued_for_deletion() and absf(room.art.door_pivot.rotation.y-Art.EXIT_OPEN_ANGLE)>.003 and Time.get_ticks_msec()<deadline:
   await process_frame
  ck(is_instance_valid(room) and not room.is_queued_for_deletion() and absf(room.art.door_pivot.rotation.y-Art.EXIT_OPEN_ANGLE)<.02,"entrance leaf opens only 17 degrees")

@@ -218,9 +218,11 @@ func _probe()->void:
  quit(0)
 
 func _enter_watch(instance)->bool:
- for i in 4:await process_frame
- if not _check(instance.mode=="apartment" and is_instance_valid(instance.home_room),"new shift enters physical apartment"):return false
+ var apartment_deadline:=Time.get_ticks_msec()+60000
+ while instance.mode=="apartment_warming" and Time.get_ticks_msec()<apartment_deadline:await process_frame
+ if not _check(instance.mode=="apartment" and is_instance_valid(instance.home_room),"new shift enters warmed physical apartment"):return false
  var room=instance.home_room
+ if not _check(room.warmup_report.get("ready",false) and room.enabled and not room.preparing,"packed first playable apartment prepared"):return false
  if not _check(absf(room._clock_hour()-18.)<.1,"packed apartment begins at 18:00"):return false
  room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await physics_frame
