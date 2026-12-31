@@ -62,7 +62,7 @@ func _run()->void:
  check(room.interact(),"same E/ray interaction opens door")
  await create_timer(.9).timeout
  check(exits==1,"door animation then single exit signal")
- check(room.art.door_pivot.rotation.y<-.9,"physical hinge moved")
+ check(absf(room.art.door_pivot.rotation.y-preload("res://scripts/nightshift/apartment_geometry.gd").EXIT_OPEN_ANGLE)<.02,"physical hinge opens only seventeen degrees")
  room.queue_free()
  await process_frame
  check(not is_instance_valid(room),"scene & audio lifetime teardown")

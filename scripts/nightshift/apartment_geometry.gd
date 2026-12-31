@@ -6,7 +6,9 @@ const LAYER=1<<25
 const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
 const Entry=preload("res://scripts/nightshift/apartment_entry.gd")
 const DOOR_CENTER=Entry.DOOR_CENTER
+const EXIT_OPEN_ANGLE:=-.29670597 # 17 degrees, a glimpse of the staircase only
 var entry_lights:Array[OmniLight3D]=[]
+var landing_materials:Array[Material]=[]
 var interior_doors:Dictionary={}
 var switches:Dictionary={}
 var light_states={"bedroom":true,"entry":true,"kitchen":true}
@@ -45,6 +47,7 @@ func setup(low:bool, phase:String)->void:
  _materials()
  _setup_printed_atlas()
  _shell()
+ _exterior_storey_returns()
  _bed()
  _desk()
  _shelf()
@@ -83,6 +86,12 @@ func setup(low:bool, phase:String)->void:
  for i in range(exterior_start,get_child_count()):
   var mi=get_child(i) as MeshInstance3D
   if mi!=null:mi.layers=2
+ # The structural masonry and small staircase landing have independent
+ # light layers; wallpaper batches stay inside their actual room.
+ for n in get_children():
+  if n is MeshInstance3D:
+   if n.material_override in [mats.apartment_facade,mats.apartment_band]:n.layers=2
+   elif n.material_override in landing_materials:n.layers=16
  _contact_shadows()
  _lighting()
  set_phase(phase)
@@ -208,6 +217,8 @@ func _materials()->void:
  mats.ceiling=_mat("e2d9c6",.94)
  mats.trim=_mat("e4ddcb",.81)
  mats.plaster=_facade_paint("c8c0af")
+ mats.apartment_facade=_facade_paint("c6bda8")
+ mats.apartment_band=_facade_paint("a99e8a")
  mats.brick=_textured("brick","d8afa0",Vector2(3,3),.85)
  mats.fabric=_cloth("c4b59c",Vector2(2.,2.))
  mats.blanket=_woven_blanket()
@@ -456,16 +467,16 @@ func _shell()->void:
    x+=.76
  _box(Vector3(0,2.645,0),Vector3(4.7,.12,3.9),mats.ceiling,.01)
  # wallpaper shell: four sides with physical window cutout in north façade
- _wall(Vector3(-2.35,1.32,0),Vector3(.12,2.64,3.92))
- _wall(Vector3(2.35,1.32,0),Vector3(.12,2.64,3.92))
- _wall(Vector3(-1.60,1.32,-1.96),Vector3(1.52,2.64,.18))
- _wall(Vector3(1.60,1.32,-1.96),Vector3(1.52,2.64,.18))
- _wall(Vector3(0,.435,-1.96),Vector3(1.70,.87,.18))
- _wall(Vector3(0,2.40,-1.96),Vector3(1.70,.48,.18))
+ _wall(Vector3(-2.35,1.32,0),Vector3(.12,2.64,3.92),Vector3.RIGHT)
+ _wall(Vector3(2.35,1.32,0),Vector3(.12,2.64,3.92),Vector3.LEFT)
+ _wall(Vector3(-1.60,1.32,-1.96),Vector3(1.52,2.64,.18),Vector3.BACK)
+ _wall(Vector3(1.60,1.32,-1.96),Vector3(1.52,2.64,.18),Vector3.BACK)
+ _wall(Vector3(0,.435,-1.96),Vector3(1.70,.87,.18),Vector3.BACK)
+ _wall(Vector3(0,2.40,-1.96),Vector3(1.70,.48,.18),Vector3.BACK)
  # uninterrupted south wall and a separate frame/hinged door
- _wall(Vector3(-1.13,1.32,1.95),Vector3(2.44,2.64,.16))
- _wall(Vector3(1.72,1.32,1.95),Vector3(1.28,2.64,.16))
- _wall(Vector3(.56,2.42,1.95),Vector3(.94,.44,.16))
+ _wall(Vector3(-1.13,1.32,1.95),Vector3(2.44,2.64,.16),Vector3.FORWARD)
+ _wall(Vector3(1.72,1.32,1.95),Vector3(1.28,2.64,.16),Vector3.FORWARD)
+ _wall(Vector3(.56,2.42,1.95),Vector3(.94,.44,.16),Vector3.FORWARD)
  # Continuous wallpaper fascia above jambs hides bevel seams; no change to wall collision.
  _box(Vector3(0,2.405,1.844),Vector3(4.62,.31,.035),mats.wall,.003)
  for x in [-2.26,2.26]:
@@ -487,9 +498,42 @@ func _shell()->void:
  # Original bedroom leaf opens into the corridor rather than ending the shift.
  _build_inner_door("bedroom",Vector3(.13,0,1.91),.86,0.,-PI*.5)
 
-func _wall(pos:Vector3,dim:Vector3)->void:
- _box(pos,dim,mats.wall,.012)
+func _wall(pos:Vector3,dim:Vector3,inside:Vector3)->void:
+ _partition_wall(pos,dim,inside,mats.wall)
+
+## Structural plaster body, single interior wallpaper surface, one unchanged
+## collision proxy. Opening reveals and exterior returns can never be paper.
+func _partition_wall(pos:Vector3,dim:Vector3,inside:Vector3,wallpaper:Material)->void:
+ _box(pos,dim,mats.apartment_facade,.008)
+ _inner_skin(pos,dim,inside,wallpaper)
  _floor_proxy(pos,dim)
+
+func _inner_skin(pos:Vector3,dim:Vector3,inside:Vector3,wallpaper:Material)->void:
+ var axis:int=0 if absf(inside.x)>.5 else 2
+ var skin:=dim
+ skin[axis]=.009
+ skin.y=maxf(.002,skin.y-.003)
+ var other:int=2 if axis==0 else 0
+ skin[other]=maxf(.002,skin[other]-.003)
+ _box(pos+inside*(dim[axis]*.5+.0015),skin,wallpaper,.002)
+
+func _exterior_storey_returns()->void:
+ # Outside the playable apartment, real lower/upper facade continuations
+ # keep the neighboring wing from looking like a wallpapered dollhouse.
+ # No interior collision changes; these are non-traversable exterior art.
+ for y in [-1.0,3.95]:
+  var ht:=2.0 if y<0. else 2.62
+  for x in [-2.35,2.35]:
+   _box(Vector3(x,y,0),Vector3(.12,ht,4.0),mats.apartment_facade,.008)
+  _box(Vector3(0,y,-1.96),Vector3(4.70,ht,.18),mats.apartment_facade,.008)
+  _box(Vector3(5.16,y,3.84),Vector3(.12,ht,3.74),mats.apartment_facade,.008)
+  _box(Vector3(3.78,y,1.96),Vector3(2.86,ht,.14),mats.apartment_facade,.008)
+ for y in [-.055,2.65,5.25]:
+  for side in [-1.,1.]:
+   _box(Vector3(side*2.424,y,0),Vector3(.055,.105,4.0),mats.apartment_band,.008)
+  _box(Vector3(0,y,-2.066),Vector3(4.75,.105,.055),mats.apartment_band,.008)
+  _box(Vector3(5.234,y,3.84),Vector3(.055,.105,3.74),mats.apartment_band,.008)
+  _box(Vector3(3.78,y,1.876),Vector3(2.86,.105,.055),mats.apartment_band,.008)
 
 func _bed()->void:
  var x=-1.65

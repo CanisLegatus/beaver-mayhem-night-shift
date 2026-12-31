@@ -17,6 +17,21 @@ static func build(h:Node3D)->void:
  m.entry_leather=h._textured("leather","674b38",Vector2.ONE,.8)
  m.entry_mirror=h._mat("879ca0",.24,.73)
  m.entry_enamel=h._mat("d3c4a6",.80)
+ m.entrance_upholstery=_upholstered_door()
+ m.entrance_outer=h._textured("desk_chestnut","725846",Vector2(1.2,1.6),.84)
+ m.entrance_frame=h._mat("524639",.72,.16)
+ m.entrance_lock=h._mat("999080",.55,.55)
+ m.entrance_seam=h._mat("583b31",.93)
+ m.landing_wall=h._facade_paint("d0cbbb")
+ m.landing_dado=h._facade_paint("7f9691")
+ m.landing_concrete=h._textured("concrete","b6ae9c",Vector2(1.4,1.6),.93)
+ m.landing_trim=h._mat("746e61",.89)
+ m.landing_rail=h._mat("455d57",.74,.35)
+ m.landing_bulb=h._mat("d9d3ba",.78)
+ m.landing_bulb.emission_enabled=true
+ m.landing_bulb.emission=Color("f3d9a1")
+ m.landing_bulb.emission_energy_multiplier=.14
+ for mm in [m.landing_wall,m.landing_dado,m.landing_concrete,m.landing_trim,m.landing_rail,m.landing_bulb]:h.landing_materials.append(mm)
  m.entry_diffuser=m.diffuser.duplicate()
  m.entry_rug=h._cloth("68564b",Vector2(4.,4.))
  m.entry_fiber=h._cloth("b39a73",Vector2.ONE)
@@ -44,8 +59,11 @@ static func build(h:Node3D)->void:
  # Real steel-reinforced timber entrance in south wall, not a floating icon.
  _wide_wall(h,-1.64,5.71,.56,-1.)
  _wide_wall(h,.645,5.71,1.89,-1.)
- h._box(Vector3(DOOR_CENTER.x,2.42,5.71),Vector3(.98,.44,.12),m.entry_plaster,.008)
- h._floor_proxy(Vector3(DOOR_CENTER.x,2.42,5.71),Vector3(.98,.44,.12))
+ h._partition_wall(Vector3(DOOR_CENTER.x,2.42,5.71),Vector3(.98,.44,.12),Vector3.FORWARD,m.entry_plaster)
+ # Wallpaper facing the corridor, never on a facade nor a window reveal.
+ h._inner_skin(Vector3(.025,1.32,1.95),Vector3(.13,2.64,.16),Vector3.BACK,m.entry_plaster)
+ h._inner_skin(Vector3(1.285,1.32,1.95),Vector3(.49,2.64,.16),Vector3.BACK,m.entry_plaster)
+ h._inner_skin(Vector3(.56,2.42,1.95),Vector3(.94,.44,.16),Vector3.BACK,m.entry_plaster)
  # Corridor-facing finish on the shared kitchen partition is on the entry
  # light layer; the kitchen owns solid wall/collision on its other side.
  for span in [Vector2(2.44,.82),Vector2(4.75,1.80)]:
@@ -71,8 +89,7 @@ static func build(h:Node3D)->void:
  
 static func _long_wall(h:Node3D,x:float,z:float,length:float,sign_:float)->void:
  var m:Dictionary=h.mats
- h._box(Vector3(x,1.32,z),Vector3(.12,2.64,length),m.entry_plaster,.006)
- h._floor_proxy(Vector3(x,1.32,z),Vector3(.12,2.64,length))
+ h._partition_wall(Vector3(x,1.32,z),Vector3(.12,2.64,length),Vector3(sign_,0,0),m.entry_plaster)
  h._box(Vector3(x+sign_*.064,.52,z),Vector3(.018,1.02,length-.012),m.entry_dado,.005)
  h._box(Vector3(x+sign_*.085,1.045,z),Vector3(.043,.047,length),m.wood_light,.008)
  h._box(Vector3(x+sign_*.088,.075,z),Vector3(.055,.142,length),m.wood_dark,.008)
@@ -80,8 +97,7 @@ static func _long_wall(h:Node3D,x:float,z:float,length:float,sign_:float)->void:
 
 static func _wide_wall(h:Node3D,x:float,z:float,length:float,sign_:float)->void:
  var m:Dictionary=h.mats
- h._box(Vector3(x,1.32,z),Vector3(length,2.64,.12),m.entry_plaster,.006)
- h._floor_proxy(Vector3(x,1.32,z),Vector3(length,2.64,.12))
+ h._partition_wall(Vector3(x,1.32,z),Vector3(length,2.64,.12),Vector3(0,0,sign_),m.entry_plaster)
  h._box(Vector3(x,.52,z+sign_*.064),Vector3(length-.012,1.02,.018),m.entry_dado,.005)
  h._box(Vector3(x,1.045,z+sign_*.085),Vector3(length,.047,.043),m.wood_light,.008)
  h._box(Vector3(x,.075,z+sign_*.088),Vector3(length,.142,.055),m.wood_dark,.008)
@@ -237,40 +253,122 @@ static func _fixtures(h:Node3D)->void:
   l.light_color=Color("ffe5c7");l.light_cull_mask=4;l.shadow_enabled=false
   h.add_child(l);h.entry_lights.append(l)
 
+static func _upholstered_door()->ShaderMaterial:
+ # Brown Soviet faux-leather with broad padded diamonds and dark piping.
+ # The upholstery is a separate thick rounded mesh; the stitch grid is
+ # inexpensive painterly material detail rather than dozens of draw calls.
+ var shader=Shader.new()
+ shader.code="""shader_type spatial;
+ void fragment(){
+ vec2 p=(UV-vec2(.5))*vec2(4.0,7.0);
+ vec2 q=fract(vec2(p.x+p.y,p.y-p.x))-.5;
+ float e=.5-max(abs(q.x),abs(q.y));
+ float stitch=1.-smoothstep(.012,.038,e);
+ float pad=smoothstep(.015,.26,e);
+ float grain=.009*sin(UV.x*190.)*sin(UV.y*147.);
+ vec3 leather=mix(vec3(.18,.075,.043),vec3(.29,.145,.092),pad);
+ ALBEDO=mix(leather,vec3(.095,.036,.022),stitch*.68)+grain;
+ ROUGHNESS=.84;
+ }"""
+ var m=ShaderMaterial.new();m.shader=shader;return m
+
+static func _landing(h:Node3D)->void:
+ var m:Dictionary=h.mats
+ # Actual enclosed landing beyond the door, not a shallow wallpaper box.
+ # Worn concrete floor, pale lime plaster, painted lower wall, rail and
+ # a few stair treads visible through the narrow opening.
+ var x:float=-.52
+ var z:float=6.36
+ h._box(Vector3(x,-.075,z),Vector3(2.70,.15,1.56),m.landing_concrete,.008)
+ h._floor_proxy(Vector3(x,-.075,z),Vector3(2.70,.15,1.56))
+ h._box(Vector3(x,2.645,z),Vector3(2.70,.12,1.56),m.landing_wall,.006)
+ h._box(Vector3(x,1.32,7.14),Vector3(2.70,2.64,.12),m.landing_wall,.007)
+ h._floor_proxy(Vector3(x,1.32,7.14),Vector3(2.70,2.64,.12))
+ h._box(Vector3(x,.52,7.074),Vector3(2.68,1.04,.018),m.landing_dado,.003)
+ h._box(Vector3(x,.065,7.06),Vector3(2.68,.12,.038),m.landing_trim,.004)
+ for sx in [-1.87,.83]:
+  var side=1. if sx<0. else -1.
+  h._box(Vector3(sx,1.32,z),Vector3(.12,2.64,1.56),m.landing_wall,.006)
+  h._floor_proxy(Vector3(sx,1.32,z),Vector3(.12,2.64,1.56))
+  h._box(Vector3(sx+side*.066,.52,z),Vector3(.016,1.04,1.54),m.landing_dado,.003)
+  h._box(Vector3(sx+side*.08,.065,z),Vector3(.04,.12,1.54),m.landing_trim,.005)
+ for i in range(4):
+  var top:float=.155*float(i+1)
+  var p=Vector3(.41,top*.5,6.12+float(i)*.255)
+  h._box(p,Vector3(.80,top,.26),m.landing_concrete,.012)
+  h._floor_proxy(p,Vector3(.80,top,.26))
+  h._box(Vector3(.41,top-.012,p.z-.116),Vector3(.81,.032,.038),m.landing_trim,.006)
+ for i in range(3):
+  var p=Vector3(-.005,.20+float(i)*.225,6.12+float(i)*.365)
+  h._pipe(p,p+Vector3(0,.70,0),.021,m.landing_rail)
+ h._pipe(Vector3(-.005,.90,6.12),Vector3(-.005,1.35,6.85),.032,m.landing_rail)
+ # Dim common-area bulkhead and its real local light, independent of home.
+ var lamp=Vector3(-.42,2.47,6.57)
+ h._cyl(lamp+Vector3(0,.07,0),.142,.075,m.landing_trim)
+ h._ellipsoid(lamp,Vector3(.27,.13,.27),m.landing_bulb)
+ var light=OmniLight3D.new()
+ light.name="StairwellPractical";light.position=lamp-Vector3.UP*.15
+ light.light_color=Color("e5d5ad");light.light_energy=.24
+ light.omni_range=3.0;light.omni_attenuation=1.35;light.light_cull_mask=16;light.shadow_enabled=false
+ h.add_child(light)
+ # Painted conduit and simple landing switch plate, no gameplay on stairs.
+ h._pipe(Vector3(-1.796,2.47,6.55),Vector3(-1.796,1.36,6.55),.012,m.landing_trim)
+ h._box(Vector3(-1.793,1.31,6.55),Vector3(.036,.105,.08),m.landing_trim,.009)
+
 static func _entrance_door(h:Node3D)->void:
  var m:Dictionary=h.mats
  var x:float=DOOR_CENTER.x
- # Door has three distinct layers: masonry, frame, and the hinged leaf.
+ # Robust painted frame and interior trim, unlike the light bedroom leaves.
  for dx in [-.50,.50]:
-  h._box(Vector3(x+dx,1.09,5.58),Vector3(.115,2.17,.23),m.wood_dark,.012)
-  h._box(Vector3(x+dx,1.09,5.455),Vector3(.132,2.17,.055),m.wood_light,.010)
- h._box(Vector3(x,2.17,5.58),Vector3(1.13,.14,.23),m.wood_dark,.012)
+  h._box(Vector3(x+dx,1.09,5.58),Vector3(.115,2.17,.23),m.entrance_frame,.012)
+  h._box(Vector3(x+dx,1.09,5.455),Vector3(.132,2.17,.055),m.wood_dark,.010)
+ h._box(Vector3(x,2.17,5.58),Vector3(1.13,.14,.23),m.entrance_frame,.012)
  h._box(Vector3(x,.028,5.60),Vector3(1.04,.049,.26),m.wood_dark,.007)
- # Small actual recessed stair-landing beyond the leaf during exit tween.
- h._box(Vector3(x,-.075,5.99),Vector3(1.26,.15,.87),m.entry_tile[0],.006)
- h._box(Vector3(x,2.645,5.99),Vector3(1.26,.12,.87),m.ceiling,.008)
- h._box(Vector3(x,1.32,6.42),Vector3(1.26,2.64,.12),m.entry_plaster,.007)
- for dx in [-.62,.62]:
-  h._box(Vector3(x+dx,1.32,5.99),Vector3(.12,2.64,.87),m.entry_plaster,.007)
+ h._box(Vector3(x,.056,5.60),Vector3(.96,.016,.112),m.entrance_lock,.004)
+ for dx in [-.38,-.16,.16,.38]:
+  h._cyl(Vector3(x+dx,.066,5.60),.009,.006,m.bronze)
+ _landing(h)
  h.door_pivot=Node3D.new()
+ h.door_pivot.name="EntranceDoorHinge"
  h.door_pivot.position=Vector3(x-.43,0,5.54)
  h.add_child(h.door_pivot)
  var d:Node3D=h.door_pivot
- h._box(Vector3(.43,1.06,0),Vector3(.86,2.10,.087),m.wood_dark,.025,Vector3.ZERO,d)
+ h._box(Vector3(.43,1.06,0),Vector3(.86,2.10,.087),m.entrance_frame,.02,Vector3.ZERO,d)
+ # Interior dark padded leatherette, metal upholstery studs on the welt.
+ h._box(Vector3(.43,1.06,-.060),Vector3(.79,2.00,.051),m.entrance_seam,.031,Vector3.ZERO,d)
+ h._box(Vector3(.43,1.06,-.092),Vector3(.70,1.91,.042),m.entrance_upholstery,.020,Vector3.ZERO,d)
+ for sx in [.069,.791]:
+  for y in [.16,.55,.94,1.33,1.72,1.97]:
+   h._cyl(Vector3(sx,y,-.101),.012,.013,m.gold,Vector3(PI*.5,0,0),-1.,d)
+ for y in [.10,2.02]:
+  for sx in [.22,.43,.65]:
+   h._cyl(Vector3(sx,y,-.102),.012,.013,m.gold,Vector3(PI*.5,0,0),-1.,d)
+ # Outside flat painted surface, distinct from the soft upholstery.
+ h._box(Vector3(.43,1.06,.051),Vector3(.79,2.0,.030),m.entrance_outer,.015,Vector3.ZERO,d)
+ # Real handle, rim lock and cylinder on both accessible sides.
  for face in [-1.,1.]:
-  h._box(Vector3(.43,1.14,face*.049),Vector3(.725,1.89,.030),m.wood,.018,Vector3.ZERO,d)
-  for y in [.53,1.58]:
-   h._box(Vector3(.43,y,face*.069),Vector3(.61,.73,.027),m.wood_dark,.011,Vector3.ZERO,d)
-   h._box(Vector3(.43,y,face*.082),Vector3(.53,.65,.025),m.wood_light,.015,Vector3.ZERO,d)
-  h._box(Vector3(.735,1.08,face*.061),Vector3(.084,.21,.036),m.bronze,.013,Vector3.ZERO,d)
-  h._cyl(Vector3(.735,1.09,face*.12),.027,.073,m.gold,Vector3(PI*.5,0,0),-1.,d)
-  h._box(Vector3(.65,1.09,face*.16),Vector3(.18,.039,.037),m.gold,.013,Vector3.ZERO,d)
-  h._cyl(Vector3(.735,.997,face*.084),.018,.012,m.dark,Vector3(PI*.5,0,0),-1.,d)
-  h._cyl(Vector3(.43,1.62,face*.103),.024,.016,m.gold,Vector3(PI*.5,0,0),-1.,d)
-  h._cyl(Vector3(.43,1.62,face*.118),.013,.018,m.glass,Vector3(PI*.5,0,0),-1.,d)
- for y in [.34,1.74]:
-  h._cyl(Vector3(.01,y,-.041),.021,.17,m.bronze,Vector3.ZERO,-1.,d)
- h._floor_proxy(Vector3(x,1.06,5.54),Vector3(.88,2.14,.12))
+  var at:float=-.116 if face<0. else .080
+  h._box(Vector3(.735,1.10,at),Vector3(.117,.235,.040),m.entrance_lock,.013,Vector3.ZERO,d)
+  h._cyl(Vector3(.735,1.12,at+face*.042),.028,.065,m.bronze,Vector3(PI*.5,0,0),-1.,d)
+  h._box(Vector3(.654,1.12,at+face*.078),Vector3(.18,.039,.037),m.bronze,.012,Vector3.ZERO,d)
+  h._cyl(Vector3(.735,1.015,at+face*.028),.025,.016,m.gold,Vector3(PI*.5,0,0),-1.,d)
+  h._box(Vector3(.735,1.015,at+face*.038),Vector3(.009,.027,.014),m.dark,.003,Vector3.ZERO,d)
+  # Optical peephole: brass flange and tiny dark glass lens, no floating dot.
+  h._cyl(Vector3(.43,1.61,at),.026,.028,m.bronze,Vector3(PI*.5,0,0),-1.,d)
+  h._cyl(Vector3(.43,1.61,at+face*.020),.014,.016,m.dark,Vector3(PI*.5,0,0),-1.,d)
+ h._box(Vector3(.718,1.36,-.122),Vector3(.118,.108,.056),m.entrance_lock,.008,Vector3.ZERO,d)
+ h._cyl(Vector3(.718,1.36,-.158),.026,.028,m.bronze,Vector3(PI*.5,0,0),-1.,d)
+ h._box(Vector3(.718,1.36,-.182),Vector3(.065,.027,.018),m.bronze,.007,Vector3(0,0,.2),d)
+ for y in [.33,1.74]:
+  h._cyl(Vector3(.008,y,.010),.022,.18,m.entrance_lock,Vector3.ZERO,-1.,d)
+ # The collision proxy is carried by the hinge. During departure the FPS
+ # controller is locked, but the physical door still really rotates.
+ var collider=AnimatableBody3D.new()
+ collider.name="EntranceLeafCollision"
+ collider.collision_layer=h.LAYER;collider.collision_mask=0;collider.sync_to_physics=false
+ collider.position=Vector3(.43,1.06,0)
+ var shape=CollisionShape3D.new();var cube=BoxShape3D.new();cube.size=Vector3(.88,2.14,.12)
+ shape.shape=cube;collider.add_child(shape);d.add_child(collider)
 
 static func _contact(h:Node3D)->void:
  # Shared contact shader keeps the shoe cabinet seated without costly shadows.

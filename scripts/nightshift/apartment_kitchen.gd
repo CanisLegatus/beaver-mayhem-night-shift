@@ -110,8 +110,8 @@ static func _shell(h:Node3D,m:Dictionary)->void:
  h._box(Vector3(3.375,-.0525,3.84),Vector3(3.49,.145,3.70),m.kitchen_lino,.006)
  h._floor_proxy(Vector3(3.375,-.0525,3.84),Vector3(3.49,.145,3.70))
  h._box(Vector3(3.375,2.695,3.84),Vector3(3.59,.115,3.78),m.ceiling,.008)
- _wall(h,Vector3(5.16,1.32,3.840),Vector3(.12,2.64,3.74),m.kitchen_wall)
- _wall(h,Vector3(3.375,1.32,5.71),Vector3(3.70,2.64,.12),m.kitchen_wall)
+ h._partition_wall(Vector3(5.16,1.32,3.840),Vector3(.12,2.64,3.74),Vector3.LEFT,m.kitchen_wall)
+ h._partition_wall(Vector3(3.375,1.32,5.71),Vector3(3.70,2.64,.12),Vector3.FORWARD,m.kitchen_wall)
  # West door clear width 1.0 m, height 2.12 m; the corridor owns no duplicate wall.
  _wall(h,Vector3(1.59,1.32,2.44),Vector3(.12,2.64,.82),m.kitchen_wall)
  _wall(h,Vector3(1.59,1.32,4.75),Vector3(.12,2.64,1.80),m.kitchen_wall)
@@ -122,11 +122,11 @@ static func _shell(h:Node3D,m:Dictionary)->void:
  h._box(Vector3(1.59,2.13,3.35),Vector3(.23,.095,1.115),m.wood_light,.012)
  h._box(Vector3(1.59,.026,3.35),Vector3(.30,.024,.98),m.wood_dark,.003)
  # Front-facing sash opening x3.16..4.48, y1.02..2.16.
- _wall(h,Vector3(2.76,1.32,1.96),Vector3(.80,2.64,.14),m.kitchen_wall) # bedroom south wall owns x<=2.36
+ h._partition_wall(Vector3(2.76,1.32,1.96),Vector3(.80,2.64,.14),Vector3.BACK,m.kitchen_wall) # bedroom south wall owns x<=2.36
  h._box(Vector3(2.005,1.32,2.038),Vector3(.71,2.64,.015),m.kitchen_wall,.002) # kitchen-facing wallpaper, no collision duplicate
- _wall(h,Vector3(4.79,1.32,1.96),Vector3(.62,2.64,.14),m.kitchen_wall)
- _wall(h,Vector3(3.82,.51,1.96),Vector3(1.32,1.02,.14),m.kitchen_wall)
- _wall(h,Vector3(3.82,2.40,1.96),Vector3(1.32,.48,.14),m.kitchen_wall)
+ h._partition_wall(Vector3(4.79,1.32,1.96),Vector3(.62,2.64,.14),Vector3.BACK,m.kitchen_wall)
+ h._partition_wall(Vector3(3.82,.51,1.96),Vector3(1.32,1.02,.14),Vector3.BACK,m.kitchen_wall)
+ h._partition_wall(Vector3(3.82,2.40,1.96),Vector3(1.32,.48,.14),Vector3.BACK,m.kitchen_wall)
  # Skirting, painted dado and ceiling mouldings.
  h._box(Vector3(5.085,.077,3.84),Vector3(.041,.114,3.59),m.wood_dark,.008)
  h._box(Vector3(3.375,.077,5.637),Vector3(3.43,.114,.041),m.wood_dark,.008)

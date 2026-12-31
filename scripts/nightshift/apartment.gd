@@ -480,6 +480,6 @@ func _leave()->void:
  p.bus=&"SFX";p.stream=DOOR;p.volume_db=-14.
  p.position=Art.DOOR_CENTER;space.add_child(p);p.play()
  door_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
- door_tween.tween_property(art.door_pivot,"rotation:y",-1.32,.56)
- door_tween.tween_interval(.12)
+ door_tween.tween_property(art.door_pivot,"rotation:y",Art.EXIT_OPEN_ANGLE,.46)
+ door_tween.tween_interval(.22)
  door_tween.tween_callback(func():exit_requested.emit())
