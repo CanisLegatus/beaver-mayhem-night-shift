@@ -117,6 +117,9 @@ var card_games:Dictionary=CardStore.fresh()
 var card_game_host:Control
 var card_book_board:Node
 var company_cell:Node3D
+var desk_periodicals:Node3D
+var desk_reader:Control
+var desk_read_key:=""
 var kit_deck_props:Dictionary={}
 var legacy_deal_kit:=""
 var intellectual_venue:Node
@@ -296,6 +299,10 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
     cozy.mark_room(supply.props.get(name))
   head_look=preload("res://scripts/jobs/guard_free_look.gd").new();add_child(head_look);head_look.setup(self)
   _setup_flashlight()
+  if night.has("campaign") and is_instance_valid(card_book_board) and card_book_board.has_method("book_reading"):
+   var publication:=maxi(1,int(card_book_board.get("serial"))) if "serial" in card_book_board else 1
+   desk_periodicals=preload("res://scripts/nightshift/desk_periodicals.gd").new();desk_periodicals.name="GuardDeskPeriodicals"
+   space.add_child(desk_periodicals);desk_periodicals.setup(self,int(night.campaign.get("day",1)),publication)
   preload("res://scripts/nightshift/art/environment/environment_art.gd").mount(self)
   # The wall provides player collision. Tiny panel hardware is not a walking
   # obstacle and must not add dense bevel/label trimeshes to the aisle.
@@ -360,6 +367,8 @@ func check_in()->bool:
 func guard_overlay_open()->bool:return is_instance_valid(guard_overlay)
 
 func close_guard_overlay()->bool:
+ if has_open_periodicals():
+  desk_reader.close_reader();return true
  if not is_instance_valid(guard_overlay):return false
  if is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.host) or is_instance_valid(intellectual_venue.book_reader) or intellectual_venue.book_only):intellectual_venue.close()
  if is_instance_valid(card_game_host):
@@ -379,6 +388,46 @@ func close_guard_overlay()->bool:
  if was_receipt:_set_notice("Расчёт получен. Выход через калитку.",AQUA)
  _refresh_watch()
  return true
+
+func has_open_periodicals()->bool:return is_instance_valid(desk_reader)
+
+func open_desk_periodical(key:String)->bool:
+ if not is_instance_valid(desk_periodicals) or has_open_periodicals() or guard_overlay_open() or minigame_interactive() or view_in_motion or _guard_asleep() or night.finished:return false
+ if salt.aimed or coffee_view or coffee_discard_view or diagnostic_view or (is_instance_valid(supply) and supply.open_now()):return false
+ if not is_instance_valid(head_look) or head_look.tool!=key:return false
+ if is_instance_valid(head_look.walk) and head_look.walk.outdoor:return false
+ if not is_instance_valid(card_book_board) or not card_book_board.has_method("book_reading"):return false
+ var edition:Dictionary=desk_periodicals.edition(key)
+ if edition.is_empty():return false
+ var progress:Dictionary=card_book_board.book_reading()
+ var mark:=int(progress.get("books",{}).get(str(edition.id),{}).get("page",0))
+ desk_reader=preload("res://scripts/books/portable_reader.gd").new();desk_reader.name="GuardDeskReading"
+ desk_reader.effects_muted=sound.muted if is_instance_valid(sound) and "muted" in sound else AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX"))
+ desk_reader.setup(str(edition.id),str(edition.title),edition.pages,mark,progress,edition.style)
+ desk_reader.progress_changed.connect(func(value:Dictionary):if is_instance_valid(card_book_board):card_book_board.book_write_reading(value))
+ desk_reader.closed.connect(_close_desk_periodical)
+ desk_read_key=key;desk_periodicals.set_held(key,true)
+ # The same guard overlay blocks movement/other gameplay buttons. The
+ # shift clock and all its world sounds still advance uninterrupted.
+ _make_guard_overlay("desk_reading",Rect2(Vector2.ZERO,S),GOLD)
+ guard_overlay.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+ guard_overlay.z_index=120
+ guard_overlay.add_child(desk_reader);desk_reader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ if is_instance_valid(head_look.walk):head_look.walk.reset_input()
+ head_look.pointer=-2
+ down.clear();head_look.refresh()
+ return true
+
+func _close_desk_periodical(_page:int)->void:
+ var panel:=guard_overlay
+ desk_reader=null;guard_overlay=null;guard_overlay_kind=""
+ if is_instance_valid(desk_periodicals):desk_periodicals.set_held(desk_read_key,false)
+ desk_read_key=""
+ if is_instance_valid(panel):
+  remove_child(panel);panel.queue_free()
+ _refresh_watch()
+ if is_instance_valid(head_look):head_look.refresh()
+ if is_instance_valid(card_book_board) and card_book_board.has_method("save_local"):card_book_board.save_local()
 
 func _make_guard_overlay(kind:String,at:Rect2,tint:Color)->void:
  guard_overlay=Panel.new();guard_overlay.name="Guard"+kind.capitalize()
@@ -926,6 +975,7 @@ func _pick(screen_at:Vector2)->Vector2i:
  return row
 
 func _table_input(event:InputEvent)->void:
+ if has_open_periodicals():table_hit.accept_event();return
  if is_instance_valid(intellectual_venue) and (is_instance_valid(intellectual_venue.host) or is_instance_valid(intellectual_venue.book_reader)):
   intellectual_venue.input(event);table_hit.accept_event();return
  if is_instance_valid(card_game_host):

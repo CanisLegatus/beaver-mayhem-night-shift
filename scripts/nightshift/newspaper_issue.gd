@@ -127,4 +127,4 @@ static func issue(day:int,serial:int)->Dictionary:
   if index==edition.size()-1 and n>2:
    article.text=str(article.text)+"\n\n"+FOLLOW_UP[posmod(n-3,FOLLOW_UP.size())]
   pages.append(article)
- return {"id":PREFIX+str(n),"day":d,"serial":n,"title":TITLE,"issue":issue_line,"pages":pages,"style":{"paper":true,"leather":"#e6ddc2","accent":"#32302b","mark":"№ %03d"%n,"subtitle":"РАЙОННЫЙ ВЕЧЕРНИЙ ВЫПУСК"}}
+ return {"id":PREFIX+str(n),"day":d,"serial":n,"title":TITLE,"issue":issue_line,"pages":pages,"style":{"paper":true,"newspaper":true,"leather":"#e6ddc2","accent":"#32302b","mark":"№ %03d"%n,"subtitle":"РАЙОННЫЙ ВЕЧЕРНИЙ ВЫПУСК"}}

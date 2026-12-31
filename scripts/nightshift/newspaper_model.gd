@@ -22,8 +22,11 @@ func setup(value:Dictionary)->void:
  if issue.get("pages",[]).is_empty():return
  var first:Dictionary=issue.pages[0]
  var record={"title":str(first.get("headline","")),"chapter":"legacy","page":0,"content":first}
- var pages:Array=Layout.paginate(record,36,PRINT_W,PRINT_H,38,930)
- front_data=pages.front() if not pages.is_empty() else {}
+ if bool(issue.get("style",{}).get("notebook",false)):
+  front_data={}
+ else:
+  var pages:Array=Layout.paginate(record,36,PRINT_W,PRINT_H,38,930)
+  front_data=pages.front() if not pages.is_empty() else {}
  canvas.queue_redraw()
  print_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
@@ -50,7 +53,8 @@ func _build()->void:
  canvas.draw.connect(_draw_front)
  # Four offset paper leaves form one folded newspaper; the curved page
  # creases and fore-edge remain physical geometry in the apartment.
- var edge_colors=[Color("#b9af91"),Color("#e2dbc4"),Color("#c8bfa5"),Color("#e0d7bc")]
+ var notebook:=bool(issue.get("style",{}).get("notebook",false))
+ var edge_colors=[Color("#435147"),Color("#d7cdb5"),Color("#e7e0ca"),Color("#d4cbb4")] if notebook else [Color("#b9af91"),Color("#e2dbc4"),Color("#c8bfa5"),Color("#e0d7bc")]
  for i in 4:
   var offset=Vector2((float(i)-1.5)*.0015,float(i%2)*.002)
   _sheet(.0015*float(i),offset,_paper_material(edge_colors[i]),false)
@@ -105,6 +109,18 @@ func _edge_lip(z:float)->void:
  edge.material_override=_paper_material(Color("#b6ac8f"));add_child(edge)
 
 func _draw_front()->void:
+ if bool(issue.get("style",{}).get("notebook",false)):
+  canvas.draw_rect(Rect2(0,0,PRINT_W,PRINT_H),Color("#46574b"))
+  canvas.draw_rect(Rect2(80,115,PRINT_W-160,PRINT_H-230),Color("#c5b89a"),false,5.)
+  canvas.draw_rect(Rect2(128,260,PRINT_W-256,280),Color("#ded1b1"))
+  canvas.draw_rect(Rect2(137,269,PRINT_W-274,262),Color("#978568"),false,2.)
+  var hand:=FontVariation.new();hand.base_font=ThemeDB.fallback_font
+  hand.variation_transform=Transform2D(Vector2(1.,0.),Vector2(-.16,1.),Vector2.ZERO)
+  var ink:=Color("#263b54")
+  canvas.draw_string(hand,Vector2(182,350),"БЛОКНОТ",HORIZONTAL_ALIGNMENT_LEFT,-1,62,ink)
+  canvas.draw_string(hand,Vector2(182,435),"ПЕРЕСМЕНКИ",HORIZONTAL_ALIGNMENT_LEFT,-1,53,ink)
+  canvas.draw_string(hand,Vector2(182,500),"КПП • Палыч",HORIZONTAL_ALIGNMENT_LEFT,-1,34,ink)
+  return
  canvas.draw_rect(Rect2(0,0,PRINT_W,PRINT_H),Color("#e9e1c9"))
  canvas.draw_rect(Rect2(16,16,PRINT_W-32,PRINT_H-32),Color("#aca087"),false,1.8)
  var f:Font=preload("res://assets/ui/front_menu/menu-text.ttf")

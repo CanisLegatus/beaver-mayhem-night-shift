@@ -350,7 +350,8 @@ func _targets(picking:=false)->Dictionary:
  # insertion order for overlapping targets (first equal score wins).
  if not omit_interior:
   if not t.dog_view or moving:result["desk" if not moving else "table_solo"]=[t.board_world(Vector3(0.,.85,0.)),.32]
-  if is_instance_valid(t.company_cell) and is_instance_valid(t.card_book_board) and t.card_book_board.has_method("campaign_loan_record") and t.card_book_board.campaign_loan_record().get("location","")=="company":result["company_loan"]=[t.company_cell.target_position(),.24]
+  if is_instance_valid(t.company_cell) and is_instance_valid(t.card_book_board) and t.card_book_board.has_method("campaign_loan_record") :result["company_loan"]=[t.company_cell.target_position(),.24]
+  if is_instance_valid(t.desk_periodicals):result.merge(t.desk_periodicals.target_rows())
   result["kettle"]=[Tea.KETTLE+Vector3.UP*.15,.095]
   result["cup"]=[Tea.CUP+Vector3.UP*.05,.075]
   result["dog_cards"]=[DurakTray.SURFACE,.175]
@@ -445,14 +446,15 @@ func _campaign_phone_action()->bool:
  if t.has_meta("campaign_phone_busy"):return true
  var incoming:=str(state.get("phase",""))=="ringing"
  var reporting:=bool(state.get("due_report",false))
- if not incoming and not reporting:return false
+ var repeating:=bool(state.get("safe_repeat",false))
+ if not incoming and not reporting and not repeating:return false
  if not _campaign_phone_reachable():return true
  var host:Variant=t.get("card_book_board")
- var action:="campaign_answer_phone" if incoming else "campaign_report"
+ var action:="campaign_answer_phone" if incoming else ("campaign_report" if reporting else "campaign_repeat_code")
  if host.has_method(action) and bool(host.call(action)):
   # Lock the shared receiver immediately: a second tap between the HUD's
   # updates cannot skip the assignment and report on the same handset.
-  t.set_meta("campaign_phone_pending","answer" if incoming else "report")
+  t.set_meta("campaign_phone_pending","answer" if incoming else ("report" if reporting else "repeat"))
   t.set_meta("campaign_phone_busy",true)
   refresh()
  return true
@@ -476,10 +478,11 @@ func _activate()->void:
    refresh()
   return
  if tool=="company_loan":
-  if is_instance_valid(t.company_cell) and is_instance_valid(t.card_book_board) and t.card_book_board.campaign_pickup_loan():
-   t.company_cell.refresh();t._set_notice("Комплект получен. Положите его на стол.",t.AQUA)
-   refresh()
+  if is_instance_valid(t.company_cell) and is_instance_valid(t.card_book_board):
+   t.card_book_board.campaign_safe_action();refresh()
   return
+ if tool in ["newspaper","handover"]:
+  t.open_desk_periodical(tool);return
  if tool=="table_solo":t.open_table_kit("solo");return
  if tool=="dog_cards":t.open_table_kit("multi");return
  if tool=="chair":
@@ -538,6 +541,8 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if tool=="company_loan" and secondary.text=="Закрыть сейф":
+  t.card_book_board.campaign_safe_close();refresh();return
  if secondary.text=="Забрать" and tool in ["table_solo","deal","desk","dog_cards"]:
   t.take_table_kit("multi" if tool=="dog_cards" else "solo");return
  if tool=="phone" and secondary.text=="Заказать":
@@ -578,6 +583,7 @@ func _alternate()->void:
 
 const CONTEXT_TEXT:Dictionary[String,String]={
  "chair":"Сесть","stand":"Встать","deal":"Новый расклад","desk":"К столу","table_solo":"Разложить игру","company_loan":"Взять задание","card_library":"Карточная библиотека",
+ "newspaper":"Читать газету","handover":"Читать блокнот",
  "clock":"Посмотреть на часы","lever":"Освещение со щита","diagnostic":"Осмотреть щиток",
  "phone":"Заказать","water":"Проверить воду","tea":"Проверить чай","food":"Проверить корм",
  "ammo":"Проверить патроны","battery":"Аккумуляторы","radio":"Осмотреть рацию"
@@ -658,6 +664,9 @@ func refresh()->void:
  if tool=="int_workbench":caption="Продолжить игру"
  if tool=="int_place":caption="Разложить игру"
  var alternate:Variant=null
+ if tool=="company_loan" and is_instance_valid(t.card_book_board):
+  caption=t.card_book_board.campaign_safe_caption()
+  if t.card_book_board.campaign_safe_open() and not t.card_book_board.campaign_has_loan():alternate="Закрыть сейф"
  if tool.begins_with("int_slot_") and is_instance_valid(t.intellectual_venue):
   caption="Убрать игру" if t.intellectual_venue.can_return_at(tool) else "Взять: "+t.intellectual_venue.title_for(tool)
   if not t.intellectual_venue.title_for(tool).is_empty():alternate="Учебник"
@@ -707,6 +716,8 @@ func refresh()->void:
    caption="Снять трубку";alternate=null
   elif bool(state.get("due_report",false)):
    caption="Отзвониться";alternate="Заказать"
+  elif bool(state.get("safe_repeat",false)):
+   caption="Уточнить код";alternate="Заказать"
  if waiting:
   if not tool.begins_with("int_slot_"):alternate=null
   if tool in NO_CHECKIN_CONTEXT or (tool=="dog" and not moving):caption="Начните смену!"

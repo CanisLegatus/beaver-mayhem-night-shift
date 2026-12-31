@@ -2,6 +2,7 @@ extends RefCounted
 const Books=preload("res://scripts/books/catalog.gd")
 const Store=preload("res://scripts/intellectual/shared/store.gd")
 const NEWSPAPER_PREFIX="ns.newspaper."
+const HANDOVER_PREFIX="ns.handover."
 const NEWSPAPER_PROGRESS_LIMIT:=8
 var book_marks:Dictionary={}
 var intellectual_games:Dictionary=Store.fresh()
@@ -82,8 +83,9 @@ func owns_card_book(id:String)->bool:return owns_book(Books.item_for_card(id))
 func card_book_progress()->Dictionary:return reading.duplicate(true)
 static func _newspaper_id(id:Variant)->bool:
  if not id is String:return false
- if not id.begins_with(NEWSPAPER_PREFIX):return false
- var number:String=id.substr(NEWSPAPER_PREFIX.length())
+ var prefix:=NEWSPAPER_PREFIX if id.begins_with(NEWSPAPER_PREFIX) else HANDOVER_PREFIX if id.begins_with(HANDOVER_PREFIX) else ""
+ if prefix.is_empty():return false
+ var number:String=id.substr(prefix.length())
  if number.is_empty() or number.length()>9 or not number.is_valid_int():return false
  var serial:=int(number)
  return serial>=1 and serial<=100000000 and str(serial)==number
@@ -105,11 +107,12 @@ func set_card_book_progress(value:Variant)->void:
     if mark is String and mark.length()<=160 and not mark in marks and marks.size()<1000:marks.append(mark)
   old[id]={"chapter":chapter,"page":page,"sub":clampi(int(r.get("sub",0)),0,10000),"marks":marks}
  # Bound only ephemeral daily-issue bookmarks; never prune regular books.
- var newspapers:Array=[]
- for id in old:
-  if _newspaper_id(id):newspapers.append(id)
- newspapers.sort_custom(func(a,b):return int(str(a).substr(NEWSPAPER_PREFIX.length()))>int(str(b).substr(NEWSPAPER_PREFIX.length())))
- for i in range(NEWSPAPER_PROGRESS_LIMIT,newspapers.size()):old.erase(newspapers[i])
+ for prefix:String in [NEWSPAPER_PREFIX,HANDOVER_PREFIX]:
+  var periodicals:Array=[]
+  for id in old:
+   if _newspaper_id(id) and id.begins_with(prefix):periodicals.append(id)
+  periodicals.sort_custom(func(a,b):return int(str(a).substr(prefix.length()))>int(str(b).substr(prefix.length())))
+  for i in range(NEWSPAPER_PROGRESS_LIMIT,periodicals.size()):old.erase(periodicals[i])
  reading={"font_px":clampi(int(value.get("font_px",reading.get("font_px",20))),14,32),"books":old}
 
 func snapshot()->Dictionary:

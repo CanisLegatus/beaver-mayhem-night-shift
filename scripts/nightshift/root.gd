@@ -22,6 +22,9 @@ var money:=250
 var serial:=0
 var completed:=0
 var campaign_day:=1
+var safe_repeat_serial:=0
+var safe_digits:=""
+var safe_display:Label
 var shift:Dictionary={}
 var guard_stock:Dictionary=GuardSupply.fresh()
 var card_games:Dictionary=CardStore.fresh()
@@ -211,8 +214,91 @@ func campaign_status()->Dictionary:
  var issue:=CampaignLoan.record(shift.night,inventory)
  var waiting:bool=not issue.is_empty() and issue.location=="company" and not CampaignLoan.taken(shift.night,inventory)
  status["loan_waiting"]=waiting
- if waiting and status.get("phase")=="assigned":status["subtitle"]=str(status.get("subtitle",""))+" Комплект оставлен в служебной ячейке."
+ status["safe_repeat"]=CampaignLoan.briefed(shift.night) and not CampaignLoan.unlocked(shift.night)
+ var pending:=str(table.get_meta("campaign_phone_pending","")) if is_instance_valid(table) else ""
+ if pending in ["answer","repeat"] and not campaign_phone_subtitle_allowed():
+  status["subtitle"]=""
+  return status
+ if pending=="answer" and waiting:
+  status["code_subtitle"]=true
+  status["subtitle"]=str(status.get("subtitle",""))+" Комплект в сейфе. Код: "+CampaignLoan.code(shift.night)+"."
+ elif pending=="repeat":
+  status["code_subtitle"]=true
+  status["subtitle"]="Повторяю код сейфа: "+CampaignLoan.code(shift.night)+"."
+  status["subtitle_id"]="safe-repeat:%d"%safe_repeat_serial
+ elif status.get("phase")=="assigned" and pending.is_empty():
+  status["subtitle"]=""
  return status
+
+func campaign_phone_subtitle_allowed()->bool:
+ if mode!="shift" or not is_instance_valid(table) or table.guard_overlay_open():return false
+ var head:Variant=table.get("head_look")
+ return is_instance_valid(head) and head._campaign_phone_reachable()
+
+func campaign_repeat_code()->bool:
+ if mode!="shift" or shift.is_empty() or not CampaignLoan.briefed(shift.night) or CampaignLoan.unlocked(shift.night) or not campaign_phone_subtitle_allowed():return false
+ safe_repeat_serial+=1
+ return true
+
+func campaign_safe_open()->bool:
+ return not shift.is_empty() and CampaignLoan.opened(shift.night)
+
+func campaign_safe_caption()->String:
+ if shift.is_empty():return ""
+ if not CampaignLoan.briefed(shift.night):return "Сейф закрыт"
+ if not CampaignLoan.unlocked(shift.night):return "Ввести код"
+ if not CampaignLoan.opened(shift.night):return "Открыть сейф"
+ return "Закрыть сейф" if campaign_has_loan() else "Взять футляр"
+
+func _safe_reachable(require_target:bool=true)->bool:
+ if mode!="shift" or shift.is_empty() or not is_instance_valid(table) or shift.night.finished:return false
+ var cell:Variant=table.get("company_cell")
+ if not is_instance_valid(cell) or not is_instance_valid(table.head_look):return false
+ var head=table.head_look;var walk=head.walk
+ if (require_target and head.tool!="company_loan") or not is_instance_valid(walk) or not walk.active or walk.outdoor:return false
+ var at:Vector3=cell.target_position()
+ return walk.horizontal(walk.body.position,at)<=1.40 and table.camera.global_position.distance_to(at)<=2.0
+
+func campaign_safe_close()->void:
+ if not _safe_reachable() or not campaign_safe_open():return
+ if CampaignLoan.toggle(shift.night):
+  table.company_cell.refresh();table._guard_interaction_audio("repair_close",table.company_cell.target_position(),-12.);_autosave()
+
+func campaign_safe_action()->void:
+ if not _safe_reachable():return
+ if not CampaignLoan.briefed(shift.night):
+  table._set_notice("Код сообщит начальство по телефону.",table.GOLD);return
+ if CampaignLoan.unlocked(shift.night):
+  if campaign_safe_open() and not campaign_has_loan():
+   if campaign_pickup_loan():table._set_notice("Футляр получен. Положите его на стол.",table.AQUA)
+   return
+  if CampaignLoan.toggle(shift.night):
+   table.company_cell.refresh();table._guard_interaction_audio("repair_open" if campaign_safe_open() else "repair_close",table.company_cell.target_position(),-12.);_autosave()
+  return
+ if table.guard_overlay_open():return
+ safe_digits=""
+ table._make_guard_overlay("safe_code",Rect2(338,90,284,390),table.GOLD)
+ table._guard_overlay_label("КОДОВЫЙ ЗАМОК",Rect2(8,8,268,36),20,table.GOLD)
+ safe_display=table._guard_overlay_label("– – – –",Rect2(12,44,260,50),25,table.PAPER)
+ for r in 4:
+  for c in 3:
+   var key:String=["1","2","3","4","5","6","7","8","9","×","0","✓"][r*3+c]
+   table._guard_overlay_button(key,Rect2(20+c*82,100+r*55,76,51),_safe_key.bind(key))
+ table._guard_overlay_button("Отмена",Rect2(20,328,244,48),table.close_guard_overlay)
+ table._refresh_watch()
+
+func _safe_key(key:String)->void:
+ if not _safe_reachable(false) or table.guard_overlay_kind!="safe_code" or not is_instance_valid(safe_display):return
+ table._guard_interaction_audio("button",table.company_cell.target_position(),-15.)
+ if key=="×":safe_digits=""
+ elif key=="✓":
+  if CampaignLoan.unlock(shift.night,safe_digits):
+   safe_digits="";table.close_guard_overlay();table.company_cell.refresh()
+   table._guard_interaction_audio("repair_open",table.company_cell.target_position(),-12.);_autosave()
+   return
+  safe_digits="";safe_display.text="НЕВЕРНЫЙ КОД";return
+ elif safe_digits.length()<4:safe_digits+=key
+ safe_display.text=safe_digits+"–".repeat(4-safe_digits.length())
 
 func campaign_answer_phone()->bool:
  if mode!="shift" or shift.is_empty() or not Campaign.answer(shift.night):return false

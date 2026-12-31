@@ -14,6 +14,9 @@ func check(ok:bool,label:String)->void:
 func watch(day:int)->Dictionary:
  var d:Dictionary=Night.create_shift(0,77+day).night
  d[Campaign.KEY]=Campaign.create(day);return d
+func brief(n:Dictionary)->void:
+ n.checkin.phase="active";n.seconds=4.
+ Campaign.advance(n);Campaign.answer(n)
 func _probe()->void:
  var inv:=Inventory.new();var cards:=CardStore.fresh()
  var own_fifteen:String=inv.grant_game_kit("fifteen",false)
@@ -26,7 +29,17 @@ func _probe()->void:
  check(Loan.record(d1,inv).get("location")=="company" and not Loan.taken(d1,inv),"issued on shelf not bag")
  check(inv.game_kit_ids("fifteen").size()==2,"one personal and one loan fifteens")
  check(Loan.prepare(d1,inv,cards)==id1 and inv.game_kit_ids("fifteen").size()==2,"idempotent mounting")
+ var code1:=Loan.code(d1)
+ check(code1.length()==4 and not Loan.unlock(d1,code1) and not Loan.pickup(d1,inv),"locked before briefing")
+ var locked:Dictionary=bytes_to_var(var_to_bytes(d1))
+ check(Loan.prepare(locked,inv,cards)==id1 and Loan.code(locked)==code1 and not Loan.opened(locked),"locked cold state")
+ brief(d1)
+ check(not Loan.unlock(d1,"0000") and not Loan.opened(d1),"incorrect code stays locked")
+ check(Loan.unlock(d1,code1) and Loan.opened(d1),"correct code opens safe")
+ var unlocked:Dictionary=bytes_to_var(var_to_bytes(d1))
+ check(Loan.prepare(unlocked,inv,cards)==id1 and Loan.opened(unlocked) and Loan.code(unlocked)==code1,"unlocked cold state")
  check(Loan.pickup(d1,inv) and Loan.taken(d1,inv),"actual inventory move")
+ check(Loan.toggle(d1) and not Loan.opened(d1),"close safe after pickup")
  check(not Loan.pickup(d1,inv) and Loan.record(d1,inv).get("location")=="inventory","duplicate pickup rejected")
  check(inv.place_game_kit(id1,"solo") and Loan.record(d1,inv).get("anchor")=="workbench","issued physical puzzle placed")
  var restored:=Inventory.new();restored.restore(inv.snapshot())
@@ -40,14 +53,15 @@ func _probe()->void:
  check(cards.slots.has("guard:kit:%s:solo"%own_cards) and cards.slots.has("guard:multi"),"personal and legacy sessions retained")
  var d2:=watch(2);var id2:=Loan.prepare(d2,inv,cards)
  check(id2!=own_cards and Loan.record(d2,inv).get("deck_size")==104,"one two-deck issue for every solitaire")
- check(Loan.pickup(d2,inv) and inv.place_game_kit(id2,"solo"),"company cards placed")
+ brief(d2)
+ check(Loan.unlock(d2,Loan.code(d2)) and Loan.pickup(d2,inv) and inv.place_game_kit(id2,"solo"),"company cards unlocked and placed")
  cards.slots["guard:kit:%s:solo"%id2]={"loan":true}
  cards.slots["guard:kit:%s:multi"%id2]={"loan":true}
  check(Loan.withdraw(d2,inv,cards) and inv.game_kit(id2).is_empty(),"withdraw card kit")
  check(not cards.slots.has("guard:kit:%s:solo"%id2) and not cards.slots.has("guard:kit:%s:multi"%id2),"only loan session namespaces removed")
  check(cards.slots.has("guard:kit:%s:solo"%own_cards) and cards.slots.has("guard:multi"),"other parties intact")
  var repeat:=watch(2);var id3:=Loan.prepare(repeat,inv,cards)
- check(id3!=id2 and Loan.record(repeat,inv).get("location")=="company","repeat gives new unique kit")
+ check(id3!=id2 and Loan.code(repeat)!=Loan.code(d2) and Loan.record(repeat,inv).get("location")=="company","repeat gives new unique kit/code")
  check(Loan.withdraw(repeat,inv,cards) and inv.game_kit(id3).is_empty(),"untouched shelf loan withdrawn")
  var corrupt:=watch(2)
  corrupt.campaign.loan={"id":own_cards,"game":"cards"}

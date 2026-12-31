@@ -22,6 +22,7 @@ var speech_time:=0.0
 var subtitle_time:=0.0
 var receiver_raised:=false
 var status_age:=0.0
+var code_subtitle:=false
 
 func setup(owner:Control,table:Control)->void:
  host=owner;watch=table
@@ -118,6 +119,11 @@ func _process(dt:float)->void:
  if not host.has_method("campaign_status"):hide();return
  if watch.has_meta("guard_warming") or not watch.is_visible_in_tree():hide();return
  show()
+ # A combination belongs to a physical phone conversation, never to the safe.
+ # Clear the text (not just visibility) before the next rendered frame on exit.
+ if code_subtitle and not bool(host.call("campaign_phone_subtitle_allowed")):
+  code_subtitle=false;subtitle_time=0.;subtitle_text.text="";subtitle_panel.hide()
+  _end_call()
  # Timers use the same paused scene tree as the watch, not wall time.
  subtitle_time=maxf(0.,subtitle_time-dt)
  if voice_delay>=0.:
@@ -156,7 +162,7 @@ func _process(dt:float)->void:
   var done:=bool(state.get("due_report",false))
   var mission_passed:=bool(state.get("mission_passed",false))
   var first:="ЗВОНОК  ·  НАЧАЛЬСТВО" if should_ring else "ДЕНЬ %d  ·  %s  %d/%d"%[int(state.get("day",1)),str(state.get("activity","Задание")),int(state.get("wins",0)),int(state.get("required",1))]
-  var second:="Снимите трубку в сторожке" if should_ring else ("Отзвонитесь начальству" if done else ("Отчёт принят" if mission_passed else ("Комплект оставлен в служебной ячейке." if bool(state.get("loan_waiting",false)) else "")))
+  var second:="Снимите трубку в сторожке" if should_ring else ("Отзвонитесь начальству" if done else ("Отчёт принят" if mission_passed else ("Комплект в сейфе." if bool(state.get("loan_waiting",false)) else "")))
   var tint:=GOLD if should_ring or done else (GREEN if mission_passed else PAPER)
   if objective.text!=first:objective.text=first
   if progress_line.text!=second:progress_line.text=second
@@ -167,18 +173,19 @@ func _process(dt:float)->void:
   subtitle_hand=call_id
   var words:=str(state.get("subtitle",""))
   if not words.is_empty():
+   code_subtitle=bool(state.get("code_subtitle",false))
    subtitle_text.text=words
    subtitle_time=maxf(5.2,float(words.length())*.046)
    # Restored watches can show a recap without making the handset rise
    # wherever the player happened to save. A live answer/report animates.
    var pending:=str(watch.get_meta("campaign_phone_pending",""))
    if not pending.is_empty():
-    _start_call(pending=="report")
+    _start_call(pending in ["report","repeat"])
    elif observed and (last_phase=="ringing" or phase=="reported"):
     _start_call(phase=="reported")
  last_phase=phase
  observed=true
- subtitle_panel.visible=active and subtitle_time>0.
+ subtitle_panel.visible=active and subtitle_time>0. and (not code_subtitle or bool(host.call("campaign_phone_subtitle_allowed")))
  if subtitle_panel.visible:subtitle_panel.modulate.a=clampf(subtitle_time/.35,0.,1.)
 
 func _exit_tree()->void:

@@ -32,7 +32,7 @@ static func _wrap(text:String,font:Font,px:int,width:int)->Array:
 static func paginate(book:Dictionary,index:Array,px:int)->Array:
 	var font=ThemeDB.fallback_font
 	var out=[]
-	var issue:=not index.is_empty() and index.all(func(r):return bool(r.content.get("newspaper",false)))
+	var issue:=not index.is_empty() and index.all(func(r):return bool(r.content.get("newspaper",false)) or bool(r.content.get("notebook",false)))
 	if not issue:
 		var toc={"title":"Оглавление","chapter":"__toc","local":0,"sub":0,"rows":[]}
 		for ch in book.chapters:
@@ -48,8 +48,10 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 			if news!=null and news.has_method("paginate"):
 				var printed:Variant=news.paginate(record,px,W,H,M,END)
 				if printed is Array and not printed.is_empty():out.append_array(printed);continue
+		var notebook:=bool(record.content.get("notebook",false))
+		var heading:=str(record.content.get("heading",record.title)) if notebook else str(record.title)
 		var rows=[]
-		for line in _wrap(str(record.content.text),font,px,W-M*2):rows.append({"kind":"text","text":line,"px":px,"height":step})
+		for line in _wrap(str(record.content.text),font,px,W-M*2-(36 if notebook else 0)):rows.append({"kind":"text","text":line,"px":px,"height":step})
 		for ex in record.content.get("examples",[]):
 			for line in _wrap(str(ex.title),font,px,W-M*2):rows.append({"kind":"heading","text":line,"px":px,"height":step})
 			for zone in ex.zones:
@@ -69,10 +71,10 @@ static func paginate(book:Dictionary,index:Array,px:int)->Array:
 		var picture=str(record.content.get("illustration",""))
 		if not picture.is_empty() and ResourceLoader.exists(picture):
 			rows.append({"kind":"image","path":picture,"height":436})
-		var title_lines=_wrap(str(record.title),font,px+5,W-M*2)
+		var title_lines=_wrap(heading,font,px+5,W-M*2)
 		var room=END-120-title_lines.size()*(px+11)
 		var used=0;var sub=0
-		var page={"title":record.title,"chapter":record.chapter,"local":record.page,"sub":sub,"rows":[]}
+		var page={"title":heading,"chapter":record.chapter,"local":record.page,"sub":sub,"rows":[],"notebook":notebook}
 		for row in rows:
 			if used+int(row.height)>room and not page.rows.is_empty():
 				out.append(page);sub+=1;used=0;page={"title":record.title,"chapter":record.chapter,"local":record.page,"sub":sub,"rows":[]}
@@ -101,7 +103,7 @@ var links=[]
 func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)->void:
 	for child in get_children():remove_child(child);child.queue_free()
 	data=p;number=n;count=total;title=book_title;font_px=px;marked=has_mark;links=[]
-	if bool(data.get("newspaper",false)):
+	if bool(data.get("newspaper",false)) or bool(data.get("notebook",false)):
 		queue_redraw();return
 	var y=_body_start()
 	for row in data.get("rows",[]):
@@ -121,8 +123,46 @@ func paint(p:Dictionary,n:int,total:int,book_title:String,px:int,has_mark:bool)-
 		y+=row.height
 	queue_redraw()
 func _body_start()->int:return 96+_wrap(str(data.get("title","")),ThemeDB.fallback_font,font_px+5,W-M*2).size()*(font_px+11)
+func _draw_notebook(f:Font)->void:
+	var hand:=FontVariation.new();hand.base_font=f
+	hand.variation_transform=Transform2D(Vector2(1.,0.),Vector2(-.16,1.),Vector2.ZERO)
+	var ink:=Color("#263b54")
+	if cover_only:
+		draw_rect(Rect2(0,0,W,H),Color("#46574b"))
+		draw_rect(Rect2(80,115,W-160,H-230),Color("#c5b89a"),false,5.)
+		draw_rect(Rect2(128,260,W-256,280),Color("#ded1b1"))
+		draw_rect(Rect2(137,269,W-274,262),Color("#978568"),false,2.)
+		draw_string(hand,Vector2(185,350),"БЛОКНОТ",HORIZONTAL_ALIGNMENT_LEFT,-1,62,ink)
+		draw_string(hand,Vector2(185,435),"ПЕРЕСМЕНКИ",HORIZONTAL_ALIGNMENT_LEFT,-1,53,ink)
+		draw_string(hand,Vector2(185,500),"КПП • Палыч",HORIZONTAL_ALIGNMENT_LEFT,-1,34,ink)
+		return
+	draw_rect(Rect2(0,0,W,H),Color("#efe8d2"))
+	draw_line(Vector2(34,80),Vector2(34,948),Color("#b87972"),2.)
+	var y:=96
+	for line in _wrap(str(data.get("title","")),f,font_px+5,W-M*2):
+		draw_string(hand,Vector2(M+8,y+font_px),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px+5,ink);y+=font_px+11
+	var step:=font_px+10
+	var rule:=y+font_px+7
+	while rule<940:
+		draw_line(Vector2(26,rule),Vector2(W-23,rule),Color("#a8b7b3"),1.2)
+		rule+=step
+	for row in data.get("rows",[]):
+		draw_string(hand,Vector2(M+8,y+int(row.px)),row.text,HORIZONTAL_ALIGNMENT_LEFT,-1,row.px,ink);y+=int(row.height)
 func _draw():
-	draw_rect(Rect2(0,0,W,H),Color("#f0eee3"))
+	if bool(data.get("notebook",false)):
+		var notebook_font:Font=ThemeDB.fallback_font
+		_draw_notebook(notebook_font)
+		if not cover_only:
+			draw_string(notebook_font,Vector2(M,62),"‹ К началу",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
+			draw_string(notebook_font,Vector2(W-270,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
+			draw_line(Vector2(M,958),Vector2(W-M,958),Color("#a8b7b3"))
+			draw_string(notebook_font,Vector2(M,994),"%d / %d"%[number+1,count],HORIZONTAL_ALIGNMENT_LEFT,-1,26,INK)
+			draw_string(notebook_font,Vector2(W-290,994),"А−",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
+			draw_string(notebook_font,Vector2(W-174,994),"А+",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
+			draw_string(notebook_font,Vector2(W-72,994),"★" if marked else "☆",HORIZONTAL_ALIGNMENT_LEFT,-1,35,ACC)
+		return
+	var newsprint:=bool(data.get("newspaper",false))
+	draw_rect(Rect2(0,0,W,H),Color("#e9e1c9") if newsprint else Color("#f0eee3"))
 	for i in 12:
 		var alpha:=.022*(1.-float(i)/12.)
 		draw_line(Vector2(0,i),Vector2(W,i),Color(.35,.25,.13,alpha))
@@ -134,7 +174,7 @@ func _draw():
 			var shade:=.13*pow(1.-float(i)/32.,2.)
 			var x:=W-1-i if number%2==0 else i
 			draw_line(Vector2(x,0),Vector2(x,H),Color(.29,.21,.11,shade))
-	draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
+	if not newsprint:draw_rect(Rect2(25,24,W-50,H-48),Color("#cdbb94"),false,1.3)
 	var f=ThemeDB.fallback_font
 	if not cover_only:draw_string(f,Vector2(M,62),"‹ На первую полосу" if bool(data.get("newspaper",false)) else "‹ Оглавление",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)
 	if not cover_only:draw_string(f,Vector2(W-270,62),"К закладке ›",HORIZONTAL_ALIGNMENT_LEFT,-1,30,ACC)

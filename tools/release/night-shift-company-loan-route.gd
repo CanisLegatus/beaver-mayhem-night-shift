@@ -55,22 +55,42 @@ func focus_company(t)->bool:
   if head.tool=="company_loan":return true
  return false
 
+func tap_key(t,key:String)->bool:
+ for node in t.guard_overlay.find_children("*","Button",true,false):
+  if node is Button and node.text==key:node.pressed.emit();return true
+ return false
+
 func pick_company(instance,day:int)->bool:
  var t=instance.table
- var expected:="fifteen" if day==1 else "cards"
  var assigned_id:String=instance.campaign_loan_id()
- var x:Dictionary=instance.campaign_loan_record()
- if not check(bool(instance.campaign_status().get("loan_waiting",false)) and instance.campaign_status().subtitle.contains("служебной ячейке"),"assignment identifies the still-unclaimed daily kit"):return false
- if not check(not assigned_id.is_empty() and x.get("game")==expected and x.get("location")=="company" and bool(x.get("loan",false)),"exact daily company kit still on tray"):return false
- if not check(is_instance_valid(t.company_cell) and t.company_cell.available() and t.company_cell.kit.visible,"real shelf model contains issued kit"):return false
- if not check(not instance.campaign_pickup_loan(),"remote pickup rejected before player approaches"):return false
- if not check(focus_company(t) and t.head_look.primary.text.contains("Взять"),"physical issue target reachable"):return false
- await capture("day%d-issue-tray"%day)
+ var code:=CampaignLoan.code(instance.shift.night)
+ if not check(code.length()==4 and not instance.campaign_safe_open(),"registered code, closed safe"):return false
+ if not check(focus_company(t) and t.head_look.primary.text=="Ввести код","safe target and keypad action"):return false
+ await capture("day%d-closed"%day)
  t.head_look.primary.pressed.emit()
- if not check(instance.campaign_loan_id()==assigned_id and instance.campaign_has_loan() and instance.campaign_loan_record().get("location")=="inventory","physical pickup transfers exact item to bag"):return false
- if not check(not bool(instance.campaign_status().get("loan_waiting",true)) and not instance.campaign_status().subtitle.contains("служебной ячейке"),"pickup clears the daily-kit reminder"):return false
- if not check(not t.company_cell.kit.visible and not instance.campaign_pickup_loan(),"shelf empty and duplicate pickup rejected"):return false
- await capture("day%d-issued"%day)
+ if not check(t.guard_overlay_kind=="safe_code","keypad mounted"):return false
+ await capture("day%d-keypad"%day)
+ for digit in "0000":
+  if not tap_key(t,digit):return false
+ tap_key(t,"✓")
+ if not check(not instance.campaign_safe_open() and instance.safe_display.text=="НЕВЕРНЫЙ КОД","wrong code rejected"):return false
+ tap_key(t,"Отмена")
+ if not check(not t.guard_overlay_open() and not instance.campaign_safe_open(),"cancel leaves safe locked"):return false
+ if not check(focus_company(t),"refocus after cancel"):return false
+ t.head_look.primary.pressed.emit()
+ for digit in code:
+  if not tap_key(t,digit):return false
+ tap_key(t,"✓")
+ if not check(instance.campaign_safe_open() and not t.guard_overlay_open(),"correct code opens safe"):return false
+ if not check(await wait_for(func():return t.company_cell.available(),10000),"door fully opened before pickup"):return false
+ if not check(focus_company(t),"open safe target"):return false
+ await capture("day%d-open"%day)
+ t.head_look.primary.pressed.emit()
+ if not check(instance.campaign_loan_id()==assigned_id and instance.campaign_has_loan() and not t.company_cell.kit.visible,"physical pickup only after unlocking"):return false
+ await capture("day%d-empty"%day)
+ if not check(focus_company(t),"empty safe target"):return false
+ t.head_look.primary.pressed.emit()
+ if not check(not instance.campaign_safe_open(),"close empty safe"):return false
  return true
 
 func own_ok(instance)->bool:

@@ -152,6 +152,32 @@ func _rounded(dim:Vector3)->ArrayMesh:
 	st.generate_normals();return st.commit()
 func _block(parent:Node3D,dim:Vector3,pos:Vector3,c:Color)->MeshInstance3D:
 	var mesh=MeshInstance3D.new();mesh.mesh=_rounded(dim);mesh.material_override=_mat(c);parent.add_child(mesh);mesh.position=pos;return mesh
+# Newsprint is a thin, flexible sheet with slightly irregular fore-edge.
+# UVs stay on the actual leaf. No hardcover, corner rounding or spine.
+func _paper_block(parent:Node3D,dim:Vector3,pos:Vector3,c:Color)->MeshInstance3D:
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for face in [-1,1]:
+		var y:=dim.y*.5*float(face)
+		for ix in 10:
+			for iz in 12:
+				var order:Array= [Vector2(0,0),Vector2(1,1),Vector2(1,0),Vector2(0,0),Vector2(0,1),Vector2(1,1)] if face>0 else [Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,0),Vector2(1,1),Vector2(0,1)]
+				for corner:Vector2 in order:
+					var uv:=Vector2((float(ix)+corner.x)/10.,(float(iz)+corner.y)/12.)
+					var edge:=.0010*sin(uv.y*13.)*pow(absf(uv.x-.5)*2.,9.)
+					var wave:=.00075*sin(uv.x*9.+uv.y*11.)+.00135*pow(absf(uv.y-.5)*2.,7.)
+					st.set_uv(Vector2(uv.x if face>0 else 1.-uv.x,uv.y))
+					st.add_vertex(Vector3((uv.x-.5)*dim.x+edge,y+wave,(uv.y-.5)*dim.z))
+	st.generate_normals()
+	var mesh:=MeshInstance3D.new();mesh.mesh=st.commit()
+	var material:=_mat(c);material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mesh.material_override=material;parent.add_child(mesh);mesh.position=pos;return mesh
+func _periodical()->bool:return bool(_legacy_style.get("paper",false)) or bool(_legacy_style.get("notebook",false))
+func _paper_print(mesh:MeshInstance3D)->void:
+	var material:=_mat(Color.WHITE)
+	material.albedo_texture=_ink_view.get_texture()
+	material.cull_mode=BaseMaterial3D.CULL_DISABLED
+	material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	mesh.material_override=material
 func _build():
 	_leave_fullscreen()
 	_curl_shader=Shader.new()
@@ -176,19 +202,26 @@ func _build():
 	var gold=Color(str(_legacy_style.get("accent",colors[1])))
 	var x=extent.x*.5;var z=extent.y
 	var is_paper:=bool(_legacy_style.get("paper",false))
-	var cover_thickness:=.0014 if is_paper else .007
-	var thickness=z*(.017 if is_paper else .064)
+	var is_notebook:=bool(_legacy_style.get("notebook",false))
+	var thin:=is_paper or is_notebook
+	var cover_thickness:=.00024 if is_paper else .0012 if is_notebook else .007
+	var thickness=z*(.005 if is_paper else .022 if is_notebook else .064)
 	_base_y=thickness
-	_size_half=Vector2(x*.94,z*.94)
+	_size_half=Vector2(x*.995,z*.988) if is_paper else Vector2(x*.94,z*.94)
 	for side in [-1,1]:
 		var base_count=_model.get_child_count()
-		var cover_base=_block(_model,Vector3(x,cover_thickness,z),Vector3(x*.5*side,cover_thickness*.5,0),leather)
+		var cover_base:=_paper_block(_model,Vector3(x,cover_thickness,z),Vector3(x*.5*side,cover_thickness*.5,0),leather) if thin else _block(_model,Vector3(x,cover_thickness,z),Vector3(x*.5*side,cover_thickness*.5,0),leather)
 		if side>0:_rear_cover=cover_base
-		_block(_model,Vector3(x*.96,thickness-cover_thickness,z*.965),Vector3(side*x*.49,(thickness+cover_thickness)*.5,0),Color("#d4c39f"))
-		# Distinct paper layers, visible on the fore-edge and head/tail.
-		for j in (3 if is_paper else 9):
-			var height=cover_thickness+.0005+(thickness-cover_thickness-.001)*float(j)/(3. if is_paper else 9.)
-			_block(_model,Vector3(x*.96,.00035,z*.967),Vector3(side*x*.49,height,0),Color("#a99b80"))
+		if thin:
+			# Actual individual leaves, not a solid rounded block of paper.
+			for j in (3 if is_paper else 6):
+				var height:=cover_thickness+(thickness-cover_thickness)*float(j+1)/(4. if is_paper else 7.)
+				_paper_block(_model,Vector3(x*.989,.00018,z*.983),Vector3(side*x*.50,height,0),Color("#d3ccb5") if j%2==0 else Color("#ece6d0"))
+		else:
+			_block(_model,Vector3(x*.96,thickness-cover_thickness,z*.965),Vector3(side*x*.49,(thickness+cover_thickness)*.5,0),Color("#d4c39f"))
+			for j in 9:
+				var height=cover_thickness+.0005+(thickness-cover_thickness-.001)*float(j)/9.
+				_block(_model,Vector3(x*.96,.00035,z*.967),Vector3(side*x*.49,height,0),Color("#a99b80"))
 		if side<0:
 			for k in range(base_count,_model.get_child_count()):_left_parts.append(_model.get_child(k))
 	var spine=CylinderMesh.new();spine.top_radius=thickness*.43;spine.bottom_radius=spine.top_radius;spine.height=z;spine.radial_segments=24
@@ -198,17 +231,17 @@ func _build():
 		var painter=Page.new();vp.add_child(painter);painter.size=Vector2(Page.W,Page.H)
 		_slots.append({"viewport":vp,"page":painter})
 	# Each leaf is physically a separate surface from the page block.
-	_surfaces.append(_plane(_model,Vector3(-x*.49,thickness+.0007,0),0))
-	_surfaces.append(_plane(_model,Vector3(x*.49,thickness+.0007,0),0))
+	_surfaces.append(_plane(_model,Vector3(-x*(.50 if is_paper else .49),thickness+.0007,0),0))
+	_surfaces.append(_plane(_model,Vector3(x*(.50 if is_paper else .49),thickness+.0007,0),0))
 	_leaf=Node3D.new();_model.add_child(_leaf);_leaf.position.y=thickness+.002
-	_surfaces.append(_plane(_leaf,Vector3(x*.49,0,0),0))
-	_surfaces.append(_plane(_leaf,Vector3(x*.49,-.0006,0),PI))
+	_surfaces.append(_plane(_leaf,Vector3(x*(.50 if is_paper else .49),0,0),0))
+	_surfaces.append(_plane(_leaf,Vector3(x*(.50 if is_paper else .49),-.0006,0),PI))
 	_leaf.hide()
 	_left_parts.append(_surfaces[0])
 	_cover_hinge=Node3D.new();_model.add_child(_cover_hinge);_cover_hinge.position.y=thickness+.004
 	# One UV atlas shared by front, rear and spine, separate from the four paper textures.
 	_ink_view=SubViewport.new();_ink_view.disable_3d=true;_ink_view.render_target_update_mode=SubViewport.UPDATE_ONCE;add_child(_ink_view)
-	if is_paper:
+	if thin:
 		_ink_view.size=Vector2i(Page.W,Page.H)
 		var paper=Page.new();paper.cover_only=true;_ink_view.add_child(paper);paper.size=Vector2(Page.W,Page.H)
 		var front_page:Dictionary={}
@@ -224,18 +257,22 @@ func _build():
 			if not ResourceLoader.exists(cover_path):cover_path="res://assets/books/intellectual/covers/%s.svg"%book_id
 			if ResourceLoader.exists(cover_path):ink.cover=load(cover_path)
 		_ink_view.add_child(ink);ink.size=Vector2(Ink.W,Ink.H)
-	var front=_block(_cover_hinge,Vector3(x,cover_thickness,z),Vector3(x*.5,cover_thickness*.5,0),leather)
-	var legacy_shell=_legacy and not is_paper and _copy_legacy_binding(x,z)
+	var front:=_paper_block(_cover_hinge,Vector3(x,cover_thickness,z),Vector3(x*.5,cover_thickness*.5,0),leather) if thin else _block(_cover_hinge,Vector3(x,cover_thickness,z),Vector3(x*.5,cover_thickness*.5,0),leather)
+	var legacy_shell=_legacy and not thin and _copy_legacy_binding(x,z)
 	_legacy_geometry=legacy_shell
-	if is_paper:
-		_print_binding(front,"paper_front");_print_binding(_rear_cover,"paper_back");_spine_mesh.hide()
+	if thin:
+		_paper_print(front)
+		if is_paper:_paper_print(_rear_cover)
+		_spine_mesh.hide()
 	elif not legacy_shell:
 		_print_binding(front,"fy");_print_binding(_rear_cover,"ry");_print_binding(_spine_mesh,"cy")
 		for at in ([] if is_paper else [-.39,-.27,.27,.39]):
 			var rib=CylinderMesh.new();rib.top_radius=thickness*.445;rib.bottom_radius=rib.top_radius;rib.height=.003;rib.radial_segments=24
 			var m=MeshInstance3D.new();m.mesh=rib;m.material_override=_mat(gold.darkened(.15));_model.add_child(m);m.rotation.x=PI*.5;m.position=Vector3(0,thickness*.42,z*at)
 	_cover_hinge.hide()
-	_ribbon=_block(_model,Vector3(.013,.0015,z*.13),Vector3(x*.86,thickness+.003,-z*.43),Color("#b85b3c"))
+	if thin:
+		_ribbon=MeshInstance3D.new();_model.add_child(_ribbon);_ribbon.hide()
+	else:_ribbon=_block(_model,Vector3(.013,.0015,z*.13),Vector3(x*.86,thickness+.003,-z*.43),Color("#b85b3c"))
 	var audio_path="res://assets/audio/sfx/page.ogg"
 	if ResourceLoader.exists(audio_path):
 		var stream=load(audio_path)
@@ -286,9 +323,15 @@ func _plane(parent:Node3D,pos:Vector3,angle:float)->MeshInstance3D:
 	var arrays=p.get_mesh_arrays()
 	var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var sign_side=1. if pos.x>0 else -1.
-	for i in verts.size():
-		var u=(verts[i].x*_size_half.x/-_size_half.x if sign_side>0 else verts[i].x)/_size_half.x+.5
-		verts[i].y+= pow(clampf(u,0.,1.),5.)*.0028
+	if bool(_legacy_style.get("paper",false)):
+		for i in verts.size():
+			var outer:=clampf(verts[i].x*sign_side/_size_half.x+.5,0.,1.)
+			verts[i].x+=.0012*sin(verts[i].z*31.)*pow(outer,8.)
+			verts[i].y+=.0012*pow(1.-outer,4.)+.0010*sin(verts[i].z*24.)*pow(outer,6.)
+	else:
+		for i in verts.size():
+			var u=(verts[i].x*_size_half.x/-_size_half.x if sign_side>0 else verts[i].x)/_size_half.x+.5
+			verts[i].y+= pow(clampf(u,0.,1.),5.)*.0028
 	arrays[Mesh.ARRAY_VERTEX]=verts
 	var paper=ArrayMesh.new();paper.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var mesh=MeshInstance3D.new();mesh.mesh=paper;parent.add_child(mesh);mesh.position=pos
@@ -311,7 +354,7 @@ func _paint(slot:int,i:int):
 func _display(i:int):
 	var left=i-i%2
 	_paint(0,left);_paint(1,left+1);_bind(0,0);_bind(1,1)
-	_ribbon.visible=_mark_key(i) in _record().get("marks",[])
+	_ribbon.visible=not _periodical() and _mark_key(i) in _record().get("marks",[])
 	_ribbon.position.x=extent.x*(.43 if i%2 else -.43)
 func goto_page(n:int):
 	if _inspection or _moving or n<0 or n>=page_count() or n==page_index:return
@@ -485,7 +528,7 @@ func _choose_with_camera(screen:Vector2,cam:Camera3D)->bool:
 	if _moving:return true
 	if _closed:return true
 	var i=page_index-page_index%2+int(p.x>0)
-	var center:=extent.x*.5*.49*(1. if p.x>0 else -1.)
+	var center:=extent.x*.5*(.50 if bool(_legacy_style.get("paper",false)) else .49)*(1. if p.x>0 else -1.)
 	var u=(p.x-center)/_size_half.x+.5
 	var v=p.z/_size_half.y+.5
 	var pixel=Vector2(u*Page.W,v*Page.H)

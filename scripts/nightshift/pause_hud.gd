@@ -73,6 +73,8 @@ func _available()->bool:
  # callers may use a boolean. Never compare unlike Variant types.
  if (marker is bool and marker) or (marker is int and int(marker)>0):return false
  if not is_instance_valid(watch) or not watch.is_visible_in_tree() or watch.has_meta("guard_warming"):return false
+ if watch.has_method("has_open_periodicals") and watch.has_open_periodicals():return false
+ if apartment_mode and watch.has_method("has_open_newspaper") and watch.has_open_newspaper():return false
  # Once the physical departure animation begins, don't capture a pause tap
  # while its one-shot completion is already queued for the next scene.
  return not apartment_mode or watch.get("exiting")!=true
