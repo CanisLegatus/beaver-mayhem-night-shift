@@ -768,13 +768,43 @@ func scenario_ids(role:String)->Array[int]:
   if String(_cautious_routes[i].get("role","steal"))==role:ids.append(i)
  return ids
 
+# Event-only fictional actor follows a subset of a collision-tested scene
+# route. It is not part of the ordinary scenario catalog or its save indices.
+const INCIDENT_ROUTE_ID:=255
+var _incident_route:Dictionary={}
+func scenario_route_id(name:String)->int:
+ cautious_route_count()
+ for i in _cautious_routes.size():
+  if String(_cautious_routes[i].get("id",""))==name:return i
+ return -1
+
+func incident_route()->Dictionary:
+ if not _incident_route.is_empty():return _incident_route
+ var source_id:=scenario_route_id("east_workshop_wall")
+ if source_id<0:return {}
+ var original:Dictionary=_cautious_routes[source_id]
+ # The authored approach already includes a waypoint beside the outdoor
+ # panel. Stop there; do not extend to the sack pickup animation.
+ var points:PackedVector3Array=original.points.slice(0,original.points.size()-1)
+ var exit_points:=points.duplicate();exit_points.reverse()
+ var end:=points.size()-1
+ _incident_route={"id":"scripted_panel_visitor","role":"observe_only","points":points,
+  "hides":PackedInt32Array([]),"side":original.side,"climb_first":original.climb_first,"climb_last":original.climb_last,
+  "climb_rails":original.climb_rails,"climbs":[],"jumps":PackedInt32Array([]),
+  "look_seconds":{end:2.2},"look_poses":{end:"look"},"look_target":Vector3(2.76,1.4,-3.18),
+  "exit_points":exit_points,"exit_rails":original.climb_rails,
+  "exit_climbs":[Vector2i(end-original.climb_last,end-original.climb_first)]}
+ return _incident_route
+
 func scenario_role(route_id:int)->String:
+ if route_id==INCIDENT_ROUTE_ID:return "observe_only"
  if route_id<0 or route_id>=cautious_route_count():return "steal"
  return String(_cautious_routes[route_id].get("role","steal"))
 
 func cautious_shape(route_id:int,bag:int)->Dictionary:
- if route_id<0 or route_id>=cautious_route_count():return {}
- var source:Dictionary=_cautious_routes[route_id]
+ if route_id<0 or (route_id>=cautious_route_count() and route_id!=INCIDENT_ROUTE_ID):return {}
+ var source:Dictionary=incident_route() if route_id==INCIDENT_ROUTE_ID else _cautious_routes[route_id]
+ if source.is_empty():return {}
  var observer:bool=String(source.get("role","steal"))=="observe_only"
  if (observer and bag!=-1) or (not observer and (bag<0 or bag>=sack_spots.size())):return {}
  var key:=Vector2i(route_id,bag)

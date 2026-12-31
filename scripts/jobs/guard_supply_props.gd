@@ -8,7 +8,10 @@ const RADIO_DISPATCH=[
  preload(SONIC+"thrashers_nasa_02.ogg"),
  preload(SONIC+"thrashers_nasa_03.ogg"),
 ]
+const SCOUT_STATIC=preload(SONIC+"radio_squelch.ogg")
 static var last_radio_index:int=-1
+var scout_voice:AudioStreamPlayer3D
+var scout_cue_count:=0
 const JUG_AT:=Vector3(2.32,.024,-3.39)
 const CAB_AT:=Vector3(2.05,1.22,-4.27)
 const AMMO_AT:=Vector3(.55,.680,-3.588)
@@ -767,6 +770,20 @@ func _prepare_radio_voice()->void:
  radio_voice.volume_db=-5.
  if AudioServer.get_bus_index(&"SFX")>=0:radio_voice.bus=&"SFX"
  radio.add_child(radio_voice)
+
+# Dedicated quiet cue; unrelated speech/phone/prop interactions cannot
+# steal this voice. Source is the recorded CC0 walkie-talkie squelch listed
+# in assets/audio/CREDITS.md, not generated noise or a voice message.
+func play_scout_interference()->void:
+ if not is_instance_valid(radio):return
+ if not is_instance_valid(scout_voice):
+  scout_voice=AudioStreamPlayer3D.new();scout_voice.name="QuietScoutInterference"
+  scout_voice.stream=SCOUT_STATIC;scout_voice.unit_size=1.5;scout_voice.max_distance=9.
+  scout_voice.volume_db=-23.
+  if AudioServer.get_bus_index(&"SFX")>=0:scout_voice.bus=&"SFX"
+  radio.add_child(scout_voice)
+ scout_cue_count+=1
+ if not mute.is_valid() or not bool(mute.call()):scout_voice.play()
 
 func play_radio_warning(watch_seed:int,wave_begin:float)->void:
  var index:=pick_radio(watch_seed,wave_begin,last_radio_index)
