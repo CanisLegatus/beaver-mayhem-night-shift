@@ -58,3 +58,5 @@ jobs:
           retention-days: 7
 
 # Revalidate telephone-only subtitle and modeled physical kits.
+
+# Confirm actual printed text and unmarked safe.
