@@ -289,7 +289,7 @@ func _probe()->void:
  if not check(focus_phone(t) and t.head_look.primary.text=="Снять трубку","briefing telephone target"):return
  t.head_look.primary.pressed.emit()
  if not check(instance.campaign_status().subtitle.contains(CampaignLoan.code(t.night)),"briefing contains saved four-digit code"):return
- instance.campaign_hud._process(.1)
+ instance.campaign_hud.status_age=0.;instance.campaign_hud._process(.1)
  await capture("day%d-phone-code"%day)
  instance.campaign_hud._end_call()
  if not check(focus_phone(t) and t.head_look.primary.text=="Уточнить код","repeat code phone action"):return
