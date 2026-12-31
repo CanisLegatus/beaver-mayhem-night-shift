@@ -90,7 +90,7 @@ func setup_ceiling()->void:
  var task:=load("res://assets/jobs/guard/keeper-anglepoise-r11.glb") as PackedScene
  task_fixture=task.instantiate() as Node3D
  task_fixture.name="WorkshopAnglepoise"
- add_child(task_fixture);task_fixture.position=Vector3(.50,.80,-4.20)
+ add_child(task_fixture);task_fixture.position=Vector3(.50,.80,-4.22)
  var task_glass:=task_fixture.find_child("DeskGlassBulb",true,false) as MeshInstance3D
  if task_glass:
   task_bulb=task_glass.get_active_material(0).duplicate() as StandardMaterial3D
@@ -143,7 +143,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
   dog.set_pose(&"lying")
   release_face=ReleaseFace.new();dog.add_child(release_face)
   var sash:MeshInstance3D=portals.panes[0]
-  release_face.setup(sk,model,low_quality,sash,Vector3(.66,1.058,-4.10))
+  release_face.setup(sk,model,low_quality,sash,Vector3(.50,1.044,-4.115))
   dog.visual_face=release_face
  dog_light=GuardDogLight.new();add_child(dog_light);dog_light.setup(dog,low_quality,BED_AT)
  fur_reduced=low_quality
@@ -151,7 +151,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  _update_fur()
  # One small reflected pool; not shadow-casting, and too short to light the yard.
  fill=OmniLight3D.new();fill.name="BouncedDeskLight"
- fill.position=Vector3(.66,1.058,-4.10);fill.omni_range=1.65;fill.light_color=Color("#e9d8bd")
+ fill.position=Vector3(.50,1.044,-4.115);fill.omni_range=1.65;fill.light_color=Color("#e9d8bd")
  fill.light_energy=.45 if not low_quality else .37
  fill.light_cull_mask=INTERIOR_LIGHT_LAYER;fill.shadow_enabled=false
  add_child(fill)

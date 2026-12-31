@@ -54,7 +54,7 @@ const TABLE_FILL_ENERGY:=.48
 const GAP:=1.29
 # Physical night-only mat is 1.10m wide. Preserve original card size and depth.
 const GUARD_GAP:=1.17
-const GUARD_CLOCK_AT:=Vector3(-.43,.84759,-4.19)
+const GUARD_CLOCK_AT:=Vector3(-.43,.84759,-4.215)
 const GUARD_CLOCK_SCALE:=1.65
 const GOLD=Color("#efc27f")
 const PAPER=Color("#f2e7ca")
@@ -247,7 +247,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
    &"player":GuardDurakTray.PLAYER_EYE,&"cards":GuardDurakTray.world_slot(Vector3(-.015,.02,0.)),
    &"paw":GuardDurakTray.world_slot(Vector3(-.113,.019,0.)),
    &"paw_axis":Basis(Vector3.UP,GuardDurakTray.YAW)*Vector3.BACK,
-   &"lamp":Vector3(.50,1.044,-4.095),&"kettle":GuardTea.KETTLE,
+   &"lamp":Vector3(.50,1.044,-4.115),&"kettle":GuardTea.KETTLE,
    &"window":Vector3(0,1.5,-4.4),&"door":Vector3(.40,1.28,-.94)}
   var bed:Vector3=cozy.dog.global_position if cozy.dog.is_inside_tree() else cozy.dog.position
   # Separate work desk, game stand and dog bed; the short route is
@@ -702,7 +702,7 @@ func _build_scene()->void:
  var key:=DirectionalLight3D.new();space.add_child(key)
  key.rotation_degrees=Vector3(-64,-22,0);key.light_color=Color("#ffdea2");key.light_energy=.78
  key.shadow_enabled=not low_quality;sunlight=key
- var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24) if night.is_empty() else Vector3(.66,1.058,-4.10)
+ var lamp:=OmniLight3D.new();lamp.position=Vector3(5.97,1.42,-1.24) if night.is_empty() else Vector3(.50,1.044,-4.115)
  lamp.light_color=Color("#ffbc79");lamp.light_energy=.82;lamp.omni_range=7.9 if night.is_empty() else 1.65
  space.add_child(lamp);shed_light=lamp
  if not night.is_empty():
