@@ -103,6 +103,13 @@ static func _wide_wall(h:Node3D,x:float,z:float,length:float,sign_:float)->void:
  h._box(Vector3(x,.075,z+sign_*.088),Vector3(length,.142,.055),m.wood_dark,.008)
  h._box(Vector3(x,2.565,z+sign_*.082),Vector3(length,.073,.052),m.trim,.008)
 
+static func _fixture_mesh(h:Node3D,asset:PackedScene,label:String)->void:
+ var instance=asset.instantiate() as Node3D
+ instance.name=label
+ h.add_child(instance)
+ # Only the visual asset changes. No collision nodes or additional lighting.
+ for mi in instance.find_children("*","MeshInstance3D",true,false):mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 static func _mirror(h:Node3D)->void:
  var m:Dictionary=h.mats
  # Old varnished frame, narrow bevelled glass, side mounting tabs.
@@ -117,8 +124,9 @@ static func _mirror(h:Node3D)->void:
  h._box(Vector3(-1.07,.988,4.16),Vector3(.70,.055,.20),m.wood,.012)
  for x in [-1.34,-.81]:
   h._box(Vector3(x,.93,4.12),Vector3(.035,.12,.13),m.wood_dark,.008,Vector3(.36,0,0))
- h._cyl(Vector3(-1.20,1.029,4.16),.075,.029,m.cream_enamel,Vector3.ZERO,.088)
- h._torus(Vector3(-1.20,1.049,4.16),.079,.007,m.cream_enamel)
+ h._cyl(Vector3(-1.20,1.025,4.16),.062,.019,m.cream_enamel,Vector3.ZERO,.082)
+ h._cyl(Vector3(-1.20,1.035,4.16),.071,.009,m.entry_enamel,Vector3.ZERO,.079)
+ h._torus(Vector3(-1.20,1.043,4.16),.079,.007,m.cream_enamel)
  h._box(Vector3(-.91,1.026,4.18),Vector3(.18,.024,.048),m.bronze,.008,Vector3(0,.29,0))
  for i in range(8):
   h._box(Vector3(-.98+float(i)*.018,1.025,4.143+float(i)*.005),Vector3(.009,.015,.045),m.bronze,.002)
@@ -134,40 +142,7 @@ static func _coat_rack(h:Node3D)->void:
   h._pipe(Vector3(-1.75,1.80,z),Vector3(-1.60,1.80,z),.024,m.bronze)
   h._pipe(Vector3(-1.60,1.80,z),Vector3(-1.57,1.89,z),.023,m.bronze)
   h._ellipsoid(Vector3(-1.57,1.90,z),Vector3(.053,.065,.053),m.gold)
- # Soft-tailored coat: lofted shell with unequal broad folds, tapered hem.
- var cx=-1.68
- var cz=4.77
- var loft=SurfaceTool.new()
- loft.begin(Mesh.PRIMITIVE_TRIANGLES)
- var rings:Array[Vector3]=[Vector3(1.79,.070,.145),Vector3(1.68,.112,.265),Vector3(1.40,.126,.220),Vector3(1.075,.135,.238),Vector3(.78,.145,.250)]
- var n=24
- for r in range(rings.size()-1):
-  for k in range(n):
-   for sample in [Vector2i(r,k),Vector2i(r+1,k),Vector2i(r+1,k+1),Vector2i(r,k),Vector2i(r+1,k+1),Vector2i(r,k+1)]:
-    var rr:Vector3=rings[sample.x]
-    var t:float=float(sample.y)*TAU/n
-    var fold:float=1.+.065*sin(t*5.+sample.x*.61)+.045*cos(t*9.-sample.x*.43)
-    loft.set_uv(Vector2(float(sample.y)/n,float(sample.x)/(rings.size()-1)))
-    loft.add_vertex(Vector3(cx+rr.y*cos(t)*fold,rr.x+.016*sin(t*4.) if sample.x==rings.size()-1 else rr.x,cz+rr.z*sin(t)*fold))
- loft.generate_normals()
- loft.generate_tangents()
- h._piece(loft.commit(),m.entry_coat,Vector3.ZERO)
- for side in [-1.,1.]:
-  h._ellipsoid(Vector3(-1.65,1.44,cz+side*.272),Vector3(.19,.62,.20),m.entry_sleeve,Vector3(side*.10,0,.05))
-  h._box(Vector3(-1.638,1.14,cz+side*.292),Vector3(.16,.10,.15),m.entry_sleeve,.026)
- # Lapels, collar, seam and buttons are real separate shapes on coat chest.
- for side in [-1.,1.]:
-  h._box(Vector3(-1.545,1.58,cz+side*.113),Vector3(.027,.27,.078),m.entry_sleeve,.010,Vector3(side*.35,0,0))
- h._box(Vector3(-1.525,1.23,cz),Vector3(.018,.58,.021),m.entry_sleeve,.005)
- for y in [1.50,1.39,1.28,1.17]:
-  h._cyl(Vector3(-1.506,y,cz+.028),.017,.012,m.bronze,Vector3(0,0,PI*.5))
- # Knit scarf draped over unobstructed hook, above shoe rack.
- for i in range(2):
-  h._box(Vector3(-1.65+.03*i,1.67-.12*i,5.23+.065*i),Vector3(.085,.44,.14),m.entry_scarf,.029,Vector3(.13,0,.11))
- h._box(Vector3(-1.67,1.81,5.25),Vector3(.09,.13,.23),m.entry_scarf,.036)
- # Soft cap on the shelf: curved felt body with projecting bill.
- h._ellipsoid(Vector3(-1.72,2.194,4.45),Vector3(.23,.18,.28),m.entry_sleeve)
- h._ellipsoid(Vector3(-1.58,2.148,4.45),Vector3(.20,.045,.22),m.entry_sleeve)
+ _fixture_mesh(h,preload("res://assets/nightshift/apartment/entry/entry-clothing-r1.glb"),"TailoredWardrobeClothes")
  # Shallow obstacles do not choke the 1.5 m clear walking aisle.
  h._floor_proxy(Vector3(-1.72,1.48,4.78),Vector3(.35,.91,1.04))
 
@@ -186,19 +161,11 @@ static func _shoe_bench(h:Node3D)->void:
   var q=p+Vector3(.224,.13,z)
   h._box(q,Vector3(.035,.30,.49),m.wood_dark,.012)
   h._box(q+Vector3(.023,0,0),Vector3(.025,.25,.42),m.wood,.009)
-  h._pipe(q+Vector3(.047,.065,-.09),q+Vector3(.047,.065,.09),.017,m.gold)
+
  for z in [-.46,.46]:
   for x in [-.14,.14]:
    h._cyl(Vector3(p.x+x,.055,p.z+z),.034,.11,m.wood_dark,Vector3.ZERO,.042)
- # Two shoes with moulded heel, toe, inset sole and curvature.
- for i in range(2):
-  var q=Vector3(-1.53,.187,4.52+float(i)*.18)
-  h._ellipsoid(q,Vector3(.29,.060,.16),m.rubber)
-  h._ellipsoid(q+Vector3(.035,.05,0),Vector3(.245,.12,.151),m.entry_leather)
-  h._ellipsoid(q+Vector3(-.072,.075,0),Vector3(.13,.135,.15),m.entry_leather)
-  h._ellipsoid(q+Vector3(-.071,.133,0),Vector3(.09,.020,.10),m.dark)
-  for j in range(3):
-   h._pipe(q+Vector3(-.015+float(j)*.028,.105,-.027),q+Vector3(.005+float(j)*.028,.113,.027),.005,m.rug_cream)
+ _fixture_mesh(h,preload("res://assets/nightshift/apartment/entry/entry-shoes-r1.glb"),"LeatherShoes")
  # A light folded cloth rests on the top, no floating loose prop.
  h._box(Vector3(-1.59,.754,5.10),Vector3(.31,.044,.23),m.entry_scarf,.025)
  h._box(Vector3(-1.58,.780,5.12),Vector3(.29,.026,.20),m.entry_fiber,.012)
@@ -209,18 +176,18 @@ static func _key_shelf(h:Node3D)->void:
  # Corridor telephone-era key peg strip, mounted on side wall.
  var p=Vector3(-.027,1.52,3.17)
  h._box(p,Vector3(.036,.235,.65),m.wood_dark,.015)
- for z in [-.21,0.,.21]:
-  h._pipe(p+Vector3(.008,0,z),p+Vector3(.083,0,z),.018,m.bronze)
-  h._pipe(p+Vector3(.083,0,z),p+Vector3(.092,.04,z),.014,m.gold)
- for z in [-.21,.21]:
-  h._torus(p+Vector3(.078,-.059,z),.032,.006,m.iron,Vector3(0,0,PI*.5))
-  h._box(p+Vector3(.079,-.139,z),Vector3(.012,.115,.033),m.gold,.004)
-  h._box(p+Vector3(.078,-.180,z+.021),Vector3(.014,.030,.041),m.gold,.003)
+ _fixture_mesh(h,preload("res://assets/nightshift/apartment/entry/entry-metal-r1.glb"),"CastHallHardware")
  # Enamel period switch with physical rocker: decorative, no new state.
  var z=3.70
- h._box(Vector3(-.019,1.27,z),Vector3(.052,.14,.12),m.entry_enamel,.015)
+ h._box(Vector3(-.026,1.27,z),Vector3(.045,.15,.13),m.entrance_frame,.008)
+ h._box(Vector3(-.008,1.27,z),Vector3(.035,.141,.119),m.entry_enamel,.013)
+ h._box(Vector3(.010,1.27,z),Vector3(.009,.087,.078),m.entrance_lock,.008)
+ for sy in [1.214,1.326]:
+  h._cyl(Vector3(.011,sy,z),.008,.005,m.entrance_lock,Vector3(0,0,PI*.5))
+  h._box(Vector3(.014,sy,z),Vector3(.001,.002,.009),m.entrance_frame,.0004)
  var rocker=Node3D.new();rocker.position=Vector3(.014,1.27,z);h.add_child(rocker)
- h._box(Vector3.ZERO,Vector3(.028,.070,.066),m.trim,.010,Vector3.ZERO,rocker)
+ h._box(Vector3.ZERO,Vector3(.024,.068,.064),m.entry_enamel,.010,Vector3.ZERO,rocker)
+ h._box(Vector3(.013,.016,0),Vector3(.002,.003,.042),m.entrance_frame,.0008,Vector3.ZERO,rocker)
  h.register_switch("entry",rocker,rocker.position)
 
 static func _rugs(h:Node3D)->void:
@@ -244,9 +211,13 @@ static func _fixtures(h:Node3D)->void:
  var m:Dictionary=h.mats
  # Shallow milkglass pendants, practical sources integrated into every phase.
  for p in [Vector3(.80,2.49,2.99),Vector3(-.36,2.49,4.86)]:
-  h._cyl(p+Vector3(0,.04,0),.145,.07,m.bronze)
-  h._ellipsoid(p-Vector3(0,.06,0),Vector3(.34,.18,.34),m.entry_diffuser)
-  h._torus(p+Vector3(0,.013,0),.16,.016,m.gold)
+  h._cyl(p+Vector3(0,.090,0),.155,.066,m.entrance_frame)
+  h._cyl(p+Vector3(0,.055,0),.150,.044,m.bronze)
+  h._cyl(p+Vector3(0,.028,0),.163,.026,m.entrance_lock)
+  h._ellipsoid(p-Vector3(0,.045,0),Vector3(.322,.164,.322),m.entry_diffuser)
+  h._torus(p+Vector3(0,.004,0),.156,.009,m.gold)
+  for a in [0.,TAU/3.,TAU*2./3.]:
+   h._cyl(p+Vector3(cos(a)*.143,.039,sin(a)*.143),.007,.012,m.entrance_frame)
   var l=OmniLight3D.new()
   l.name="EntryPractical"+str(h.entry_lights.size())
   l.position=p-Vector3(0,.18,0);l.omni_range=2.85;l.omni_attenuation=1.6
