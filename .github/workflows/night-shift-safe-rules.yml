@@ -26,7 +26,7 @@ jobs:
           unzip -q engine.zip
           mv Godot_v4.7.2-stable_linux.x86_64 godot;chmod +x godot
           echo "$RUNNER_TEMP/ns-godot" >> "$GITHUB_PATH"
-      - name: Safe gameplay and captures
+      - name: Safe gameplay and three cold root restore stages
         env:
           MODE: ${{ matrix.mode }}
           LIBGL_ALWAYS_SOFTWARE: "1"
