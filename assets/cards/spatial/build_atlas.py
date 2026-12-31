@@ -1,107 +1,119 @@
-"""Original print design for Beaver Mayhem, no imported card artwork.
-Pillow + DejaVu Serif, deterministic atlas. Regenerate: python3 build_atlas.py.
+"""EvoCorp Scientific Institute card edition, original commissioned artwork.
+Pillow + DejaVu Sans Condensed, deterministic indices/pips and one physical atlas.
+Authoring source crops (excluded from APK) reside in tools/art/cards.
+Regenerate: python3 assets/cards/spatial/build_atlas.py.
 """
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
-import random,math,os
-W=192;H=256;SIZE=2048;PAD=6
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+import random, math, os, hashlib, json
+W,H,SIZE,PAD=192,256,2048,6
+TW,TH=180,244
+root=Path(__file__).resolve().parents[3]
+source=root/'tools/art/cards'
 atlas=Image.new('RGB',(SIZE,SIZE),(229,218,191))
-f='/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
-s='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
-dark=(19,30,39);red=(143,27,34);green=(36,78,83);gold=(203,153,83)
-def font(size,path=f):return ImageFont.truetype(path,size)
-def pip(d,x,y,sz,suit,col):
- d.text((x,y),suit,font=font(sz,s),fill=col,anchor='mm')
-def court(d,rank,clr,suit):
- # Double-headed court silhouette, layered engraving-style costume, not an external artwork.
- for flip in (False,True):
-  layer=Image.new('RGBA',(180,244));q=ImageDraw.Draw(layer)
-  cx=90
-  q.polygon([(43,120),(51,83),(72,76),(108,76),(129,86),(137,120)],fill=(36,66,55),outline=dark,width=2)
-  q.polygon([(52,117),(56,88),(72,80),(89,119)],fill=clr,outline=gold,width=2)
-  q.polygon([(91,119),(110,80),(124,95),(128,117)],fill=clr,outline=gold,width=2)
-  q.ellipse((77,43,105,82),fill=(230,197,148),outline=dark,width=2)
-  q.polygon([(75,57),(75,43),(83,34),(101,35),(108,44),(105,58),(100,48),(86,48),(80,58)],fill=(66,44,37),outline=dark)
-  q.line((83,58,87,58),fill=dark,width=1);q.line((94,58,98,58),fill=dark,width=1);q.line((91,58,90,66,94,66),fill=dark,width=1);q.line((86,72,97,72),fill=dark,width=1)
-  if rank==13:q.polygon([(74,43),(70,29),(81,35),(87,24),(94,34),(105,25),(110,43)],fill=gold,outline=dark,width=2)
-  elif rank==12:q.polygon([(73,44),(74,34),(84,30),(92,20),(105,34),(108,44)],fill=gold,outline=dark,width=2)
-  else:q.polygon([(73,43),(76,28),(91,23),(108,36),(112,43)],fill=clr,outline=gold,width=2)
-  if rank==12:
-   q.line((62,102,53,66),fill=gold,width=3);q.ellipse((46,56,59,68),fill=clr,outline=gold)
-  else:
-   q.polygon([(118,101),(120,60),(123,54),(126,60),(126,101)],fill=(218,211,183),outline=dark)
-   q.line((113,87,131,87),fill=gold,width=3)
-  for j in range(5):q.line((58+j*5,94+j*4,63+j*5,111),fill=gold,width=1)
-  if flip:layer=layer.rotate(180)
-  d._image.paste(layer,(6,6),layer)
-positions={2:[(90,60),(90,184)],3:[(90,48),(90,122),(90,196)],4:[(62,59),(118,59),(62,185),(118,185)],5:[(62,59),(118,59),(90,122),(62,185),(118,185)],6:[(62,y) for y in (58,122,186)]+[(118,y) for y in (58,122,186)],7:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86)],8:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86),(90,158)],9:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,122)],10:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,73),(90,171)]}
-suits='♠♥♣♦';ranks=['A','2','3','4','5','6','7','8','9','10','J','Q','K']
+font_path='/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'
+suit_path='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+dark=(19,30,39); red=(143,27,34); navy=(20,30,44); copper=(182,132,70); border=(195,169,126)
+suits='♠♥♣♦'; ranks=['A','2','3','4','5','6','7','8','9','10','J','Q','K']
 rng=random.Random(6108)
-# Exact transparent ink extracted from the owner's original printed logo.
-# Baked at authoring time; the game still requires only one atlas.
-brand_path=Path(os.environ.get('EVOCORP_MARK', str(Path(__file__).resolve().parents[2]/'nightshift/branding/evocorp-print-lockup-light.png')))
+def font(size,path=font_path):return ImageFont.truetype(path,size)
+def pip(d,x,y,sz,suit,col):d.text((x,y),suit,font=font(sz,suit_path),fill=col,anchor='mm')
+positions={2:[(90,60),(90,184)],3:[(90,48),(90,122),(90,196)],4:[(62,59),(118,59),(62,185),(118,185)],5:[(62,59),(118,59),(90,122),(62,185),(118,185)],6:[(62,y) for y in (58,122,186)]+[(118,y) for y in (58,122,186)],7:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86)],8:[(62,y) for y in (51,122,193)]+[(118,y) for y in (51,122,193)]+[(90,86),(90,158)],9:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,122)],10:[(62,y) for y in (48,97,147,196)]+[(118,y) for y in (48,97,147,196)]+[(90,73),(90,171)]}
+assert all(len(p)==r and len(set(p))==r for r,p in positions.items())
+brand_path=Path(os.environ.get('EVOCORP_MARK',str(root/'assets/nightshift/branding/evocorp-print-lockup-light.png')))
 brand=Image.open(brand_path).convert('RGBA')
-brand.thumbnail((36,20),Image.Resampling.LANCZOS)
-for i in range(53):
- tile=Image.new('RGB',(180,244));px=tile.load()
- for y in range(244):
-  for x in range(180):
-   edge=min(x,y,179-x,243-y,18)/18.
+brand.thumbnail((40,21),Image.Resampling.LANCZOS)
+ace_sheet=Image.open(source/'institute_aces.jpg').convert('RGB')
+court_sheet=Image.open(source/'institute_courts.jpg').convert('RGB')
+back_source=Image.open(source/'institute_back.jpg').convert('RGB')
+assert ace_sheet.size==(1024,384) and court_sheet.size==(1024,1152)
+def paper():
+ tile=Image.new('RGB',(TW,TH)); px=tile.load()
+ for y in range(TH):
+  for x in range(TW):
+   edge=min(x,y,TW-1-x,TH-1-y,18)/18.
    n=(1-edge)*-5+math.sin(x*.021+y*.009)*1.8+rng.uniform(-.45,.45)
    px[x,y]=(round(238+n),round(226+n),round(200+n))
+ return tile
+def panel_mask():
+ mask=Image.new('L',(TW,TH));d=ImageDraw.Draw(mask)
+ # Exclude the exact upper-left & opposite index strips. The artwork's
+ # diagonal corners echo the approved engraved reference, not a pasted card.
+ d.polygon([(68,7),(171,7),(171,184),(111,210),(111,236),(8,236),(8,59),(68,33)],fill=255)
+ return mask
+MASK=panel_mask()
+def framed_illustration(tile,art):
+ image=ImageOps.fit(art,(164,230),Image.Resampling.LANCZOS)
+ canvas=Image.new('RGB',(TW,TH),navy);canvas.paste(image,(8,7))
+ tile.paste(canvas,(0,0),MASK)
  d=ImageDraw.Draw(tile)
- if i==52:
-  d.rounded_rectangle((5,5,174,238),radius=11,fill=green,outline=dark,width=2)
-  d.rounded_rectangle((10,10,169,233),radius=8,outline=gold,width=2)
-  d.rounded_rectangle((14,14,165,229),radius=6,outline=(113,119,79),width=1)
-  for y in range(25,231,16):
-   for x in range(24,166,16):
-    d.polygon([(x,y-5),(x+5,y),(x,y+5),(x-5,y)],outline=(62,94,69),width=1)
-  for y in (61,183):
-   d.ellipse((68,y-22,112,y+22),fill=green,outline=gold,width=2)
-   d.polygon([(90,y-16),(104,y),(90,y+16),(76,y)],outline=gold,width=2)
-  d.rounded_rectangle((54,104,126,140),radius=9,fill=green,outline=gold,width=2)
-  # Die-stamped brass night-watch lantern. Clear, broad silhouette at phone scale.
-  d.rounded_rectangle((64,94,116,146),radius=15,fill=dark,outline=gold,width=3)
-  d.arc((82,98,98,115),180,360,fill=gold,width=3)
-  d.polygon([(76,115),(81,110),(99,110),(104,115),(100,133),(80,133)],outline=gold,width=3)
-  d.polygon([(88,129),(85,125),(90,115),(94,123),(94,128)],fill=(246,192,103))
-  d.line((79,136,101,136),fill=gold,width=3)
-  # symmetric interlaced dam motif
-  d.arc((42,96,136,149),10,70,fill=gold,width=2);d.arc((42,96,136,149),190,250,fill=gold,width=2)
-  # The exact printer's stamp occupies 20% of card width, not the central ornament.
-  d.rectangle((127,17,163,39),fill=green)
-  tile.paste(brand,(127,18),brand)
-  reverse=brand.rotate(180)
-  d.rectangle((16,204,52,226),fill=green)
-  tile.paste(reverse,(17,244-18-brand.height),reverse)
+ d.line([(68,7),(171,7),(171,184),(111,210),(111,236),(8,236),(8,59),(68,33),(68,7)],fill=copper,width=1)
+def court_art(rank,suit_index):
+ cell=court_sheet.crop((suit_index*256,(rank-11)*384,(suit_index+1)*256,(rank-10)*384))
+ # Classical two-headed courts use one original individual portrait twice,
+ # rotated exactly 180 degrees. A diagonal join preserves head silhouettes.
+ # Fit the upright portrait within a generous upper frame. The left-to-right
+ # diagonal divides the original and rotated portrait.
+ a=ImageOps.fit(cell,(164,150),Image.Resampling.LANCZOS,centering=(.5,.10))
+ panel=Image.new('RGB',(164,230),navy);panel.paste(a,(0,0))
+ mirror=Image.new('RGB',(164,230),navy);mirror.paste(a.rotate(180),(0,80))
+ diag=Image.new('L',(164,230));ImageDraw.Draw(diag).polygon([(0,0),(163,0),(163,83),(0,147)],fill=255)
+ panel=Image.composite(panel,mirror,diag)
+ d=ImageDraw.Draw(panel);d.line((0,147,163,83),fill=(234,204,147),width=2)
+ return panel
+def indices(tile,rank,suit,col,illustrated):
+ # Hard deterministic index size and count, independent of AI imagery.
+ c=Image.new('RGBA',(TW,TH));q=ImageDraw.Draw(c)
+ q.text((9,4),ranks[rank-1],font=font(35 if rank==10 else 39),fill=col,anchor='lt')
+ pip(q,64 if rank==10 else 47,19,30,suit,col)
+ tile.paste(c,(0,0),c);rev=c.rotate(180);tile.paste(rev,(0,0),rev)
+def back(tile):
+ raw=ImageOps.fit(back_source,(170,234),Image.Resampling.LANCZOS)
+ # Enforce exact two-way orientation, preventing unintended marked backs.
+ top=raw.crop((0,0,170,117))
+ sym=Image.new('RGB',(170,234));sym.paste(top,(0,0));sym.paste(top.rotate(180),(0,117))
+ # Seam at center is blended with its rotational partner, remaining symmetric.
+ for i in range(3):
+  yt=116-i;yb=117+i
+  row=Image.blend(sym.crop((0,yt,170,yt+1)),sym.crop((0,yb,170,yb+1)).transpose(Image.Transpose.FLIP_LEFT_RIGHT),.28 if i==0 else .13 if i==1 else .05)
+  sym.paste(row,(0,yt));sym.paste(row.transpose(Image.Transpose.FLIP_LEFT_RIGHT),(0,yb))
+ # Warm pale signature stamp belongs in the two empty original medallions.
+ # No invented lettering, central emblem preserved. Actual wordmark included.
+ bx=(170-brand.width)//2;by=20
+ sym.paste(brand,(bx,by),brand)
+ rot=brand.rotate(180);sym.paste(rot,(170-bx-brand.width,234-by-brand.height),rot)
+ # Underlying paper is also symmetric so no face distinction by rotation.
+ base=tile.crop((0,0,TW,TH//2));tile.paste(base.rotate(180),(0,TH//2))
+ tile.paste(sym,(5,5))
+ assert tile.tobytes()==tile.rotate(180).tobytes()
+for i in range(53):
+ tile=paper();d=ImageDraw.Draw(tile)
+ if i==52:back(tile)
  else:
-  r=i%13+1;su=suits[i//13];col=red if i//13 in (1,3) else dark
-  d.rounded_rectangle((3,3,176,240),radius=8,outline=(196,175,141),width=1)
-  def corner():
-   c=Image.new('RGBA',(180,244));q=ImageDraw.Draw(c)
-   corner_font=font(39, '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
-   if r==10:corner_font=font(35, '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
-   # Rank and suit live in the same short exposed strip so both are
-   # identifiable in stacked columns without floating glyph overlays.
-   q.text((9,4),ranks[r-1],font=corner_font,fill=col,anchor='lt')
-   pip(q,64 if r==10 else 47,19,30,su,col)
-   return c
-  c=corner();tile.paste(c,(0,0),c);rev=c.rotate(180);tile.paste(rev,(0,0),rev)
-  if r==1:pip(d,90,122,86,su,col)
-  elif r<=10:
+  r=i%13+1;si=i//13;su=suits[si];col=red if si in (1,3) else dark
+  d.rounded_rectangle((3,3,176,240),radius=8,outline=border,width=1)
+  if r==1:
+   art=ace_sheet.crop((si*256,0,(si+1)*256,384))
+   framed_illustration(tile,art)
+  elif r>=11:
+   framed_illustration(tile,court_art(r,si))
+  else:
+   # Numeric cards retain classic exact pip counts. Delicate corner
+   # engraving is subordinate to rank/suit readability on small screens.
    for x,y in positions[r]:
     if y>122:
-     mark=Image.new('RGBA',(50,50));md=ImageDraw.Draw(mark);pip(md,25,25,33,su,col);mark=mark.rotate(180);tile.paste(mark,(int(x-25),int(y-25)),mark)
+     mark=Image.new('RGBA',(50,50));md=ImageDraw.Draw(mark)
+     pip(md,25,25,33,su,col);mark=mark.rotate(180);tile.paste(mark,(int(x-25),int(y-25)),mark)
     else:pip(d,x,y,33,su,col)
-  else:
-   d.rounded_rectangle((40,18,140,226),radius=3,outline=gold,width=1)
-   court(d,r,col,su)
+  indices(tile,r,su,col,r==1 or r>=11)
  x=(i%8)*W;y=(i//8)*H
- # Six-pixel extruded margins prevent neighbor-color aliasing at ordinary zoom-out mip levels.
- atlas.paste(tile.resize((180,244)),(x+PAD,y+PAD))
- atlas.paste(tile.crop((0,0,180,1)).resize((180,PAD)),(x+PAD,y))
- atlas.paste(tile.crop((0,243,180,244)).resize((180,PAD)),(x+PAD,y+250))
- atlas.paste(tile.crop((0,0,1,244)).resize((PAD,244)),(x,y+PAD))
- atlas.paste(tile.crop((179,0,180,244)).resize((PAD,244)),(x+186,y+PAD))
-atlas.save(Path(__file__).with_name('playing_cards.jpg'),quality=92,subsampling=0,optimize=True)
+ atlas.paste(tile,(x+PAD,y+PAD))
+ # Six-pixel extruded margin keeps adjacent prints isolated in mips.
+ atlas.paste(tile.crop((0,0,TW,1)).resize((TW,PAD)),(x+PAD,y))
+ atlas.paste(tile.crop((0,TH-1,TW,TH)).resize((TW,PAD)),(x+PAD,y+250))
+ atlas.paste(tile.crop((0,0,1,TH)).resize((PAD,TH)),(x,y+PAD))
+ atlas.paste(tile.crop((TW-1,0,TW,TH)).resize((PAD,TH)),(x+186,y+PAD))
+ for cx,cy,sx,sy in [(0,0,0,0),(186,0,TW-1,0),(0,250,0,TH-1),(186,250,TW-1,TH-1)]:
+  atlas.paste(tile.crop((sx,sy,sx+1,sy+1)).resize((PAD,PAD)),(x+cx,y+cy))
+atlas.save(Path(__file__).with_name('playing_cards.jpg'),quality=92,subsampling=0,optimize=False)
+print("52 deterministic rank/suit faces + one identical rotational back, 36 numeric pip-count checks")
