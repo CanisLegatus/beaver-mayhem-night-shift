@@ -46,7 +46,6 @@ var _selected_disk=""
 var _number_view:SubViewport
 var _number_texture:Texture2D
 var _number_shader:Shader
-var _factory_ink_shader:Shader
 var _wood_shader:Shader
 var _wood_color:Texture2D
 var _wood_normal:Texture2D
@@ -226,23 +225,19 @@ func _board(w:float,d:float,rails:bool=true,gate:float=0.,deck:bool=true,stamp_n
 				var rail:=_shape(_world,Vector3(w,.023,.013+extra),Vector3(0,.012,side*(d*.5+.006)+extra*.5),Color("#5e3826"))
 				if stamp_near and side>0:_stamp_fifteen_rail(rail,w)
 func _stamp_fifteen_rail(rail:MeshInstance3D,w:float)->void:
-	# The original printer's actual logo is projected into the wooden rail's
-	# albedo. No extra plane, no Label3D, no extra draw call; only this rail
-	# gets an additional ink sampler. A slightly wider apron fits the stamp.
+	# Original transparent ink mask, exactly flush to the rail's flat top.
+	# No backdrop, billboarding, collision or label; 0.05 mm depth bias
+	# prevents z-fighting and is imperceptible even when inspected obliquely.
 	const PATH="res://assets/nightshift/branding/evocorp-print-lockup-light.png"
 	if not ResourceLoader.exists(PATH):return
-	if _factory_ink_shader==null:
-		_factory_ink_shader=Shader.new()
-		_factory_ink_shader.code=_wood_shader.code.replace("uniform bool has_grain=false;","uniform bool has_grain=false;\nuniform sampler2D factory_ink:source_color,filter_linear,repeat_disable;\nuniform vec2 stamp_center;\nuniform vec2 stamp_size;").replace("ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);","ROUGHNESS=clamp(.53+.24*(1.-l),.52,.79);\nvec2 print_uv=(model_pos.xz-stamp_center)/stamp_size+vec2(.5);\nif(model_normal.y>.92&&all(greaterThanEqual(print_uv,vec2(0.)))&&all(lessThanEqual(print_uv,vec2(1.)))){vec4 print_color=texture(factory_ink,print_uv);ALBEDO=mix(ALBEDO,print_color.rgb,print_color.a);ROUGHNESS=mix(ROUGHNESS,.93,print_color.a);}")
-	var ink:=ShaderMaterial.new();ink.shader=_factory_ink_shader
-	ink.set_shader_parameter("tone",Color("#5e3826"))
-	ink.set_shader_parameter("has_grain",_wood_color!=null and _wood_normal!=null)
-	if _wood_color!=null:ink.set_shader_parameter("grain",_wood_color)
-	if _wood_normal!=null:ink.set_shader_parameter("bump",_wood_normal)
-	ink.set_shader_parameter("factory_ink",load(PATH))
-	ink.set_shader_parameter("stamp_center",Vector2(w*.5-.026,0.))
-	ink.set_shader_parameter("stamp_size",Vector2(.035,.0178))
-	rail.material_override=ink;rail.name="FifteenFactoryStampedRail"
+	var mark:=MeshInstance3D.new();mark.name="FifteenFactoryStampedRail"
+	var print_quad:=PlaneMesh.new();print_quad.size=Vector2(.035,.0178)
+	var ink:=StandardMaterial3D.new();ink.albedo_texture=load(PATH)
+	ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR;ink.alpha_scissor_threshold=.32
+	ink.roughness=.92;mark.mesh=print_quad;mark.material_override=ink
+	mark.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.position=Vector3(w*.5-.026,.01155,0.)
+	rail.add_child(mark)
 func _center(x:float,y:float,w:int,h:int)->Vector3:return Vector3((x-(w-1)*.5)*_board_cell,.015,(y-(h-1)*.5)*_board_cell)
 func _geometry_key(v:Dictionary)->String:
 	var key=[game,v.variant,extent.x,extent.y]
