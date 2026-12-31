@@ -83,8 +83,8 @@ func setup_ceiling()->void:
   shade_bulb.set_surface_override_material(0,ceiling_bulb)
  ceiling_fill=OmniLight3D.new();ceiling_fill.name="WarmPlafon"
  ceiling_fill.position=Vector3(-.05,2.148,-2.62)
- ceiling_fill.light_color=Color("#f4dcc0");ceiling_fill.omni_range=4.4
- ceiling_fill.omni_attenuation=1.08;ceiling_fill.light_specular=.22
+ ceiling_fill.light_color=Color("#fff0dc");ceiling_fill.omni_range=4.15
+ ceiling_fill.omni_attenuation=1.20;ceiling_fill.light_specular=.22
  ceiling_fill.shadow_enabled=false
  ceiling_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
  add_child(ceiling_fill)
@@ -158,7 +158,7 @@ func setup(set_mesh:Node3D,low_quality:bool)->void:
  add_child(fill)
  rear_fill=OmniLight3D.new();rear_fill.name="TimberCeilingBounce"
  rear_fill.position=Vector3(.02,1.94,-1.62);rear_fill.omni_range=3.2
- rear_fill.omni_attenuation=.9;rear_fill.light_color=Color("#ffdfbb");rear_fill.light_energy=.45
+ rear_fill.omni_attenuation=1.1;rear_fill.light_color=Color("#e8dfd0");rear_fill.light_energy=.45
  rear_fill.light_cull_mask=INTERIOR_LIGHT_LAYER
  rear_fill.light_specular=.15;rear_fill.shadow_enabled=false;add_child(rear_fill)
  # A bounded, neutral daylight lobe from the actual front aperture.

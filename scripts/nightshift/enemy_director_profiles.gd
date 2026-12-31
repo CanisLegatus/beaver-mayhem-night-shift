@@ -12,7 +12,7 @@ const CLASSIC:={
  "policies":{
   "thief":{"mode":"legacy","enabled":true,"chance":1.0,"min_count":0,"max_count":0,"earliest":32,"latest":1402},
   "raccoons":{"mode":"legacy","enabled":true,"chance":1.0,"min_count":0,"max_count":0,"earliest":65,"latest":480,"options":{"animals_min":2,"animals_max":8}},
-  "observer":{"mode":"legacy","enabled":true,"chance":1.0,"min_count":0,"max_count":0,"earliest":95,"latest":1300},
+  "observer":{"mode":"directed","enabled":false,"chance":0.0,"min_count":0,"max_count":0,"earliest":95,"latest":1300},
   "coordinator":{"mode":"directed","enabled":true,"chance":0.08,"min_count":1,"max_count":1,"earliest":180,"latest":960,
    "options":{"wave_count":2,"signal_window":22.0,"flashlight_hold":2.0}}
  },

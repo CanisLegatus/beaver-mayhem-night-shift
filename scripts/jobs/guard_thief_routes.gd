@@ -197,10 +197,10 @@ static func scenario_routes()->Array[Dictionary]:
   {
    "id":"front_green_bin_attempt","role":"steal",
    "points":PackedVector3Array([Vector3(-6.6,0.0395,-19.8),Vector3(-6.6,0.25,-19.4),Vector3(-6.6,0.52,-19.22),Vector3(-6.6,1.02,-19.03),Vector3(-6.6,1.47,-18.72),Vector3(-6.6,1.36,-18.34),Vector3(-6.6,0.59,-18.2),Vector3(-6.6,0.15,-18.05),Vector3(-6.6,0.0395,-17.7),Vector3(-5.4,0.0395,-16.5),Vector3(-2.7,0.0395,-14.7),Vector3(-2.4,0.0395,-14.4),Vector3(-1.5,0.0395,-11.7),Vector3(-1.54,0.0395,-11.65)]),
-   "hides":PackedInt32Array([9]),"climb_first":1,"climb_last":8,"side":-1,
+   "hides":PackedInt32Array([8]),"climb_first":1,"climb_last":8,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-6.6,1.83,-18.68)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{9:4.0},"look_poses":{9:"hide"},
+   "look_seconds":{8:4.0},"look_poses":{8:"hide"},
    "exit_points":PackedVector3Array([Vector3(-1.54,0.0395,-11.65),Vector3(-1.5,0.0395,-11.7),Vector3(2.7,0.0395,-17.7),Vector3(2.7,0.15,-18.05),Vector3(2.7,0.59,-18.2),Vector3(2.7,1.36,-18.34),Vector3(2.7,1.47,-18.72),Vector3(2.7,1.02,-19.03),Vector3(2.7,0.52,-19.22),Vector3(2.7,0.25,-19.4),Vector3(2.7,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(2.7,1.83,-18.68)]),"exit_climbs":[Vector2i(2,9)]
   },
@@ -210,27 +210,27 @@ static func scenario_routes()->Array[Dictionary]:
    "hides":PackedInt32Array([]),"climb_first":1,"climb_last":8,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-1.8,1.83,-18.68)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{9:5.0,10:7.0},"look_poses":{9:"look",10:"look"},
+   "look_seconds":{},"look_poses":{},
    "exit_points":PackedVector3Array([Vector3(-1.8,0.0395,-9.6),Vector3(2.7,0.0395,-17.7),Vector3(2.7,0.15,-18.05),Vector3(2.7,0.59,-18.2),Vector3(2.7,1.36,-18.34),Vector3(2.7,1.47,-18.72),Vector3(2.7,1.02,-19.03),Vector3(2.7,0.52,-19.22),Vector3(2.7,0.25,-19.4),Vector3(2.7,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(2.7,1.83,-18.68)]),"exit_climbs":[Vector2i(1,8)]
   },
   {
    "id":"front_red_skip_attempt","role":"steal",
    "points":PackedVector3Array([Vector3(3.9,0.0395,-19.8),Vector3(3.9,0.25,-19.4),Vector3(3.9,0.52,-19.22),Vector3(3.9,1.02,-19.03),Vector3(3.9,1.47,-18.72),Vector3(3.9,1.36,-18.34),Vector3(3.9,0.59,-18.2),Vector3(3.9,0.15,-18.05),Vector3(3.9,0.0395,-17.7),Vector3(4.2,0.0395,-15.3),Vector3(2.7,0.0395,-14.7),Vector3(2.4,0.0395,-14.4),Vector3(1.5,0.0395,-11.7),Vector3(1.54,0.0395,-11.65)]),
-   "hides":PackedInt32Array([9]),"climb_first":1,"climb_last":8,"side":1,
+   "hides":PackedInt32Array([8]),"climb_first":1,"climb_last":8,"side":1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(3.9,1.83,-18.68)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{9:7.0},"look_poses":{9:"hide"},
+   "look_seconds":{8:7.0},"look_poses":{8:"hide"},
    "exit_points":PackedVector3Array([Vector3(1.54,0.0395,-11.65),Vector3(1.5,0.0395,-11.7),Vector3(-3.9,0.0395,-17.7),Vector3(-3.9,0.15,-18.05),Vector3(-3.9,0.59,-18.2),Vector3(-3.9,1.36,-18.34),Vector3(-3.9,1.47,-18.72),Vector3(-3.9,1.02,-19.03),Vector3(-3.9,0.52,-19.22),Vector3(-3.9,0.25,-19.4),Vector3(-3.9,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(-3.9,1.83,-18.68)]),"exit_climbs":[Vector2i(2,9)]
   },
   {
    "id":"front_pallet_bait","role":"observe_only",
    "points":PackedVector3Array([Vector3(-4.8,0.0395,-19.8),Vector3(-4.8,0.25,-19.4),Vector3(-4.8,0.52,-19.22),Vector3(-4.8,1.02,-19.03),Vector3(-4.8,1.47,-18.72),Vector3(-4.8,1.36,-18.34),Vector3(-4.8,0.59,-18.2),Vector3(-4.8,0.15,-18.05),Vector3(-4.8,0.0395,-17.7),Vector3(-2.4,0.0395,-14.4),Vector3(-1.8,0.0395,-11.7),Vector3(-3.9,0.0395,-9.3)]),
-   "hides":PackedInt32Array([11]),"climb_first":1,"climb_last":8,"side":-1,
+   "hides":PackedInt32Array([8]),"climb_first":1,"climb_last":8,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-4.8,1.83,-18.68)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{11:6.0},"look_poses":{11:"hide"},
+   "look_seconds":{8:6.0},"look_poses":{8:"hide"},
    "exit_points":PackedVector3Array([Vector3(-3.9,0.0395,-9.3),Vector3(-2.4,0.0395,-12.6),Vector3(-2.7,0.0395,-17.7),Vector3(-2.7,0.15,-18.05),Vector3(-2.7,0.59,-18.2),Vector3(-2.7,1.36,-18.34),Vector3(-2.7,1.47,-18.72),Vector3(-2.7,1.02,-19.03),Vector3(-2.7,0.52,-19.22),Vector3(-2.7,0.25,-19.4),Vector3(-2.7,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(-2.7,1.83,-18.68)]),"exit_climbs":[Vector2i(2,9)]
   },
@@ -240,7 +240,7 @@ static func scenario_routes()->Array[Dictionary]:
    "hides":PackedInt32Array([10]),"climb_first":1,"climb_last":8,"side":1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(6.3,1.83,-18.68)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{9:3.0,10:2.0},"look_poses":{9:"look",10:"hide"}
+   "look_seconds":{10:4.0},"look_poses":{10:"hide"}
   },
   {
    "id":"left_window_listener","role":"observe_only",
@@ -283,20 +283,20 @@ static func scenario_routes()->Array[Dictionary]:
   {
    "id":"green_closed_lid_sentry","role":"observe_only",
    "points":PackedVector3Array([Vector3(-8.52,0.0395,-18.2),Vector3(-8.52,0.0395,-16.73),Vector3(-8.43,0.47,-16.73),Vector3(-8.34,1.02,-16.73),Vector3(-8.06,1.47,-16.73),Vector3(-7.68,1.36,-16.73),Vector3(-7.51,0.59,-16.73),Vector3(-7.4,0.15,-16.73),Vector3(-7.2,0.0395,-16.73),Vector3(-7.2,0.0395,-16.8),Vector3(-3.9,0.0395,-14.7),Vector3(-3.9,0.0395,-14.48),Vector3(-3.9,0.45,-14.26),Vector3(-3.9,0.92,-14.1),Vector3(-3.9,1.23,-13.92),Vector3(-3.9,1.18,-13.55)]),
-   "hides":PackedInt32Array([]),"climb_first":1,"climb_last":7,"side":-1,
+   "hides":PackedInt32Array([11]),"climb_first":1,"climb_last":7,"side":-1,
    "climbs":[Vector2i(11,15)],"climb_rails":PackedVector3Array([Vector3(-8.0,1.83,-16.73),Vector3(-3.9,1.25,-14.1)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{15:9.0},"look_poses":{15:"look"},
+   "look_seconds":{11:4.0},"look_poses":{11:"hide"},
    "exit_points":PackedVector3Array([Vector3(-3.9,1.18,-13.55),Vector3(-3.9,1.23,-13.92),Vector3(-3.9,0.92,-14.1),Vector3(-3.9,0.45,-14.26),Vector3(-3.9,0.0395,-14.48),Vector3(-3.9,0.0395,-14.7),Vector3(-7.2,0.0395,-16.8),Vector3(-7.2,0.0395,-16.73),Vector3(-7.4,0.15,-16.73),Vector3(-7.51,0.59,-16.73),Vector3(-7.68,1.36,-16.73),Vector3(-8.06,1.47,-16.73),Vector3(-8.34,1.02,-16.73),Vector3(-8.43,0.47,-16.73),Vector3(-8.52,0.0395,-16.73),Vector3(-8.52,0.0395,-18.2)]),
    "exit_rails":PackedVector3Array([Vector3(-3.9,1.25,-14.1),Vector3(-8.0,1.83,-16.73)]),"exit_climbs":[Vector2i(0,4),Vector2i(8,14)]
   },
   {
    "id":"green_skip_wait_then_leave","role":"observe_only",
    "points":PackedVector3Array([Vector3(-8.52,0.0395,-18.2),Vector3(-8.52,0.0395,-16.23),Vector3(-8.43,0.47,-16.23),Vector3(-8.34,1.02,-16.23),Vector3(-8.06,1.47,-16.23),Vector3(-7.68,1.36,-16.23),Vector3(-7.51,0.59,-16.23),Vector3(-7.4,0.15,-16.23),Vector3(-7.2,0.0395,-16.23),Vector3(-7.2,0.0395,-16.2),Vector3(-5.7,0.0395,-15.3)]),
-   "hides":PackedInt32Array([10]),"climb_first":1,"climb_last":7,"side":-1,
+   "hides":PackedInt32Array([9]),"climb_first":1,"climb_last":7,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-8.0,1.83,-16.23)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{10:12.0},"look_poses":{10:"hide"},
+   "look_seconds":{9:12.0},"look_poses":{9:"hide"},
    "exit_points":PackedVector3Array([Vector3(-5.7,0.0395,-15.3),Vector3(-3.9,0.0395,-17.7),Vector3(-3.9,0.15,-18.05),Vector3(-3.9,0.59,-18.2),Vector3(-3.9,1.36,-18.34),Vector3(-3.9,1.47,-18.72),Vector3(-3.9,1.02,-19.03),Vector3(-3.9,0.52,-19.22),Vector3(-3.9,0.25,-19.4),Vector3(-3.9,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(-3.9,1.83,-18.68)]),"exit_climbs":[Vector2i(1,8)]
   },
@@ -316,17 +316,17 @@ static func scenario_routes()->Array[Dictionary]:
    "hides":PackedInt32Array([]),"climb_first":1,"climb_last":8,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-0.9,1.83,-18.68)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{9:2.0,10:2.0,11:2.0,13:2.0},"look_poses":{9:"look",10:"look",11:"look",13:"look"},
+   "look_seconds":{},"look_poses":{},
    "exit_points":PackedVector3Array([Vector3(1.8,0.0395,-11.7),Vector3(2.7,0.0395,-15.3),Vector3(3.9,0.0395,-17.7),Vector3(3.9,0.15,-18.05),Vector3(3.9,0.59,-18.2),Vector3(3.9,1.36,-18.34),Vector3(3.9,1.47,-18.72),Vector3(3.9,1.02,-19.03),Vector3(3.9,0.52,-19.22),Vector3(3.9,0.25,-19.4),Vector3(3.9,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(3.9,1.83,-18.68)]),"exit_climbs":[Vector2i(2,9)]
   },
   {
    "id":"blue_bicycle_peek_then_attempt","role":"steal",
    "points":PackedVector3Array([Vector3(-4.2,0.15,7.1),Vector3(-3.9,0.28,6.35),Vector3(-3.9,0.52,6.26),Vector3(-3.9,1.1,6.17),Vector3(-3.9,1.6,5.72),Vector3(-3.9,1.49,5.34),Vector3(-3.9,0.66,5.17),Vector3(-3.9,0.0395,5.3),Vector3(-4.2,0.0395,0.2),Vector3(-4.5,0.0395,-0.1),Vector3(-3.3,0.0395,-2.2),Vector3(-2.4,0.0395,-9.4),Vector3(-1.54,0.0395,-11.65)]),
-   "hides":PackedInt32Array([]),"climb_first":1,"climb_last":7,"side":-1,
+   "hides":PackedInt32Array([10]),"climb_first":1,"climb_last":7,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-3.9,1.96,5.65)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{9:4.0},"look_poses":{9:"look"},"look_target":Vector3(-5.45,0.8,0.25),
+   "look_seconds":{10:4.0},"look_poses":{10:"hide"},"look_target":Vector3(-5.45,0.8,0.25),
    "exit_points":PackedVector3Array([Vector3(-1.54,0.0395,-11.65),Vector3(-1.5,0.0395,-11.7),Vector3(-2.4,0.0395,-14.4),Vector3(-4.8,0.0395,-17.7),Vector3(-4.8,0.15,-18.05),Vector3(-4.8,0.59,-18.2),Vector3(-4.8,1.36,-18.34),Vector3(-4.8,1.47,-18.72),Vector3(-4.8,1.02,-19.03),Vector3(-4.8,0.52,-19.22),Vector3(-4.8,0.25,-19.4),Vector3(-4.8,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(-4.8,1.83,-18.68)]),"exit_climbs":[Vector2i(3,10)]
   },
@@ -343,10 +343,10 @@ static func scenario_routes()->Array[Dictionary]:
   {
    "id":"workbench_tool_pause_attempt","role":"steal",
    "points":PackedVector3Array([Vector3(-4.5,0.15,7.1),Vector3(-4.2,0.28,6.35),Vector3(-4.2,0.52,6.26),Vector3(-4.2,1.1,6.17),Vector3(-4.2,1.6,5.72),Vector3(-4.2,1.49,5.34),Vector3(-4.2,0.66,5.17),Vector3(-4.2,0.0395,5.3),Vector3(-4.2,0.0395,-1.0),Vector3(-3.9,0.0395,-2.2),Vector3(-3.3,0.0395,-4.0),Vector3(-1.54,0.0395,-11.65)]),
-   "hides":PackedInt32Array([]),"climb_first":1,"climb_last":7,"side":-1,
+   "hides":PackedInt32Array([10]),"climb_first":1,"climb_last":7,"side":-1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-4.2,1.96,5.65)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{8:2.5},"look_poses":{8:"look"},"look_target":Vector3(-5.9,0.9,-0.85),
+   "look_seconds":{10:2.5},"look_poses":{10:"hide"},"look_target":Vector3(-5.9,0.9,-0.85),
    "exit_points":PackedVector3Array([Vector3(-1.54,0.0395,-11.65),Vector3(-1.5,0.0395,-11.7),Vector3(-0.9,0.0395,-17.7),Vector3(-0.9,0.15,-18.05),Vector3(-0.9,0.59,-18.2),Vector3(-0.9,1.36,-18.34),Vector3(-0.9,1.47,-18.72),Vector3(-0.9,1.02,-19.03),Vector3(-0.9,0.52,-19.22),Vector3(-0.9,0.25,-19.4),Vector3(-0.9,0.0395,-19.8)]),
    "exit_rails":PackedVector3Array([Vector3(-0.9,1.83,-18.68)]),"exit_climbs":[Vector2i(2,9)]
   },
@@ -366,7 +366,7 @@ static func scenario_routes()->Array[Dictionary]:
    "hides":PackedInt32Array([]),"climb_first":1,"climb_last":7,"side":1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(4.2,1.96,5.65)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{8:3.0,10:6.0},"look_poses":{8:"look",10:"look"},"look_target":Vector3(6.55,1.5,1.1),
+   "look_seconds":{},"look_poses":{},"look_target":Vector3(6.55,1.5,1.1),
    "exit_points":PackedVector3Array([Vector3(3.9,0.0395,1.4),Vector3(4.2,0.0395,3.5),Vector3(6.0,0.0395,3.5),Vector3(4.2,0.0395,5.3),Vector3(4.2,0.66,5.17),Vector3(4.2,1.49,5.34),Vector3(4.2,1.6,5.72),Vector3(4.2,1.1,6.17),Vector3(4.2,0.52,6.26),Vector3(4.2,0.28,6.35),Vector3(4.5,0.15,7.1)]),
    "exit_rails":PackedVector3Array([Vector3(4.2,1.96,5.65)]),"exit_climbs":[Vector2i(3,9)]
   },
@@ -376,7 +376,7 @@ static func scenario_routes()->Array[Dictionary]:
    "hides":PackedInt32Array([]),"climb_first":1,"climb_last":7,"side":1,
    "climbs":[],"climb_rails":PackedVector3Array([Vector3(-2.4,1.96,5.65)]),
    "jumps":PackedInt32Array([]),
-   "look_seconds":{8:3.0},"look_poses":{8:"look"},
+   "look_seconds":{},"look_poses":{},
    "exit_points":PackedVector3Array([Vector3(2.4,0.0395,2.6),Vector3(2.4,0.0395,2.9),Vector3(2.7,0.0395,2.9),Vector3(2.7,0.0395,3.2),Vector3(3.0,0.0395,3.2),Vector3(3.0,0.0395,3.5),Vector3(3.3,0.0395,3.5),Vector3(3.3,0.0395,3.8),Vector3(3.6,0.0395,3.8),Vector3(3.6,0.0395,4.1),Vector3(3.9,0.0395,4.1),Vector3(3.9,0.0395,4.4),Vector3(4.2,0.0395,4.4),Vector3(3.3,0.0395,5.3),Vector3(3.3,0.66,5.17),Vector3(3.3,1.49,5.34),Vector3(3.3,1.6,5.72),Vector3(3.3,1.1,6.17),Vector3(3.3,0.52,6.26),Vector3(3.3,0.28,6.35),Vector3(3.0,0.15,7.1)]),
    "exit_rails":PackedVector3Array([Vector3(3.3,1.96,5.65)]),"exit_climbs":[Vector2i(13,19)]
   },

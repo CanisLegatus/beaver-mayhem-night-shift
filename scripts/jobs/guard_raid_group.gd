@@ -9,6 +9,7 @@ const Supply=preload("res://scripts/jobs/guard_supply.gd")
 const KEY:="thief_group"
 const MAX_LIVE:=5
 const CLOSE_M:=1.45
+const OBSERVER_REACTION_M:=4.0
 
 static func attach(n:Dictionary)->void:
  if n.get("schema",1)!=2:return
@@ -19,18 +20,17 @@ static func attach(n:Dictionary)->void:
   # previous exact waypoint. New paid shifts select scenario catalog 2.
   if n.has("campaign"):
    var g:Dictionary=n[KEY];g.catalog=2;g.scout_index=0;g.scout_plan=[]
-   var start:=95+posmod(hash([n.seed,"scout-first"]),136)
-   var count:=2+posmod(hash([n.seed,"scout-count"]),2)
-   for i in count:
-    var due:=start+i*360+posmod(hash([n.seed,"scout-gap",i]),61)
-    if due<int(Watch.duration(n))-38:g.scout_plan.append(due)
+   # The standard shift has exactly one rooftop lookout role: the rare
+   # coordinated incident owns it. Do not generate decorative ground
+   # visitors or a second automatically scheduled scout here. Existing
+   # saves retain their already stored plan and authored route indices.
    if Director.is_directed(n,"observer"):
     g.scout_plan.clear()
     for event:Dictionary in Director.events_of(n,"observer"):g.scout_plan.append(int(event.at))
 
 static func observer(row:Dictionary)->bool:return row.get("role","steal")=="observe_only"
 static func hidden(row:Dictionary)->bool:
- return row.get("mode","travel")=="hide" or (row.get("mode","travel")=="look" and row.get("look_pose","look") in ["hide","bin"])
+ return (observer(row) or row.watch.stage=="approach") and (row.get("mode","travel")=="hide" or (row.get("mode","travel")=="look" and row.get("look_pose","look") in ["hide","bin"]))
 static func active_thief(row:Dictionary)->bool:return not observer(row) and Watch.active(row.watch)
 
 static func active(n:Dictionary)->bool:
@@ -117,32 +117,68 @@ static func peek_fraction(row:Dictionary,now:float)->float:
  var started:=float(row.get("look_started",now));var end:=float(row.ready_at)
  return smoothstep(0.,.85,now-started)*smoothstep(0.,.85,end-now)
 
-static func _observer_step(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,outdoors:bool,guard_pos:Vector3,visible:Callable=Callable())->void:
+# Elevated scene jokes and the authored radio incident are deliberate actions,
+# not ordinary idle checkpoints in the yard. All ground observers can react
+# to the existing game noise event; remote rooftop and coordinator roles keep
+# their original distinct mechanics.
+static func _scenic(shape:Dictionary,place:Vector3)->bool:
+ return place.y>2.6 or shape.source.id=="scripted_panel_visitor"
+
+static func scareable_observer(row:Dictionary,yard:Node3D)->bool:
+ if not observer(row) or row.watch.index!=0 or row.get("coordinator",false):return false
+ var shape:Dictionary=yard.cautious_shape(row.route,-1)
+ if shape.is_empty():return false
+ return not String(shape.source.id).contains("roof")
+
+static func _depart_observer(row:Dictionary,scared:=false)->void:
+ if row.mode!="depart":
+  row.mode="depart";row.exit_origin=float(row.watch.progress);row.exit_progress=0.
+  row.ready_at=-1.
+ if scared:row.scared=true
+
+static func _look_allowed(row:Dictionary,shape:Dictionary,yard:Node3D,look:Dictionary,eye:Vector3)->bool:
+ var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,float(look.p))
+ if _scenic(shape,sample.position):return true
+ return String(look.pose) in ["hide","bin"] and yard.visitor_covered(sample.position,eye)
+
+static func _saved_look(row:Dictionary,shape:Dictionary)->Dictionary:
+ # Older saves may be in an exposed look that has just been removed or
+ # relabelled; never preserve the now-invalid stationary pose.
+ for look:Dictionary in shape.get("looks",[]):
+  if int(look.index) in row.get("look_seen",[]) and absf(float(look.p)-float(row.watch.progress))<.00005:return look
+ return {}
+
+static func _check_interval(now:float,dt:float)->bool:
+ return int(floor(now*4.))!=int(floor((now-dt)*4.))
+
+static func _observer_step(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,outdoors:bool,guard_pos:Vector3,visible:Callable=Callable(),eye:=Vector3.INF)->void:
  var w:Dictionary=row.watch
  if row.mode=="depart":
   var departure:Dictionary=yard.scenario_exit_shape(row.route,-1)
   var origin:float=row.get("exit_origin",1.)
   var meters:=float(departure.get("total",shape.total)) if origin>.9999 else float(shape.total)*origin
-  var speed:=3.05 if row.get("scared",false) else 1.65
+  var speed:=3.7 if row.get("scared",false) else 1.65
   if row.get("scared",false):
-   var pose:Dictionary=yard.cautious_escape_sample(row.route,-1,origin,float(row.exit_progress))
-   if float(pose.get("climb",-1.))>=0.:speed=1.35
+   var pose:Dictionary=yard.scenario_exit_sample(row.route,-1,float(row.exit_progress)) if origin>.9999 else yard.cautious_escape_sample(row.route,-1,origin,float(row.exit_progress))
+   if float(pose.get("climb",-1.))>=0.:speed=1.6
   row.exit_progress=minf(1.,float(row.exit_progress)+dt*speed/maxf(1.,meters))
   if row.exit_progress>=1.:
-   # The final waypoint is outside the site. If the player happens to look
-   # directly at that point, the distant visitor stays physically present
-   # until the camera turns away rather than vanishing in plain view.
+   # Final waypoint is outside the site. The real model stays at that
+   # distant boundary until the camera turns, never vanishes in the yard.
    if not visible.is_valid() or not bool(visible.call(int(row.route),-1,origin>.9999)):
     w.index=1;w.stage="quiet";row.done_at=now
   return
- # A nearby visible fictional guard can frighten a ground-level lookout.
- # The reaction follows the actual previous ingress, never a teleport or
- # new theft appointment. Remote roof visitors remain ambient silhouettes.
  var current:Dictionary=yard.cautious_route_sample(row.route,-1,float(w.progress))
- if outdoors and float(current.get("climb",-1.))<0. and float(current.get("jump",-1.))<0. and guard_pos.distance_squared_to(current.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(current.position,guard_pos):
-  row.mode="depart";row.exit_origin=float(w.progress);row.exit_progress=0.;row.scared=true;return
+ var reaction_m:=OBSERVER_REACTION_M if scareable_observer(row,yard) else CLOSE_M
+ if outdoors and float(current.get("climb",-1.))<0. and float(current.get("jump",-1.))<0. and guard_pos.distance_squared_to(current.position)<reaction_m*reaction_m and yard.visitor_near_unblocked(current.position,guard_pos):
+  _depart_observer(row,true);return
  if row.mode=="look":
-  if now<float(row.ready_at):return
+  var current_look:=_saved_look(row,shape)
+  var valid:=not current_look.is_empty()
+  if valid and _check_interval(now,dt):valid=_look_allowed(row,shape,yard,current_look,eye)
+  if valid and now<float(row.ready_at):return
+  if not valid and outdoors:
+   _depart_observer(row,true);return
   if w.progress>=.9999:
    row.mode="depart";row.exit_progress=0.;row.exit_origin=1.;return
   row.mode="travel";row.ready_at=-1.
@@ -151,8 +187,12 @@ static func _observer_step(row:Dictionary,shape:Dictionary,yard:Node3D,now:float
  var speed:=1.5 if float(sample.get("climb",-1.))<0. else 1.3
  var next:=minf(1.,p+dt*speed/maxf(1.,float(shape.total)))
  var look:=_next_look(row,shape,p,next)
- if not look.is_empty():
-  next=float(look.p);_begin_look(row,look,now)
+ while not look.is_empty():
+  if _look_allowed(row,shape,yard,look,eye):
+   next=float(look.p);_begin_look(row,look,now);break
+  if not row.has("look_seen"):row.look_seen=[]
+  row.look_seen.append(int(look.index))
+  look=_next_look(row,shape,p,next)
  _set_progress(row,minf(next,.99999))
  if next>=1. and row.mode!="look":row.mode="depart";row.exit_progress=0.;row.exit_origin=1.
 
@@ -164,11 +204,15 @@ static func _set_progress(row:Dictionary,p:float)->void:
  watch.seconds=float(watch.started)+float(watch.progress)*Watch.phase_seconds(watch,"approach")
 
 static func _prior_hide(shape:Dictionary,p:float,allow_same:=false)->float:
- var result:=float(shape.get("min_retreat",0.)) if p>=float(shape.get("min_retreat",2.)) else 0.
+ # A one-way roof jump cannot reverse. No parking on its exposed landing.
+ var post_jump:=p>=float(shape.get("min_retreat",2.))
+ var minimum:=float(shape.get("min_retreat",2.)) if post_jump else 0.
+ var result:=-1. if post_jump else 0.
  for h:float in shape.hides:
-  if h<p-.0001 or (allow_same and h<=p+.0001):result=maxf(result,h)
+  if h<p-.0001 or (allow_same and h<=p+.0001):
+   if h>=minimum:result=h
   else:break
- return minf(result,p)
+ return result
 
 static func _next_hide(shape:Dictionary,p:float)->float:
  for h:float in shape.hides:
@@ -179,31 +223,51 @@ static func _begin_retreat(row:Dictionary,shape:Dictionary,now:float)->void:
  if row.mode=="retreat" or row.watch.stage!="approach":return
  var p:float=row.watch.progress
  var target:=_prior_hide(shape,p)
+ if target<0.:
+  # The special roof leap has a separate, forward-only scene departure.
+  # Do not freeze at the landing or play its jump backwards.
+  row.mode="travel";Watch._explicit_retreat(row.watch);return
  if p<=target+.0001:
   row.mode="hide";row.ready_at=now+1.4
   return
  row.mode="retreat";row.retreat_to=target;row.ready_at=-1.
 
-static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,outdoors:bool,guard_pos:Vector3,obstacles:Array)->Array:
+static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:float,outdoors:bool,guard_pos:Vector3,obstacles:Array,eye:=Vector3.INF)->Array:
  var watch:Dictionary=row.watch
  var p:float=watch.progress
  var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
  var grounded:bool=float(sample.get("climb",-1.))<0. and float(sample.get("jump",-1.))<0.
- # Only a genuinely nearby game avatar provokes the rapid retreat; a broad
- # outdoor flag alone sends a cautious visitor to a marked hiding point.
  if outdoors and grounded:
   if guard_pos.distance_squared_to(sample.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(sample.position,guard_pos):_begin_retreat(row,shape,now)
+ if watch.stage!="approach":return []
  var budget:=dt/maxf(1.,Watch.phase_seconds(watch,"approach"))
  if float(sample.get("jump",-1.))>=0.:budget*=3.1
  if row.mode=="retreat":
-  p=move_toward(p,float(row.retreat_to),budget*2.35)
+  var retreat_budget:=dt*(1.55 if not grounded else 3.8)/maxf(1.,float(shape.total))
+  p=move_toward(p,float(row.retreat_to),retreat_budget)
   if p<=float(row.retreat_to)+.0001:
-   row.mode="hide";row.ready_at=now+1.4+.25*float(posmod(hash([row.id,"retreat-wait"]),4))
+   var point:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
+   if p<.0001 or yard.visitor_covered(point.position,eye):
+    row.mode="hide";row.ready_at=now+1.4+.25*float(posmod(hash([row.id,"retreat-wait"]),4))
+   else:
+    # The avatar moved around the obstacle. Keep withdrawing to the next
+    # authored point rather than stand exposed at a stale checkpoint.
+    _set_progress(row,p);row.mode="travel";_begin_retreat(row,shape,now)
+    if watch.stage!="approach":return []
  elif row.mode=="look":
-  if now>=float(row.ready_at):
-   row.mode="hide" if outdoors and row.get("look_pose","")=="hide" else "travel";row.ready_at=-1.
+  var current_look:=_saved_look(row,shape)
+  var valid:=not current_look.is_empty()
+  if valid and _check_interval(now,dt):valid=_look_allowed(row,shape,yard,current_look,eye)
+  if not valid or now>=float(row.ready_at):
+   if not valid and outdoors:_begin_retreat(row,shape,now)
+   else:
+    row.mode="hide" if outdoors and valid and row.get("look_pose","")=="hide" else "travel";row.ready_at=-1.
+  if watch.stage!="approach":return []
  elif row.mode=="hide":
-  if outdoors:row.ready_at=-1.
+  if p>.0001 and _check_interval(now,dt) and not yard.visitor_covered(sample.position,eye):
+   if outdoors:_begin_retreat(row,shape,now)
+   else:row.mode="travel";row.ready_at=-1.
+  elif outdoors:row.ready_at=-1.
   else:
    if float(row.ready_at)<0.:row.ready_at=now+.55+.13*float(posmod(hash([row.id,"leave-wait"]),6))
    if now>=float(row.ready_at):row.mode="travel";row.ready_at=-1.
@@ -211,20 +275,28 @@ static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:fl
   var next:=_next_hide(shape,p)
   if next<0.:
    var prior:=_prior_hide(shape,p,true)
-   if prior>0. and prior<p-.0001:
-    row.mode="retreat";row.retreat_to=prior
+   if prior>=0. and prior<p-.0001:_begin_retreat(row,shape,now)
    else:p=minf(1.,p+budget)
   else:
    p=minf(next,p+budget)
-   if p>=next-.0001:row.mode="hide";row.ready_at=-1.
+   if p>=next-.0001:
+    var point:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
+    if yard.visitor_covered(point.position,eye):row.mode="hide";row.ready_at=-1.
+    else:
+     # Passing through a rejected marker is ordinary continuous travel.
+     p=minf(1.,next+.00021)
  else:p=minf(1.,p+budget)
+ if watch.stage!="approach":return []
  var old:float=watch.progress
  if p>old and row.mode in ["travel","hide"]:
   var look:=_next_look(row,shape,old,p)
-  if not look.is_empty():
-   p=float(look.p);_begin_look(row,look,now)
- # Keep the older slot's right of way at shared aisle points. A visitor
- # pauses, rather than snapping sideways through authored scene geometry.
+  while not look.is_empty():
+   if _look_allowed(row,shape,yard,look,eye):
+    p=float(look.p);_begin_look(row,look,now);break
+   if not row.has("look_seen"):row.look_seen=[]
+   row.look_seen.append(int(look.index));look=_next_look(row,shape,old,p)
+ # Keep the older slot's right of way. A younger actor blocked at an open
+ # aisle should withdraw instead of waiting indefinitely in the open.
  if p>old and not obstacles.is_empty():
   var next_sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
   for other:Vector3 in obstacles:
@@ -233,7 +305,9 @@ static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:fl
     if row.mode=="look":
      row.look_seen.pop_back();row.mode="travel";row.ready_at=-1.
     elif row.mode=="hide" and _next_hide(shape,old)>old+.0001:row.mode="travel"
+    if not yard.visitor_covered(sample.position,eye):_begin_retreat(row,shape,now)
     break
+ if watch.stage!="approach":return []
  _set_progress(row,p)
  var signals:=[]
  for q:float in shape.get("jump_ends",[]):
@@ -244,15 +318,17 @@ static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:fl
  return signals
 
 static func react(n:Dictionary,row:Dictionary,hit:bool,yard:Node3D)->bool:
+ if scareable_observer(row,yard):
+  _depart_observer(row,true);return true # no sack, no money/ledger interception
  if not active_thief(row):return false
  if not hit and row.route>=0 and row.watch.stage=="approach":
   var shape:Dictionary=yard.cautious_shape(row.route,row.bag)
   var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,float(row.watch.progress))
-  # Let a committed airborne or climbing segment land before reversing.
   if float(sample.get("jump",-1.))>=0. or float(sample.get("climb",-1.))>=0.:row.pending_scare=true
   else:_begin_retreat(row,shape,float(n.seconds))
   return true
  if not Watch.free_shot(row.watch,hit):return false
+ if row.watch.stage=="flee":row.mode="travel";row.ready_at=-1.;row.erase("pending_scare")
  if hit:Ledger.note_interception(n,"rifle")
  return true
 
@@ -279,6 +355,7 @@ static func send_dog(n:Dictionary,stock:Dictionary,automatic:bool,miss:=false)->
  for row:Dictionary in targets:
   if count>=limit or (count>0 and (not multi or not row.radio)):break
   if not Watch.intercept(row.watch,"dogs",true,Supply.dog_cooldown(satiety),miss and count==0):continue
+  if row.watch.stage=="flee":row.mode="travel";row.ready_at=-1.;row.erase("pending_scare")
   if not (miss and count==0):Ledger.note_interception(n,"dog")
   if count==0:g.dog_id=row.id
   if row.radio:n.radio.dog_used=true
@@ -296,7 +373,7 @@ static func dog_step(n:Dictionary,stock:Dictionary)->int:
  if g.dog_due<=0. or n.seconds<g.dog_due:return 0
  return send_dog(n,stock,true,posmod(hash([n.seed,g.dog_due,"slow-group-dog"]),2)==0)
 
-static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,released:Callable=Callable(),visible:Callable=Callable())->Array:
+static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,released:Callable=Callable(),visible:Callable=Callable(),eye:=Vector3.INF)->Array:
  var cues:=[]
  if not n.has(KEY):return cues
  var g:Dictionary=n[KEY]
@@ -319,7 +396,7 @@ static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,releas
   var w:Dictionary=row.watch
   if observer(row):
    var scout_shape:Dictionary=yard.cautious_shape(row.route,-1)
-   if not scout_shape.is_empty():_observer_step(row,scout_shape,yard,now,dt,outdoors,guard_pos,visible)
+   if not scout_shape.is_empty():_observer_step(row,scout_shape,yard,now,dt,outdoors,guard_pos,visible,eye)
    continue
   if (Watch.sack_mask(n)&(1<<int(row.bag)))!=0 and not row.recorded and Watch.active(w):
    # Another genuine incident already destroyed this specific sack. Withdraw
@@ -339,7 +416,7 @@ static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,releas
      for other:Dictionary in g.actors:
       if other.slot>=row.slot or other.watch.index!=0 or other.route<0 or other.watch.stage!="approach" or observer(other):continue
       obstacles.append(yard.cautious_route_sample(other.route,other.bag,float(other.watch.progress)).position)
-     signals=_journey(row,shape,yard,now,dt,outdoors,guard_pos,obstacles)
+     signals=_journey(row,shape,yard,now,dt,outdoors,guard_pos,obstacles,eye)
    if not was_cautious or row.route<0:
     # If cautious movement reaches the sack, the lift starts next frame.
     w.front_guard=bool(n.get("front_guard",false)) if row.route<0 else outdoors;signals.append_array(Watch.tick(w,dt))

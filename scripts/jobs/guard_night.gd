@@ -322,13 +322,24 @@ static func presence_retreat(n:Dictionary)->bool:
    return false
   n.erase("presence_ready")
  else:
+  # All new direct visits (solo, radio and group) turn continuously rather
+  # than wait at a point in the unprotected part of a path. Existing saved
+  # mid-reaction states retain their old curve until that reaction is over.
+  n.continuous_presence=true
   n.presence_at=float(n.seconds);n.presence_from=origin
   n.presence_delay=2.2+.1*float(posmod(hash([n.seed,n.index,"presence-pause"]),5))
  return true
 
-static func _presence_sample(at:float,start:float,nominal:float,event_at:float,origin:float,delay:float,second:bool)->float:
+static func _presence_sample(at:float,start:float,nominal:float,event_at:float,origin:float,delay:float,second:bool,continuous:=false)->float:
  var age:=at-event_at
  var back:=maxf(.40,origin-minf(.07 if second else .12,1.4/nominal))
+ if continuous:
+  # Independent direct visitors keep the same exact delay budget, but
+  # never stand idle in the middle of a path. Turn back, then walk on.
+  back=maxf(.12,origin-minf(.24 if second else .38,2.4/nominal))
+  if age<delay*.48:return lerpf(origin,back,smoothstep(0.,delay*.48,age))
+  if age<delay:return lerpf(back,origin,smoothstep(delay*.48,delay,age))
+  return clampf((at-start-delay)/nominal,0.,1.)
  if age<delay*.25:return lerpf(origin,back,smoothstep(0.,delay*.25,age))
  if age<delay*.75:return back
  if age<delay:return lerpf(back,origin,smoothstep(delay*.75,delay,age))
@@ -339,8 +350,8 @@ static func approach_progress(n:Dictionary,at:float)->float:
  var start:=_arrival(n)
  if not n.has("presence_at") or at<float(n.presence_at):return clampf((at-start)/nominal,0.,1.)
  if n.has("presence_again_at") and at>=float(n.presence_again_at):
-  return _presence_sample(at,start+float(n.presence_delay),nominal,float(n.presence_again_at),float(n.presence_again_from),float(n.presence_again_delay),true)
- return _presence_sample(at,start,nominal,float(n.presence_at),float(n.presence_from),float(n.presence_delay),false)
+  return _presence_sample(at,start+float(n.presence_delay),nominal,float(n.presence_again_at),float(n.presence_again_from),float(n.presence_again_delay),true,bool(n.get("continuous_presence",false)))
+ return _presence_sample(at,start,nominal,float(n.presence_at),float(n.presence_from),float(n.presence_delay),false,bool(n.get("continuous_presence",false)))
 
 static func presence_motion(n:Dictionary)->String:
  if n.stage!="approach" or not n.has("presence_at"):return ""
@@ -348,6 +359,7 @@ static func presence_motion(n:Dictionary)->String:
  var age:=float(n.seconds)-float(n.presence_again_at if second else n.presence_at)
  var delay:=float(n.presence_again_delay if second else n.presence_delay)
  if age<0. or age>=delay:return ""
+ if n.get("continuous_presence",false):return "retreat" if age<delay*.48 else "return"
  if age<delay*.25:return "retreat"
  if age<delay*.75:return "wait"
  return "return"
@@ -365,7 +377,7 @@ static func _presence_step(n:Dictionary)->void:
    n.sprint_end=minf(natural_end,float(n.seconds)+ESCAPE_SPRINT)
 
 static func _clear_presence(n:Dictionary)->void:
- for key in ["presence_at","presence_from","presence_delay","presence_ready","presence_again_at","presence_again_from","presence_again_delay"]:n.erase(key)
+ for key in ["presence_at","presence_from","presence_delay","presence_ready","presence_again_at","presence_again_from","presence_again_delay","continuous_presence"]:n.erase(key)
 
 # Existing explicit game deterrent: not used merely for seeing the guard.
 static func _explicit_retreat(n:Dictionary)->bool:
@@ -505,6 +517,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
   # along a physical jump can advance them faster than the shift clock.
   # The nested watch validator bounds them independently.
   if row.watch.schema!=2 or row.watch.raids.size()!=1:return false
+  if row.watch.has("continuous_presence") and not row.watch.continuous_presence is bool:return false
   for key in ["retreat_to","ready_at","done_at"]:
    if not row.get(key) is float or not is_finite(row[key]):return false
   if row.retreat_to<0. or row.retreat_to>1. or not row.get("landings") is int or row.landings<0:return false
@@ -596,6 +609,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if radio_losses+raccoon_losses>n.lost:return false
  if n.lost-radio_losses-raccoon_losses>n.index+int(n.stage=="escaped"):return false
  if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(end_time,n.seconds)+RELOAD_S):return false
+ if n.has("continuous_presence") and not n.continuous_presence is bool:return false
  if n.has("presence_at") or n.has("presence_from") or n.has("presence_delay"):
   if n.index>=visit_count(n) or n.stage not in ["approach","carry","flee","escaped"]:return false
   for key in ["presence_at","presence_from","presence_delay"]:

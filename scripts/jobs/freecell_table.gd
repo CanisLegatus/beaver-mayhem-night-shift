@@ -1550,7 +1550,8 @@ func _raid_events()->void:
  var pos:=Vector3.INF
  if is_instance_valid(head_look) and is_instance_valid(head_look.walk) and is_instance_valid(head_look.walk.body):pos=yard.to_local(head_look.walk.body.global_position)
  var outdoors:bool=is_instance_valid(head_look) and is_instance_valid(head_look.walk) and head_look.walk.active and head_look.walk.outdoor
- var cues:=GuardRaidGroup.step(night,yard,outdoors,pos,raid_cast.released,_scenario_visible)
+ var eye:Vector3=yard.to_local(camera.global_position) if is_instance_valid(camera) else Vector3.INF
+ var cues:=GuardRaidGroup.step(night,yard,outdoors,pos,raid_cast.released,_scenario_visible,eye)
  if "loss" in cues and not _guard_asleep():_set_notice("Мешок унесли · −⅙ заработка." if night.has(Payroll.KEY) else "Мешок унесли · −$%d."%GuardNight.PENALTY,GOLD)
  var scared:=GuardRaidGroup.dog_step(night,supply_stock) if _zhuchka_available() and not _guard_dog_in_motion() and (not is_instance_valid(raccoons) or not raccoons.busy()) else 0
  if scared>0:_wave_dog_cue(scared)

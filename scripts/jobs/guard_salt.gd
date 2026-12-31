@@ -142,9 +142,9 @@ func _possible_targets()->Array[Dictionary]:
    if not Watch.active(row.watch):continue
    var actor:Node3D=t.radio_cast.body(row.id)
    if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row})
- if Group.active(t.night) and is_instance_valid(t.raid_cast):
+ if is_instance_valid(t.raid_cast) and t.night.has(Group.KEY):
   for row:Dictionary in t.night[Group.KEY].actors:
-   if not Group.active_thief(row):continue
+   if not Group.active_thief(row) and not Group.scareable_observer(row,t.yard):continue
    var actor:Node3D=t.raid_cast.body(row.id)
    if is_instance_valid(actor) and actor.is_visible_in_tree():actors.append({"actor":actor,"row":row,"group":true})
  if is_instance_valid(t.raccoons):
@@ -218,7 +218,10 @@ func shoot()->void:
    var take:=posmod(int(t.night.seed)+int(t.night.index),REACTIONS.size())
    if take==last_take:take=(take+1)%REACTIONS.size()
    last_take=take;voice.stream=REACTIONS[take];voice.global_position=effect_actor.global_position+Vector3.UP*1.14;voice.play()
- if effect_hit:t._set_notice("Енот испугался попадания и покидает двор." if chosen.has("raccoon") else "Попадание. Мешок остался во дворе.",t.AQUA)
+ if effect_hit:
+  var notice:="Енот испугался попадания и покидает двор." if chosen.has("raccoon") else "Попадание. Мешок остался во дворе."
+  if chosen.get("group",false) and Group.observer(chosen.row):notice="Наблюдатель испугался и уходит."
+  t._set_notice(notice,t.AQUA)
  t.yard.observe(t.night,0.)
  if is_instance_valid(t.radio_cast):t.radio_cast.sync(t.night,0.)
  if is_instance_valid(t.raid_cast):t.raid_cast.sync(t.night,0.)

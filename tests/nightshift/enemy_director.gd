@@ -47,19 +47,13 @@ func _initialize()->void:
   var rows:Array=night.raids.duplicate(true)
   var radio:int=night.radio_quota
   var old_raccoons:=R.seed_state(seed_value)
-  var expected_observers:Array=[]
-  var start:=95+posmod(hash([seed_value,"scout-first"]),136)
-  var count:=2+posmod(hash([seed_value,"scout-count"]),2)
-  for i in count:
-   var at:=start+i*360+posmod(hash([seed_value,"scout-gap",i]),61)
-   if at<1402:expected_observers.append(at)
   var plan:=D.ensure(night)
   check(D.valid(plan) and plan.errors.is_empty(),"valid default plan")
   check(rows==night.raids and radio==night.radio_quota,"legacy budget identical")
   check(plan==D.build(1,seed_value,1440.,rows.size(),{},rows),"deterministic generation")
   check(R.attach(night)==old_raccoons,"legacy infestation identical")
   G.attach(night)
-  check(night.thief_group.scout_plan==expected_observers,"legacy observer timings identical")
+  check(night.thief_group.scout_plan.is_empty(),"no automatic decorative observer appointments")
   var possible:=0
   for row in rows:
    if row[0]>240:possible+=1
@@ -70,6 +64,15 @@ func _initialize()->void:
    check(e.at>=180 and e.at<=960 and e.options.reserved_visits.size()==2,"rare event within calibrated bounds")
    for id in e.options.reserved_visits:check(rows[id][0]>e.at+60,"existing future budget")
  check(rare>0 and rare<=120 and rare<eligible,"rare observed event rate")
+ # An already saved shift retains its pending former appointment list,
+ # unlike a newly created shift. It is not migrated by changing route IDs.
+ var previous:Dictionary=W.create_shift(0,123).night
+ previous.campaign=C.create(1)
+ D.ensure(previous);G.attach(previous)
+ previous.thief_group.scout_plan=[170,550]
+ var prior_copy:Dictionary=bytes_to_var(var_to_bytes(previous))
+ G.attach(prior_copy)
+ check(prior_copy.thief_group.scout_plan==[170,550] and W.valid(prior_copy),"previous saved appointments remain valid and unchanged")
  var p:=fixture_profile("scripted_example")
  var n:Dictionary=W.create_shift(0,123).night
  n.campaign=C.create(2)

@@ -106,7 +106,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var route:Dictionary={}
  var reaction:=Watch.presence_motion(a)
  var cautious:=int(row.get("route",-1))>=0
- var mode:=String(row.get("mode","travel"))
+ var mode:=String(row.get("mode","travel")) if stage=="approach" else "travel"
  var outgoing:=stage!="approach" or reaction=="retreat" or (cautious and mode=="retreat")
  match stage:
   "approach":
@@ -134,7 +134,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
     var last:Vector3=ending.points[-1];var direction:Vector3=last-ending.points[-2];direction.y=0.
     place=last+direction.normalized()*1.5*p
  var climb:=float(route.get("climb",-1.))
- if mode=="look" or Group.hidden(row):climb=-1.
+ if stage=="approach" and (mode=="look" or Group.hidden(row)):climb=-1.
  # Acoustic contact flags describe actual visible animation, not guessed
  # global threat status. Roof facade climb is not a metal fence.
  vis.audio_climb=climb>=0.
@@ -222,6 +222,13 @@ func _present_observer(row:Dictionary,vis:Dictionary,dt:float)->void:
  var climb:float=sample.get("climb",-1.);var jump:float=sample.get("jump",-1.)
  vis.audio_climb=climb>=0.;vis.audio_fence=climb>=0. and (not sample.has("rail") or Vector3(sample.rail).y<2.2);vis.audio_airborne=jump>=0.
  var look_pose:String=row.get("look_pose","look")
+ # The route has physically reached the offsite endpoint. A watched distant
+ # model is retained until occluded, but do not freeze a scramble pose or
+ # animate running in place there. This is outside the playable yard.
+ if mode=="depart" and float(row.exit_progress)>=1.:
+  vis.audio_climb=false;vis.audio_fence=false;vis.audio_airborne=false
+  style.tick("quiet","",0.,dt,thief,yard,-1.,false,-1.,false)
+  style.pose_stand(0.);return
  if mode=="look":
   vis.audio_climb=false;vis.audio_fence=false;vis.audio_airborne=false
   var look_at:Vector3=shape.source.get("look_target",Vector3(0.,1.4,-3.4))

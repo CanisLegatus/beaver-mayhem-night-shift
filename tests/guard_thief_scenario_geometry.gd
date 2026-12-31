@@ -114,20 +114,26 @@ func _test()->void:
     ck(not space.intersect_ray(ray).is_empty(),row.id+" actual rail "+str(r))
  ck(observers>=8 and observers<25,"both supplemental non-theft and actual theft roles")
  ck(starts.size()>=17 and goals.size()>=14,"genuinely varied starts and terminal locations")
+ var schematic:=OS.get_environment("NIGHTSHIFT_ROUTE_SCHEMATIC_JSON")
+ if not schematic.is_empty():export_geometry(t,rows,schematic)
  var out:=OS.get_environment("NIGHTSHIFT_CAPTURE_DIR")
  if not out.is_empty() and DisplayServer.get_name()!="headless":
   DirAccess.make_dir_recursive_absolute(out)
-  await capture_group(t,rows.slice(0,5),out.path_join("01-front-entry-scenarios.png"),Vector3(0,23,-12),Vector3(0,0,-12.1),54.)
-  await capture_group(t,rows.slice(5,13),out.path_join("02-window-bin-scenarios.png"),Vector3(0,20,-7.3),Vector3(0,0,-9.6),62.)
-  await capture_group(t,rows.slice(13,19),out.path_join("03-workshop-rear-scenarios.png"),Vector3(0,24,1.3),Vector3(0,0,-1.7),54.)
-  await capture_group(t,rows.slice(19,25),out.path_join("04-multiheight-roof-scenarios.png"),Vector3(24,22,-4),Vector3(-1.,3.,-17.),66.)
-  await capture_group(t,[rows[23]],out.path_join("05-window-eave-anchor.png"),Vector3(-1.3,1.62,-3.15),Vector3(-.6,1.7,-4.75),55.)
+  # Grouped, readable actual engine views rather than one spaghetti overlay.
+  await capture_group(t,[rows[0],rows[2],rows[4],rows[7],rows[8]],out.path_join("01-front-thief-routes.png"),Vector3(0,23,-12),Vector3(0,0,-12.1),54.)
+  await capture_group(t,[rows[1],rows[3],rows[5],rows[6],rows[9],rows[10],rows[11],rows[12]],out.path_join("02-front-observers-routes.png"),Vector3(0,24,-12),Vector3(0,0,-12.1),54.)
+  await capture_group(t,rows.slice(13,19),out.path_join("03-rear-routes.png"),Vector3(0,24,1.3),Vector3(0,0,-1.7),54.)
+  await capture_group(t,rows.slice(19,25),out.path_join("04-roof-routes.png"),Vector3(24,22,-4),Vector3(-1.,3.,-17.),66.)
+  await capture_group(t,[rows[24]],out.path_join("05-roof-jump-overhead.png"),Vector3(0,25,-5),Vector3(0,0,-5.1),57.)
+  await capture_group(t,[rows[23]],out.path_join("06-window-eave-anchor.png"),Vector3(-1.3,1.62,-3.15),Vector3(-.6,1.7,-4.75),55.)
  print("SCENARIO_GEOMETRY ",total-bad,"/",total," starts=",starts.size()," goals=",goals.size()," observers=",observers)
  t.queue_free();await process_frame;quit(int(bad>0))
 
 
-# Diagnostic route overlay only. Cyan observer, amber theft; white cross is
-# timed checkpoint, magenta is the exact special peek head target.
+# Test-only Godot overlay: cyan observer, amber theft; green/amber crosses
+# are conditional cover anchors (depending on current player view), white
+# is an explicit roof scene, red marks removed exposed holds. Magenta is
+# the exact special peek head target. No overlay exists in normal gameplay.
 func capture_group(t,rows:Array,file:String,eye:Vector3,target:Vector3,fov:float)->void:
  var group:=Node3D.new();t.yard.add_child(group)
  var mesh:=ImmediateMesh.new()
@@ -151,20 +157,65 @@ func capture_group(t,rows:Array,file:String,eye:Vector3,target:Vector3,fov:float
    for j in range(1,exit.size()):
     mesh.surface_set_color(color.darkened(.34));mesh.surface_add_vertex(exit[j-1]+Vector3.UP*.11)
     mesh.surface_set_color(color.darkened(.34));mesh.surface_add_vertex(exit[j]+Vector3.UP*.11)
+  var label:=Label3D.new();label.text=str(t.yard.scenario_route_id(row.id));label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+  label.pixel_size=.018;label.font_size=28;label.modulate=color;label.outline_size=5;label.no_depth_test=true
+  group.add_child(label);label.position=p[0]+Vector3.UP*.55
   for j:int in row.look_seconds:
    var at:=p[j]+Vector3.UP*.16
-   for d:Vector3 in [Vector3(.32,0.,0.),Vector3(0.,0.,.32)]:
-    mesh.surface_set_color(Color.WHITE);mesh.surface_add_vertex(at-d)
-    mesh.surface_set_color(Color.WHITE);mesh.surface_add_vertex(at+d)
+   var marker:=Color.WHITE if p[j].y>2.6 else Color("#49ffb5") if t.yard.visitor_covered(p[j],Vector3(0.,1.62,-8.)) else Color("#ffdb64")
+   for d:Vector3 in [Vector3(.39,0.,0.),Vector3(0.,0.,.39)]:
+    mesh.surface_set_color(marker);mesh.surface_add_vertex(at-d)
+    mesh.surface_set_color(marker);mesh.surface_add_vertex(at+d)
+  if row.id=="front_centre_stroll":
+   for at:Vector3 in [p[9]+Vector3.UP*.2,p[10]+Vector3.UP*.2]:
+    for d:Vector3 in [Vector3(.35,0.,.35),Vector3(.35,0.,-.35)]:
+     mesh.surface_set_color(Color("#ff554d"));mesh.surface_add_vertex(at-d)
+     mesh.surface_set_color(Color("#ff554d"));mesh.surface_add_vertex(at+d)
   if row.has("peek_anchor"):
    mesh.surface_set_color(Color.MAGENTA);mesh.surface_add_vertex(row.peek_anchor)
    mesh.surface_set_color(Color.MAGENTA);mesh.surface_add_vertex(row.peek_window)
  mesh.surface_end()
  var line:=MeshInstance3D.new();line.mesh=mesh;group.add_child(line)
+ # Mount the production exterior visual extensions, even for an
+ # inspection camera which floats above the playable yard.
+ var walk=t.head_look.walk
+ walk.active=true;walk.suspended=false;walk._set_outdoor(true);walk._supervise_view()
+ walk.set_physics_process(false);t.head_look.set_process(false)
+ t.supply.props._sync_rear_environment()
+ if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.camera.global_position=eye;t.camera.look_at(target,Vector3.UP);t.camera.fov=fov
+ t._refresh_environment()
  t.viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  for j in 3:
   await process_frame;await RenderingServer.frame_post_draw
  var img:Image=t.viewport.get_texture().get_image();ck(img.save_png(file)==OK,"native debug "+file)
  group.queue_free();t.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
  await process_frame
+
+
+# Optional overhead diagnostic raster. This is measured production scene
+# collision geometry, not an in-game screenshot (headless renderer).
+func export_geometry(t:Control,rows:Array,path:String)->void:
+ var xmin:=-13.;var xmax:=13.;var zmin:=-33.;var zmax:=8.;var cell:=.13
+ var nx:=ceili((xmax-xmin)/cell);var nz:=ceili((zmax-zmin)/cell)
+ var raster:Array=[]
+ for iz in nz:
+  var line:=[]
+  for ix in nx:
+   var x:=xmin+(float(ix)+.5)*cell;var z:=zmin+(float(iz)+.5)*cell
+   var ray:=PhysicsRayQueryParameters3D.create(Vector3(x,9.,z),Vector3(x,.13,z),1<<25)
+   var hit:=space.intersect_ray(ray)
+   line.append(0. if hit.is_empty() else snappedf(float(hit.position.y),.05))
+  raster.append(line)
+ var output:=[]
+ for i in rows.size():
+  var r:Dictionary=rows[i]
+  var points:=[];var exits:=[];var markers:=[]
+  for v:Vector3 in r.points:points.append([v.x,v.y,v.z])
+  for v:Vector3 in r.get("exit_points",PackedVector3Array()):exits.append([v.x,v.y,v.z])
+  for k in r.look_seconds:
+   var q:Vector3=r.points[int(k)]
+   markers.append({"i":int(k),"pose":r.look_poses[k],"covered_from_sample":t.yard.visitor_covered(q,Vector3(0.,1.62,-8.))})
+  output.append({"id":r.id,"role":r.role,"index":i+25,"points":points,"exits":exits,"stops":markers,"hides":Array(r.hides),"jumps":Array(r.jumps)})
+ var file:=FileAccess.open(path,FileAccess.WRITE)
+ if file:file.store_string(JSON.stringify({"bounds":[xmin,xmax,zmin,zmax],"cell":cell,"raster":raster,"routes":output}))

@@ -866,8 +866,8 @@ func cautious_shape(route_id:int,bag:int)->Dictionary:
   var seconds:=clampf(float(authored[raw]),.3,25.)
   var pose:String=String(source.get("look_poses",{}).get(raw,"hide" if index in source.hides else "look"))
   looks.append({"index":index,"p":float(cumulative[index])/total,"seconds":seconds,"pose":pose})
- if observer and not looks.any(func(a):return a.p>=.9999):
-  looks.append({"index":source.points.size()-1,"p":1.,"seconds":4.,"pose":"look"})
+ # A path endpoint only marks where movement changes to departure. It is not
+ # an implicit four-second stationary pose; an explicit scenic action owns it.
  looks.sort_custom(func(a,b):return float(a.p)<float(b.p))
  var ranges:Array=[]
  if int(source.get("climb_first",-1))>=0:ranges.append(Vector2i(source.climb_first,source.climb_last))
@@ -1031,3 +1031,39 @@ func visitor_near_unblocked(place:Vector3,guard_point:Vector3)->bool:
  if world==null:return true
  var route:=PhysicsRayQueryParameters3D.create(to_global(place+Vector3.UP*.85),to_global(guard_point+Vector3.UP*.85),1<<25)
  return world.direct_space_state.intersect_ray(route).is_empty()
+
+
+# Fictional gameplay-only stationary animation gate. It is evaluated at a
+# requested hold, not during ordinary transit: an authored waypoint is not
+# automatically cover. Verify a nearby solid scene collider and that it
+# actually blocks the avatar's current view of the crouched model.
+func visitor_covered(place:Vector3,eye:Vector3)->bool:
+ if not eye.is_finite():return true # standalone route fixtures have no avatar
+ if place.y>2.6:return false # elevated scripted actions have a separate rule
+ var world:=get_world_3d()
+ if world==null:return false
+ var origin:=to_global(place+Vector3.UP*.65)
+ var nearby:=false
+ for i in 8:
+  var direction:=Vector3(cos(float(i)*TAU/8.),0.,sin(float(i)*TAU/8.))
+  var end:=to_global(place+Vector3.UP*.65+direction*1.35)
+  if _solid_visitor_cover(world.direct_space_state,origin,end):
+   nearby=true;break
+ if not nearby:return false
+ var actor_head:=to_global(place+Vector3.UP*.82)
+ var actor_body:=to_global(place+Vector3.UP*.44)
+ var eye_world:=to_global(eye)
+ return _solid_visitor_cover(world.direct_space_state,eye_world,actor_head) and _solid_visitor_cover(world.direct_space_state,eye_world,actor_body)
+
+func _solid_visitor_cover(space:PhysicsDirectSpaceState3D,origin:Vector3,target:Vector3)->bool:
+ var ray:=PhysicsRayQueryParameters3D.create(origin,target,1<<25)
+ var ignored:Array[RID]=[]
+ for _i in 4:
+  ray.exclude=ignored
+  var hit:=space.intersect_ray(ray)
+  if hit.is_empty():return false
+  var wall:Node=hit.collider.get_parent()
+  if wall!=null and String(wall.name).contains("GlassSash"):
+   ignored.append(hit.rid);continue
+  return true
+ return false

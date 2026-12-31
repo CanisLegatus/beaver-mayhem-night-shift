@@ -1,9 +1,11 @@
 extends RefCounted
 ## Split authored shell/roof batches into their real interior polygons and
-## exterior polygons. Preserve UVs, normals, materials and all source faces;
-## only the render layer changes. Unshadowed yard practicals cannot illuminate
+## exterior polygons. Preserve normals and all source faces. Interior timber
+## alone receives authored joinery UVs/materials; exterior UVs stay unchanged.
+## Unshadowed yard practicals cannot illuminate
 ## the interior through the timber siding or ceiling.
 const ROOM_LAYER:=1<<17
+const Joinery=preload("res://scripts/nightshift/art/materials/cabin_joinery.gd")
 
 static func _relative(node:Node3D,root:Node3D)->Transform3D:
  var transform:=node.transform
@@ -42,6 +44,7 @@ static func split(root:Node3D,roof:=false)->void:
   var xform:=_relative(mesh,root)
   var inside:=ArrayMesh.new()
   var outside:=ArrayMesh.new()
+  var joinery_changed:=false
   for i in mesh.mesh.get_surface_count():
    var arrays:Array=mesh.mesh.surface_get_arrays(i)
    var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -58,10 +61,12 @@ static func split(root:Node3D,roof:=false)->void:
      outer_indices.append(indices[k]);outer_indices.append(indices[k+1]);outer_indices.append(indices[k+2])
    var material:=mesh.get_active_material(i)
    if not inner_indices.is_empty():
-    var subset:=arrays.duplicate()
+    var role:=Joinery.role(String(mesh.name),material,roof)
+    var subset:Array=Joinery.arrays(arrays,xform,role,inner_indices) if not role.is_empty() else arrays.duplicate()
     subset[Mesh.ARRAY_INDEX]=inner_indices
     inside.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,subset)
-    inside.surface_set_material(inside.get_surface_count()-1,material)
+    inside.surface_set_material(inside.get_surface_count()-1,Joinery.material(role) if not role.is_empty() else material)
+    joinery_changed=joinery_changed or not role.is_empty()
    if not outer_indices.is_empty():
     var subset:=arrays.duplicate()
     subset[Mesh.ARRAY_INDEX]=outer_indices
@@ -69,6 +74,7 @@ static func split(root:Node3D,roof:=false)->void:
     outside.surface_set_material(outside.get_surface_count()-1,material)
   if inside.get_surface_count()==0:continue
   if outside.get_surface_count()==0:
+   if joinery_changed:mesh.mesh=inside
    mesh.layers=(mesh.layers&~1)|ROOM_LAYER
    continue
   var inner:=MeshInstance3D.new()

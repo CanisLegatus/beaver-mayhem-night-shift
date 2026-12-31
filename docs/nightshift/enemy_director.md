@@ -2,9 +2,9 @@
 
 Night Shift uses active watch seconds (24 real minutes = 1440 seconds), not the
 compressed wall-clock shown in the booth. The director does not change campaign
-tasks, payout, checkout, or day progression. Every current campaign day uses the unmodified default: original thief/radio quotas, original seeded raccoon chance,
-and original 2–3 background observer times are untouched. The only new classic
-event is the rare coordination scenario (8% roll, at most one, 180–960s; omitted
+tasks, payout, checkout, or day progression. Every current campaign day uses the default: original thief/radio quotas and original seeded raccoon chance.
+New standard shifts do not schedule decorative ground observers. The single
+roof observer role participates in the rare coordination scenario (8% roll, at most one, 180–960s; omitted
 when fewer than two future ordinary appointments remain). The coordinator
 selects one of six distinct crouched lookouts on two neighboring buildings
 outside the yard. All six can be illuminated from collision-clear positions

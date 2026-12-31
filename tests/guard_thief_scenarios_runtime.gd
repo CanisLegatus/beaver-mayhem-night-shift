@@ -73,7 +73,7 @@ func _test()->void:
    if not scout and row.watch.stage=="carry":saw_bag=true
    if prior.is_finite() and actor.global_position.distance_to(prior)>3.5:ck(false,label+" impossible world position discontinuity")
    prior=actor.global_position
-  ck(saw_look,label+" timed authored action occurs")
+  ck(saw_look==not shape.looks.is_empty(),label+" only explicit stationary actions occur; transit-only routes do not park")
   ck(row.watch.index==1,label+" finishes physical movement")
   if scout:ck(saw_depart and n.lost==0 and n.index==0,label+" leaves, zero phantom theft / appointment consumption")
   else:ck(saw_bag and n.lost==1 and n.index==1,label+" real sack and exactly one theft appointment")

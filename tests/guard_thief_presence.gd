@@ -20,8 +20,8 @@ func advance(n:Dictionary,dt:float,y:Node3D=null)->Array:
  return events
 func _test()->void:
  var yard:=Yard.new();root.add_child(yard);yard.setup(false)
- # Waiting is only on the paved inside part of the authored route, not on
- # the fence: verify all six entrances/bag positions and extreme bends.
+ # The original route samples remain valid; direct actors can turn on
+ # the paved segment, but never park there.
  for gate in range(6):
   for id in range(6):
    var facing:float=yard._sack_yaw(id)
@@ -30,7 +30,7 @@ func _test()->void:
    target.y=yard.HEAP_FLOOR
    for bend in [-1.,0.,1.]:
     var route:Dictionary=yard.visitor_route_sample(yard.visitor_entrance(gate),target,.4,bend,yard.PICKUP_ALIGNMENT if id<3 else -yard.PICKUP_ALIGNMENT)
-    ck(float(route.climb)<0.,"retreat wait stays off fence, authored exact route")
+    ck(float(route.climb)<0.,"original authored path remains unchanged")
  var n:=fixture()
  advance(n,39.,yard)
  ck(n.stage=="approach" and yard.thief.visible and n.index==0,"actual skinned visitor visible before the guard exits")
@@ -42,14 +42,14 @@ func _test()->void:
  ck(yard.thief.position.distance_to(pos)>.02 and yard.thief.position.distance_to(pos)<1.9,"physical retreat moves, without teleport or hide")
  var reaction_start:float=n.presence_at
  var delay:float=n.presence_delay
- var wait_at:=reaction_start+delay*.45
- advance(n,wait_at-n.seconds,yard)
- var waiting:=yard.thief.position
- ck(N.presence_motion(n)=="wait" and n.index==0 and n.lost==0 and yard.thief.visible,"same appointment waits, still no loss")
+ var turn_at:=reaction_start+delay*.29
+ advance(n,turn_at-n.seconds,yard)
+ var turning:=yard.thief.position
+ ck(N.presence_motion(n)=="retreat" and n.index==0 and n.lost==0 and yard.thief.visible,"same appointment retreats without parking, no loss")
  advance(n,.1,yard)
- ck(yard.thief.position.distance_to(waiting)<.001,"wait is stationary")
+ ck(yard.thief.position.distance_to(turning)>.01 and N.presence_motion(n)!="wait","no exposed stationary middle segment")
  var copy:Dictionary=bytes_to_var(var_to_bytes(n))
- ck(N.valid(copy),"mid-wait save validates")
+ ck(N.valid(copy),"mid-turn save validates")
  n.front_guard=false;copy.front_guard=false
  advance(n,reaction_start+delay-n.seconds,yard)
  advance(copy,reaction_start+delay-copy.seconds)
@@ -110,6 +110,8 @@ func _test()->void:
   ck(row.watch.stage=="approach" and row.watch.index==0 and is_instance_valid(actors.body(row.id)) and actors.body(row.id).visible,"each original route has a visible skinned visitor")
  advance(radio,9.);Radio.step(radio);actors.sync(radio,9.)
  ck(Radio.active(radio) and radio.radio.actors.any(func(a):return a.watch.has("presence_at")),"radio actors react independently and remain active")
+ for row:Dictionary in radio.radio.actors:
+  if row.watch.has("presence_at"):ck(row.watch.get("continuous_presence",false) and N.presence_motion(row.watch)!="wait","direct radio reaction has no exposed idle")
  radio.outside=true
  var stock:=Supply.fresh();stock.satiety=95.
  ck(Radio.send_dog(radio,stock,false)>0,"dog can intercept a radio visitor without ammunition")
