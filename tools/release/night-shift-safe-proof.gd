@@ -72,7 +72,7 @@ func pick_company(instance,day:int)->bool:
  t.head_look.primary.pressed.emit()
  if not check(t.guard_overlay_kind=="safe_code","keypad mounted"):return false
  instance.campaign_hud.status_age=0.;instance.campaign_hud._process(.01)
- if not check(not instance.campaign_hud.subtitle_panel.get_global_rect().intersects(t.guard_overlay.get_global_rect()),"phone subtitle and keypad geometry never overlap"):return false
+ if not check(not instance.campaign_hud.subtitle_panel.visible and not instance.campaign_hud.subtitle_text.text.contains(code) and not str(instance.campaign_status().get("subtitle","")).contains(code),"keypad never reveals phone code"):return false
  await capture("day%d-keypad"%day)
  for digit in "0000":
   if not tap_key(t,digit):return false
@@ -89,6 +89,7 @@ func pick_company(instance,day:int)->bool:
  if not check(await wait_for(func():return t.company_cell.available(),10000),"door fully opened before pickup"):return false
  if DisplayServer.get_name()=="headless" and not check(cold_safe(instance,true,false),"cold root restore open unclaimed safe"):return false
  if not check(focus_company(t),"open safe target"):return false
+ if not check(not instance.campaign_hud.subtitle_panel.visible and not instance.campaign_hud.subtitle_text.text.contains(code),"open safe never reveals code"):return false
  await capture("day%d-open"%day)
  t.head_look.primary.pressed.emit()
  if not check(instance.campaign_loan_id()==assigned_id and instance.campaign_has_loan() and not t.company_cell.kit.visible,"physical pickup only after unlocking"):return false
@@ -149,12 +150,15 @@ func _probe()->void:
  if not check(instance.campaign_status().subtitle.contains(CampaignLoan.code(t.night)),"briefing contains saved four-digit code"):return
  instance.campaign_hud.status_age=0.;instance.campaign_hud._process(.1)
  await capture("day%d-phone-code"%day)
- instance.campaign_hud._end_call()
+ if not check(instance.campaign_hud.subtitle_panel.visible and instance.campaign_hud.subtitle_text.text.contains(CampaignLoan.code(t.night)),"actual phone conversation displays code"):return
+ if not check(focus_company(t),"leave phone for safe"):return
+ instance.campaign_hud._process(.01)
+ if not check(not instance.campaign_hud.subtitle_panel.visible and not instance.campaign_hud.subtitle_text.text.contains(CampaignLoan.code(t.night)),"leaving phone immediately clears code"):return
  if not check(focus_phone(t) and t.head_look.primary.text=="Уточнить код","repeat code phone action"):return
  t.head_look.primary.pressed.emit()
  if not check(instance.campaign_status().subtitle.contains(CampaignLoan.code(t.night)),"repeat gives exact same code"):return
- instance.campaign_hud._process(.1)
- instance.campaign_hud._end_call()
+ instance.campaign_hud.status_age=0.;instance.campaign_hud._process(.1)
+ if not check(instance.campaign_hud.subtitle_panel.visible and instance.campaign_hud.subtitle_text.text.contains(CampaignLoan.code(t.night)),"repeat actual phone subtitle"):return
  if not await pick_company(instance,day):return
  var copy:Dictionary=bytes_to_var(var_to_bytes(instance.shift.night))
  if not check(CampaignLoan.unlocked(copy) and not CampaignLoan.opened(copy) and CampaignLoan.code(copy)==CampaignLoan.code(instance.shift.night),"empty closed state persisted"):return
