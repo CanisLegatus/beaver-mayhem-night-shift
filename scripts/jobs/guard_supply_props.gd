@@ -341,6 +341,15 @@ func setup(parent:Node3D,anchor:Dictionary={})->void:
  if ResourceLoader.exists("res://assets/jobs/guard/flashlight-r29.glb"):
   flashlight_shelf=_mount("flashlight-r29",self,FLASHLIGHT_AT,PI/2);_mark_room(flashlight_shelf)
  cabinet_door=_node3d(cabinet,"CabinetDoor")
+ # Proper cast bail with two anchored brackets; the door's hinge and original
+ # collision stay where they were. Do not retain the old bent wire in the draw.
+ var old_pull:=cabinet_door.find_child("Bent brass keeper pull",true,false) as MeshInstance3D
+ if old_pull:old_pull.hide()
+ var bail:Node3D=(load("res://assets/jobs/guard/fixtures/cabinet-hardware-r16.glb") as PackedScene).instantiate()
+ cabinet_door.add_child(bail)
+ for part:MeshInstance3D in bail.find_children("*","MeshInstance3D",true,false):
+  part.set_meta("guard_walk_collider",true)
+  part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  tea_box=_mount("tea_carton",cabinet,Vector3(0,.250,-.004))
  coffee_box=_mount("coffee_carton",cabinet,Vector3(0,.028,-.004))
  tea_lid=_node3d(tea_box,"CartonLid");coffee_lid=_node3d(coffee_box,"CartonLid")

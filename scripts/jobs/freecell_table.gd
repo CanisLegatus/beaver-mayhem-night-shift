@@ -352,7 +352,16 @@ func _mount_checkin()->void:
   checkin_clock.modulate=Color("#b5e3a9");checkin_clock.text=GuardNight.clock(night)
   checkin_terminal.add_child(checkin_clock);checkin_clock.position=Vector3(.007,.144,.091)
  if is_instance_valid(head_look.walk):head_look.walk._mesh_collision(checkin_terminal)
-
+ # Preserve the original gameplay collision and marker nodes; display a
+ # guard-specific wall timeclock instead of the reused quarry housing.
+ var original_face:=checkin_terminal.find_child("ShiftClock_body",true,false) as MeshInstance3D
+ if original_face:original_face.hide()
+ var face_art:Node3D=(load("res://assets/jobs/guard/fixtures/guard-checkin-r16.glb") as PackedScene).instantiate()
+ face_art.name="GuardTimeclockHousing";checkin_terminal.add_child(face_art)
+ cozy.mark_room(face_art)
+ for part:MeshInstance3D in face_art.find_children("*","MeshInstance3D",true,false):
+  part.set_meta("guard_walk_collider",true)
+ 
 func check_in()->bool:
  if not checkin_waiting() or not is_instance_valid(head_look) or not is_instance_valid(head_look.walk):return false
  var walker=head_look.walk

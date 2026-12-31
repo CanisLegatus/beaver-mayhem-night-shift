@@ -15,6 +15,8 @@ func setup()->void:
  _mesh(self,BODY,Vector3.ZERO)
  hinge=Node3D.new();hinge.position=Vector3(-.188,0,.074);add_child(hinge)
  _mesh(hinge,LID,Vector3.ZERO)
+ _mount_trim(self,"diagnostic-fittings-r16")
+ _mount_trim(hinge,"diagnostic-lid-r16")
  for i in 3:
   var x:=-.103+float(i)*.103
   var lens:=_mesh(self,LENS,Vector3(x,.007,.067))
@@ -22,6 +24,14 @@ func setup()->void:
   mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
   lens.material_override=mat;lights.append(mat)
  set_lamps(0)
+
+# Render-only authored fittings; original mesh/camera/hit keys and hinge stay exact.
+func _mount_trim(parent:Node3D,asset:String)->void:
+ var model=(load("res://assets/jobs/guard/fixtures/"+asset+".glb") as PackedScene).instantiate()
+ parent.add_child(model)
+ for part:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+  part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  part.set_meta("guard_walk_collider",true)
 
 func look_pose()->Transform3D:
  var eye:=position+Vector3(.57,0.,.236)
