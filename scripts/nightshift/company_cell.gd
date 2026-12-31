@@ -3,7 +3,7 @@ extends Node3D
 ## collection rather than another cupboard. The actual temporary kit is
 ## visible only at its authoritative "company" location.
 const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
-const AT:=Vector3(2.57,1.43,-2.62)
+const AT:=Vector3(2.50,1.43,-2.62)
 const ORIENTATION:=-PI*.5
 var host:Node
 var target:Marker3D
@@ -67,17 +67,20 @@ func refresh()->void:
 # Thin enamel-finished tray, angle supports, wall screws, rubbed brass
 # nameplate and a short front retaining lip. Entire prop under 0.6m wide.
 func _housing()->void:
- _box(self,"Backplate",Vector3(.58,.47,.026),Vector3(0,0,-.098),casing,.005)
- _box(self,"Bottom shelf",Vector3(.58,.032,.244),Vector3(0,-.219,.018),wood,.005)
+ _box(self,"Wall mounting frame",Vector3(.54,.39,.13),Vector3(0,0,-.154),rim,.007)
+ _box(self,"Solid steel rear panel",Vector3(.58,.47,.034),Vector3(0,0,-.096),rim,.006)
+ _box(self,"Inner steel liner",Vector3(.518,.396,.012),Vector3(0,0,-.071),Paint.finish(&"grey_enamel",2),.004)
+ _box(self,"Bottom shelf",Vector3(.58,.032,.244),Vector3(0,-.219,.018),rim,.005)
  _box(self,"Canopy",Vector3(.58,.034,.228),Vector3(0,.224,.005),casing,.005)
  for x:float in [-.276,.276]:
-  _box(self,"Side cheek",Vector3(.028,.424,.208),Vector3(x,.002,.003),casing,.004)
+  _box(self,"Side cheek",Vector3(.036,.424,.208),Vector3(x,.002,.003),casing,.006)
+  _box(self,"Inner steel side liner",Vector3(.012,.39,.185),Vector3(x*.90,.002,.003),rim,.003)
   _box(self,"Rounded edge rail",Vector3(.032,.42,.026),Vector3(x,.002,.11),rim,.005)
   for y:float in [-.15,.16]:_screw(self,Vector3(x*.92,y,-.079))
   _box(self,"Lower bracket",Vector3(.035,.105,.148),Vector3(x*.82,-.270,-.026),rim,.006)
  _box(self,"Front retaining rail",Vector3(.55,.024,.024),Vector3(0,-.194,.126),rim,.004)
- _box(self,"Brass issue plaque",Vector3(.348,.056,.009),Vector3(0,.219,.12),brass,.004)
- _print(self,"ВЫДАЧА • ЗАДАНИЕ",Vector3(0,.219,.125),.00079,Color("#f4e3b9"),36)
+ _box(self,"Brass issue plaque",Vector3(.348,.056,.009),Vector3(0,.258,.13),brass,.004)
+ _print(self,"ВЫДАЧА • ЗАДАНИЕ",Vector3(0,.258,.135),.00079,Color("#f4e3b9"),36)
  door=Node3D.new();door.name="SafeDoorHinge";door.position=Vector3(-.278,.005,.14);add_child(door)
  _box(door,"Enamel steel safe door",Vector3(.548,.416,.038),Vector3(.274,0,0),casing,.011)
  _box(door,"Inset reinforced door face",Vector3(.50,.37,.012),Vector3(.274,0,.022),Paint.finish(&"grey_enamel",1),.008)
@@ -95,7 +98,8 @@ func _housing()->void:
    _print(door,["1","2","3","4","5","6","7","8","9","×","0","✓"][row*3+col],p+Vector3(0,0,.005),.00052,Color("#e7e4d7"),25)
  _box(door,"Handle foot",Vector3(.047,.11,.016),Vector3(.19,-.02,.04),rim,.006)
  _box(door,"Handle grip",Vector3(.033,.13,.033),Vector3(.19,-.02,.072),brass,.009)
- _print(door,"СЕЙФ КПП",Vector3(.205,.125,.029),.00085,Color("#33433b"),32)
+ _box(door,"Dark badge",Vector3(.173,.054,.005),Vector3(.190,.125,.032),dark,.003)
+ _print(door,"СЕЙФ КПП",Vector3(.190,.125,.035),.00104,Color("#f4e3b9"),34)
 
 func _puzzle_case()->void:
  # Compact physical board carrying case; warm wood frame, hinged lid,
