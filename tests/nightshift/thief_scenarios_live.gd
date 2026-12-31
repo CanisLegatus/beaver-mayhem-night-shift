@@ -36,6 +36,14 @@ func frames(k:=2)->void:
   await process_frame
   if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
 func capture(label:String,eye:Vector3,target:Vector3,fov:=55.)->void:
+ # The real game culls invisible rear extensions while indoors. Inspection
+ # must use the actual outdoor visibility state, not move only the camera
+ # while leaving the player indoor and accidentally hide physical roofs.
+ var outside:=not label.begins_with("01")
+ var walk=t.head_look.walk
+ walk.active=true;walk.suspended=false;walk._set_outdoor(outside);walk._supervise_view()
+ t.supply.props._sync_rear_environment()
+ if outside:ck(t.supply.props.rear_extensions.visible,"actual outdoor rear geometry is enabled")
  t.camera.global_position=eye;t.camera.look_at(target,Vector3.UP);t.camera.fov=fov
  t._refresh_environment()
  await frames(2)
@@ -88,6 +96,29 @@ func _test()->void:
  for i in routes.size():
   if routes[i].role=="observe_only":scouts.append(25+i)
   else:ids.append(25+i)
+ if OS.get_environment("NIGHTSHIFT_SCENARIO_ONLY")=="neighbor":
+  await mount(route_id("north_tenement_rooftop_silhouette"),true)
+  var neighbor:Dictionary=n.thief_group.actors[0]
+  for _i in range(1100):
+   step(.1)
+   if neighbor.mode=="look":break
+  var silhouette:Node3D=t.raid_cast.body(neighbor.id)
+  ck(neighbor.mode=="look" and silhouette.global_position.y>6.9 and not Group.active(n),"real far neighboring roof observer without bag/false threat")
+  await capture("08-neighbor-rooftop-player-eye",Vector3(0.,1.58,-16.5),silhouette.global_position+Vector3.UP*.8,55.)
+  await capture("09-neighbor-rooftop-inspection",silhouette.global_position+Vector3(2.5,1.8,-3.4),silhouette.global_position+Vector3.UP*.8,55.)
+  ck(Night.valid(n),"neighbor observer checkpoint persists")
+  print("SCENARIO_NEIGHBOR_LIVE ",checks-fails,"/",checks);quit(int(fails>0));return
+ if OS.get_environment("NIGHTSHIFT_SCENARIO_ONLY")=="garage":
+  await mount(route_id("west_garage_roof_watch"),true)
+  var watcher:Dictionary=n.thief_group.actors[0]
+  for _i in range(900):
+   step(.1)
+   if watcher.mode=="look":break
+  var silhouette:Node3D=t.raid_cast.body(watcher.id)
+  ck(watcher.mode=="look" and silhouette.global_position.y>2.9,"actual garage roof watcher")
+  await capture("05-garage-roof-lookout-player-eye",Vector3(-1.6,1.58,-.2),silhouette.global_position+Vector3.UP*.8,67.)
+  await capture("06-garage-roof-lookout-inspection",silhouette.global_position+Vector3(2.2,1.5,-3.4),silhouette.global_position+Vector3.UP*.8,55.)
+  print("SCENARIO_GARAGE_LIVE ",checks-fails,"/",checks);quit(int(fails>0));return
  var wanted:=route_id("booth_roof_window_inversion")
  await mount(wanted,true)
  var row:Dictionary=n.thief_group.actors[0]

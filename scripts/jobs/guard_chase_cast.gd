@@ -433,10 +433,15 @@ func pose_hide()->void:
  player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
  _low_visitor_pose(.29,0.)
 
-func pose_stand()->void:
+func pose_stand(turn:float=0.)->void:
  if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return
  player.seek(player.get_animation(&"sneak_walk").length*.35,true,true)
  _low_visitor_pose(.025,0.,.025)
+ # Relaxed hands beside the coat, both soles planted. A small periodic
+ # head-only glance reuses existing bones, without a new animation player.
+ _tuck_arms(.04,-.17,.23)
+ var head:=thief_skin.find_bone("head")
+ if head>=0:thief_skin.set_bone_pose_rotation(head,Quaternion(Vector3.UP,clampf(turn,-.23,.23))*thief_skin.get_bone_pose_rotation(head))
 
 func pose_bin()->void:
  if not is_instance_valid(player) or not is_instance_valid(thief_skin) or not player.has_animation(&"sneak_walk"):return

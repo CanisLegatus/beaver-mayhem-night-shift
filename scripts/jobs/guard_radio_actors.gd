@@ -181,7 +181,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   style.tick(presented,label,bone_phase,dt,thief,yard,float(phase.get("pickup_elapsed",-1.)),carry,-1.,leads_dog)
   if float(route.get("jump",-1.))>=0.:style.pose_airborne(float(route.jump))
   elif bool(route.get("compact",false)):style.pose_compact()
-  elif mode=="look":style.pose_stand()
+  elif mode=="look":style.pose_stand(.16*sin(float(vis.get("render_now",0.))*.65+float(row.id)))
  if climb>=0.:
   var rail_x:float=(Vector3(route.rail)-place).dot(Vector3(route.dir))*(-1. if outgoing and not route.get("outbound",false) else 1.) if route.has("rail") else (yard.CLIMB_WALL_X*float(route.side)-place.x)*float(route.side)*(1. if outgoing else -1.)
   var rail_y:float=Vector3(route.rail).y-place.y if route.has("rail") else yard.CLIMB_TOP-place.y
@@ -240,7 +240,7 @@ func _present_observer(row:Dictionary,vis:Dictionary,dt:float)->void:
    thief.basis=Basis(Vector3(0.,0.,1.),.10*fraction)*Basis(Vector3.UP,thief.rotation.y)*Basis(Vector3.RIGHT,-(PI-.30)*fraction)
   elif look_pose=="bin":style.pose_bin()
   elif look_pose=="hide":style.pose_hide()
-  else:style.pose_stand()
+  else:style.pose_stand(.16*sin(float(vis.get("render_now",0.))*.65+float(row.id)))
   return
  if climb>=0.:
   var dir:Vector3=sample.get("dir",Vector3.FORWARD)
