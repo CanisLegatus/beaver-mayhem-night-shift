@@ -22,7 +22,7 @@ var speech_time:=0.0
 var subtitle_time:=0.0
 var receiver_raised:=false
 var status_age:=0.0
-var subtitle_side:=false
+var code_subtitle:=false
 
 func setup(owner:Control,table:Control)->void:
  host=owner;watch=table
@@ -119,6 +119,11 @@ func _process(dt:float)->void:
  if not host.has_method("campaign_status"):hide();return
  if watch.has_meta("guard_warming") or not watch.is_visible_in_tree():hide();return
  show()
+ # A combination belongs to a physical phone conversation, never to the safe.
+ # Clear the text (not just visibility) before the next rendered frame on exit.
+ if code_subtitle and not bool(host.call("campaign_phone_subtitle_allowed")):
+  code_subtitle=false;subtitle_time=0.;subtitle_text.text="";subtitle_panel.hide()
+  _end_call()
  # Timers use the same paused scene tree as the watch, not wall time.
  subtitle_time=maxf(0.,subtitle_time-dt)
  if voice_delay>=0.:
@@ -168,6 +173,7 @@ func _process(dt:float)->void:
   subtitle_hand=call_id
   var words:=str(state.get("subtitle",""))
   if not words.is_empty():
+   code_subtitle=bool(state.get("code_subtitle",false))
    subtitle_text.text=words
    subtitle_time=maxf(5.2,float(words.length())*.046)
    # Restored watches can show a recap without making the handset rise
@@ -179,18 +185,7 @@ func _process(dt:float)->void:
     _start_call(phase=="reported")
  last_phase=phase
  observed=true
- var side:bool=watch.get("guard_overlay_kind")=="safe_code"
- if side!=subtitle_side:
-  subtitle_side=side
-  if side:
-   subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-   subtitle_panel.offset_left=14.;subtitle_panel.offset_right=298.
-   subtitle_panel.offset_top=-100.;subtitle_panel.offset_bottom=80.
-  else:
-   subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-   subtitle_panel.offset_left=-274.;subtitle_panel.offset_right=274.
-   subtitle_panel.offset_top=-132.;subtitle_panel.offset_bottom=-82.
- subtitle_panel.visible=active and subtitle_time>0.
+ subtitle_panel.visible=active and subtitle_time>0. and (not code_subtitle or bool(host.call("campaign_phone_subtitle_allowed")))
  if subtitle_panel.visible:subtitle_panel.modulate.a=clampf(subtitle_time/.35,0.,1.)
 
 func _exit_tree()->void:
