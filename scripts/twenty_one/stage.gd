@@ -2,6 +2,7 @@ extends Node3D
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 const Rules=preload("res://scripts/twenty_one/rules.gd")
+const PrintedCard=preload("res://scripts/cards/spatial/card_visual_3d.gd")
 const FELT_Y:=1.11
 var camera:Camera3D
 const Seated=preload("res://scripts/nightshift/art/minigames_ui/seated_opponent.gd")
@@ -106,7 +107,9 @@ func _table()->void:
  _chips=Node3D.new();add_child(_chips)
  _box(self,Vector3(-1.06,FELT_Y+.036,-.71),Vector3(.30,.05,.42),art.back)
  _box(self,Vector3(-1.06,FELT_Y+.067,-.71),Vector3(.28,.012,.40),art.gold)
- _box(self,Vector3(-1.06,FELT_Y+.078,-.71),Vector3(.26,.014,.37),art.back)
+ var closed_pack:=MeshInstance3D.new();closed_pack.name="SalonPrintedStock"
+ closed_pack.mesh=PrintedCard._mesh(52);closed_pack.scale=Vector3.ONE*.265
+ add_child(closed_pack);closed_pack.position=Vector3(-1.06,FELT_Y+.074,-.71)
 
 func _seat()->void:
  ClubSeat.mount(self,Vector3(0,.01,-1.80),Vector3(.82,1.40,1.47))
@@ -150,7 +153,7 @@ func deal(value:int,to_dealer:bool,covered:bool)->void:
  row.append(item)
  item.position=Vector3(-1.06,FELT_Y+.086,-.71)
  item.rotation.y=.13
- var target:=Vector3(-.63+index*.245,FELT_Y+.016+index*.002,-.66 if to_dealer else .23)
+ var target:=Vector3(-.63+index*.245,FELT_Y+.0065+index*.0015,-.66 if to_dealer else .23)
  var tw:=create_tween()
  tw.tween_property(item,"position",target+Vector3(0,.15,0),.12)
  tw.parallel().tween_property(item,"rotation:y",-.09+index*.027,.23)
@@ -172,20 +175,16 @@ func _make_card(value:int,covered:bool)->Node3D:
  return item
 
 func _paint_card(item:Node3D,value:int,covered:bool)->void:
- _box(item,Vector3.ZERO,Vector3(.265,.012,.375),art.cream)
- if covered:
-  _box(item,Vector3(0,.007,0),Vector3(.241,.007,.351),art.back)
-  var sun:=_box(item,Vector3(0,.012,0),Vector3(.102,.003,.102),art.gold)
-  sun.rotation.y=PI*.25
-  _label(item,"21",Vector3(0,.015,0),.00101,Color("#46315c"))
-  return
- var rank:String=Rules.FACES[value%9]
- var suit:int=floori(value/9.0)
- var glyph:String=Rules.SUITS[suit]
- var ink:=Color("#9d2c48") if suit in [1,2] else Color("#282537")
- _label(item,rank,Vector3(-.066,.009,-.116),.00105,ink)
- _label(item,glyph,Vector3(0,.009,.027),.00216,ink)
- _label(item,rank,Vector3(.070,.009,.12),.00091,ink)
+ # Same physical printing used by the guard desk and card tables,
+ # mapped from the 36-card salon deck's suit and rank order.
+ const SUIT_TO_PRINT:=[2,3,1,0]
+ var rank:int=value%9+6
+ var face_id:int=SUIT_TO_PRINT[value/9]*13+(0 if rank==14 else rank-1)
+ var face:=MeshInstance3D.new();face.name="SalonPrintedCard"
+ face.mesh=PrintedCard._mesh(52 if covered else face_id)
+ face.scale=Vector3.ONE*.265
+ item.add_child(face)
+
 
 func _process(dt:float)->void:
  _t+=dt
