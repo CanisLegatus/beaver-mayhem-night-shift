@@ -47,6 +47,6 @@ func _test()->void:
  var prior:float=yard.sack_moon_sheen.roughness
  yard.set_yard_wetness(1.)
  ck(yard.sack_moon_sheen.roughness<prior and yard.sack_moon_sheen.roughness>.8,"controlled damp polymer roughness")
- ck(Watch.sack_mask(game.shift.night)==63,"unchanged game state six safe bags")
+ ck(Watch.sack_mask(game.shift.night)==0 and Watch.spares(game.shift.night).size()==6,"unchanged game state six safe bags")
  print("EXTERIOR_CHECKS ",checks," FAIL ",fail)
  quit(0 if fail==0 else 1)
