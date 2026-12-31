@@ -1,6 +1,7 @@
 extends Node3D
 ## Authored modular bedroom set. True 3D shell, bevelled joinery, woven forms,
 ## batched static surfaces and separate collision proxies/interactive door.
+const ExteriorArt=preload("res://scripts/nightshift/apartment_exterior_art.gd")
 const BASE="res://assets/nightshift/art/materials/"
 const LAYER=1<<25
 const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
@@ -45,6 +46,7 @@ func setup(low:bool, phase:String)->void:
  low_quality=low
  rng.seed=71134
  _materials()
+ ExteriorArt.prepare(self)
  _setup_printed_atlas()
  _shell()
  _exterior_storey_returns()
@@ -289,12 +291,6 @@ func _materials()->void:
   var leaf=_textured("foliage",c,Vector2.ONE,.96)
   leaf.cull_mode=BaseMaterial3D.CULL_DISABLED
   mats.street_leaf.append(leaf)
- mats.car_paint=_mat("5e8587",.38,.22)
- mats.car_windows=_mat("435e69",.27,.20)
- mats.car_trim=_mat("c0bdb0",.46,.63)
- mats.car_tire=_mat("30302e",.92)
- mats.car_tail=_mat("9e422d",.45)
- mats.car_glass=_mat("e8d5b9",.33,.12)
 
 # Rounded cuboid constructed from six smoothly bevelled patches. Dimensions
 # remain the authored collision dimensions; no flat BoxMesh placeholders.
@@ -534,6 +530,8 @@ func _exterior_storey_returns()->void:
   _box(Vector3(0,y,-2.066),Vector3(4.75,.105,.055),mats.apartment_band,.008)
   _box(Vector3(5.234,y,3.84),Vector3(.055,.105,3.74),mats.apartment_band,.008)
   _box(Vector3(3.78,y,1.876),Vector3(2.86,.105,.055),mats.apartment_band,.008)
+
+ ExteriorArt.own_reveals(self)
 
 func _bed()->void:
  var x=-1.65
@@ -1192,26 +1190,26 @@ func _hanging_coat(p:Vector3)->void:
 
 func _yard()->void:
  # Real foreground court, paving, asphalt street, opposite apartment houses.
- _box(Vector3(0,-2.14,-11.8),Vector3(58,.20,30.),mats.earth,.032)
- _box(Vector3(0,-2.012,-3.9),Vector3(54,.07,2.6),mats.sidewalk,.012)
+ _box(Vector3(0,-2.14,-11.8),Vector3(58,.20,30.),mats.ext_soil,.032)
+ _box(Vector3(0,-2.012,-3.9),Vector3(54,.07,2.6),mats.ext_walk_strip,.012)
  _box(Vector3(0,-2.045,-8.25),Vector3(58,.13,4.10),mats.street_asphalt,.018)
- _box(Vector3(0,-1.988,-11.25),Vector3(58,.07,1.78),mats.sidewalk,.012)
+ _box(Vector3(0,-1.988,-11.25),Vector3(58,.07,1.78),mats.ext_walk_strip,.012)
  for x in range(-28,29):
-  _box(Vector3(x,-1.959,-6.12),Vector3(.97,.16,.22),mats.plaster,.012)
-  _box(Vector3(x,-1.959,-10.38),Vector3(.97,.16,.22),mats.plaster,.012)
+  _box(Vector3(x,-1.959,-6.12),Vector3(.97,.16,.22),mats.ext_curb,.012)
+  _box(Vector3(x,-1.959,-10.38),Vector3(.97,.16,.22),mats.ext_curb,.012)
   _box(Vector3(x,-1.939,-11.25),Vector3(.96,.036,1.40),mats.sidewalk,.008)
   if x%2==0:
    _box(Vector3(x,-1.973,-8.24),Vector3(.73,.006,.055),mats.rug_cream,.002)
  for side in [-1.,1.]:
-  _box(Vector3(side*4.8,-1.99,-5.22),Vector3(8.15,.095,.85),mats.earth,.015)
+  _box(Vector3(side*4.8,-1.99,-5.22),Vector3(8.15,.095,.85),mats.ext_soil,.015)
   for i in range(10):
    _box(Vector3(side*(.81+i*.77),-1.93,-4.78),Vector3(.72,.125,.10),mats.base_plaster,.008)
   for i in range(3):
-   _street_tree(Vector3(side*(3.75+i*2.85),-1.91,-5.18-rng.randf_range(0.,.42)),2.42+rng.randf_range(.15,.55),i+int(side))
+   ExteriorArt.trunk(self,Vector3(side*(3.75+i*2.85),-1.91,-5.30-.10*i),2.60+.12*i,i+int(side))
  # Inset windows, sills, projecting cornices, corner pilasters and balcony rails.
- _street_house(Vector3(0.,-1.98,-14.5),8.65,2,mats.face_ochre,0)
- _street_house(Vector3(-8.65,-1.98,-16.3),7.75,3,mats.face_sage,1)
- _street_house(Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
+ ExteriorArt.house(self,Vector3(0.,-1.98,-14.5),8.65,2,mats.face_ochre,0)
+ ExteriorArt.house(self,Vector3(-8.65,-1.98,-16.3),7.75,3,mats.face_sage,1)
+ ExteriorArt.house(self,Vector3(8.65,-1.98,-15.65),7.9,3,mats.face_cream,2)
  # Extend the actual street around both side sightlines. No empty horizon
  # from an oblique eye position by the sill; low-detail real depth behind.
  for side in [-1.,1.]:
@@ -1221,9 +1219,7 @@ func _yard()->void:
   _distant_house(Vector3(side*21.2,-1.98,-19.2),7.1,4,mats.face_cream)
   for i in range(3):
    var px=side*(12.0+i*4.2)
-   _pipe(Vector3(px,-1.91,-8.1),Vector3(px+.09,.08,-8.1),.072,mats.street_bark)
-   for j in range(3):
-    _piece(_crown_mesh(j+1),mats.street_leaf[(i+j)%5],Vector3(px-.28+j*.29,.17+.18*j,-8.12+.15*j),Vector3(0,.8*j,0),Vector3(.88,1.24,.93))
+   ExteriorArt.trunk(self,Vector3(px,-1.91,-8.1),2.80+.20*i,i+int(side))
  _box(Vector3(-5.3,1.1,-21.9),Vector3(10.0,6.1,2.1),mats.face_sage,.035)
  _box(Vector3(-5.3,4.24,-21.9),Vector3(10.30,.16,2.3),mats.wood_dark,.020)
  _box(Vector3(6.6,1.4,-23.1),Vector3(9.0,6.7,2.0),mats.face_cream,.032)
@@ -1232,12 +1228,12 @@ func _yard()->void:
   _facade_window(Vector3(-8.9+i*1.78,3.10,-20.71),i+58)
   _facade_window(Vector3(3.2+i*1.68,3.65,-22.0),i+91)
  _box(Vector3(0,-1.935,-12.26),Vector3(2.1,.055,2.0),mats.sidewalk,.012)
- _street_bench(Vector3(1.4,-1.926,-4.50))
- _street_bench(Vector3(-4.3,-1.934,-11.1))
- _street_lantern(Vector3(-2.0,-1.900,-6.0),3.7)
- _street_lantern(Vector3(5.1,-1.90,-10.77),3.45)
- _street_lantern(Vector3(-7.3,-1.90,-10.77),3.7)
- _street_car(Vector3(-2.7,-1.965,-9.27))
+ ExteriorArt.bench(self,Vector3(1.4,-1.976,-4.50))
+ ExteriorArt.bench(self,Vector3(-4.3,-1.925,-11.1))
+ ExteriorArt.lantern(self,Vector3(-2.0,-1.900,-6.0),3.7)
+ ExteriorArt.lantern(self,Vector3(5.1,-1.90,-10.77),3.45)
+ ExteriorArt.lantern(self,Vector3(-7.3,-1.90,-10.77),3.7)
+ ExteriorArt.car(self,Vector3(-2.7,-1.98,-9.27))
  for i in range(7):
   _box(Vector3(2.40,-1.974,-9.75+i*.48),Vector3(.66,.004,.26),mats.trim,.002)
  for side in [-1.,1.]:
@@ -1245,56 +1241,8 @@ func _yard()->void:
   _cyl(pos+Vector3(0,.26,0),.19,.47,mats.base_plaster,Vector3.ZERO,.23)
   _torus(pos+Vector3(0,.49,0),.23,.019,mats.wood_dark)
   _cyl(pos+Vector3(0,.475,0),.192,.02,mats.earth)
-  for i in range(4):
-   var a=i*TAU/4.
-   _ellipsoid(pos+Vector3(.11*cos(a),.58,.11*sin(a)),Vector3(.22,.18,.18),mats.street_leaf[i])
- for i in range(16):
-  var x=-4.5+float(i)*.56
-  if absf(x)<1.07:continue
-  var p=Vector3(x,-1.84,-5.49)
-  _ellipsoid(p+Vector3(0,.10,0),Vector3(.31,.32,.34),mats.street_leaf[i%5])
-  for j in range(3):
-   var a=j*TAU/3.+i
-   var flower=p+Vector3(.105*cos(a),.25+.025*j,.105*sin(a))
-   _pipe(p+Vector3(0,.04,0),flower,.007,mats.green)
-   _ellipsoid(flower,Vector3(.094,.06,.094),mats.red if (i+j)%3==0 else mats.rug_cream)
-
-func _street_house(p:Vector3,w:float,floors:int,facade:Material,id:int)->void:
- var height=2.58*float(floors)
- _box(p+Vector3(0,height*.5+0.20,-.77),Vector3(w,height+.4,1.35),facade,.035)
- _box(p+Vector3(0,.31,.06),Vector3(w+.056,.62,.20),mats.base_plaster,.025)
- _box(p+Vector3(0,.65,.16),Vector3(w+.12,.10,.36),mats.trim,.014)
- for x in [-w*.5+.11,w*.5-.11]:
-  _box(p+Vector3(x,height*.53,.008),Vector3(.21,height-.60,.22),mats.face_cream,.020)
- for floor in range(floors):
-  var y=1.60+floor*2.58
-  _box(p+Vector3(0,y-.96,.03),Vector3(w+.06,.095,.255),mats.face_cream,.012)
-  for col in range(5):
-   var x=(float(col)-2.)*(w-.92)/5.
-   if col==2 and floor==0 and id==0:continue
-   var win=p+Vector3(x,y,.10)
-   _facade_window(win,id*37+floor*11+col)
-   if (col==1 or col==3) and floor>0 and (id==0 or (floor+id)%2==0):
-    _balcony(win)
- _box(p+Vector3(0,height+.39,.05),Vector3(w+.19,.18,.35),mats.face_cream,.018)
- _box(p+Vector3(0,height+.57,-.76),Vector3(w+.28,.23,1.70),mats.wood_dark,.025)
- for i in range(3):
-  var x=(-1+i)*w*.29
-  _box(p+Vector3(x,height+.78,-.77),Vector3(.36,.31,.50),mats.brick,.024)
-  _box(p+Vector3(x,height+.95,-.77),Vector3(.47,.08,.61),mats.base_plaster,.018)
- if id==0:
-  var entry=p+Vector3(0,.96,.20)
-  _box(entry,Vector3(1.37,1.95,.22),mats.street_shadow,.025)
-  _box(entry+Vector3(0,0,.13),Vector3(1.10,1.82,.12),mats.green,.018)
-  for x in [-.31,.31]:
-   _box(entry+Vector3(x,.11,.203),Vector3(.46,1.33,.042),mats.wood_dark,.010)
-   _box(entry+Vector3(x,.15,.228),Vector3(.35,1.10,.025),mats.wood,.012)
-  for x in [-.065,.065]:_box(entry+Vector3(x,.04,.255),Vector3(.040,.20,.035),mats.gold,.007)
-  _box(entry+Vector3(0,1.14,.28),Vector3(1.65,.17,.88),mats.base_plaster,.028)
-  for x in [-.67,.67]:_pipe(entry+Vector3(x,.53,.24),entry+Vector3(x,1.12,.62),.023,mats.street_rail)
-  _box(p+Vector3(0,.10,.43),Vector3(1.55,.18,.66),mats.base_plaster,.019)
-  _box(entry+Vector3(-.87,.59,.19),Vector3(.18,.25,.026),mats.blue_enamel,.009)
-  _sign("12",entry+Vector3(-.87,.59,.209),.10,Color("f1e7cf"))
+ ExteriorArt.vegetation(self)
+ ExteriorArt.contact(self)
 
 # Distant facade LOD: actual recessed panels and projecting sills with
 # reduced small mouldings, maintaining material-batched geometry.
@@ -1337,112 +1285,6 @@ func _facade_window(p:Vector3,seed:int)->void:
  if posmod(seed,5)==0:
   _box(p+Vector3(.27,-.54,.18),Vector3(.22,.18,.16),mats.pottery,.009)
   _ellipsoid(p+Vector3(.27,-.37,.19),Vector3(.26,.26,.23),mats.street_leaf[2])
-
-func _balcony(p:Vector3)->void:
- _box(p+Vector3(0,-.76,.48),Vector3(1.13,.14,.81),mats.base_plaster,.022)
- for x in [-.49,.49]:
-  for z in [.21,.78]:_pipe(p+Vector3(x,-.69,z),p+Vector3(x,-.05,z),.022,mats.street_rail)
-  _pipe(p+Vector3(x,-.05,.20),p+Vector3(x,-.05,.78),.025,mats.street_rail)
- for i in range(6):
-  var x=-.42+i*.168
-  _pipe(p+Vector3(x,-.68,.78),p+Vector3(x,-.06,.78),.017,mats.street_rail)
- _pipe(p+Vector3(-.53,-.05,.78),p+Vector3(.53,-.05,.78),.026,mats.street_rail)
- _pipe(p+Vector3(-.53,-.65,.78),p+Vector3(.53,-.65,.78),.021,mats.street_rail)
-
-func _crown_vertex(u:float,v:float,seed:int)->Vector3:
- var a=u*TAU
- var b=v*PI
- var r=.50*(1.+.13*sin(3.*a+float(seed)*.66)*sin(b)+.082*cos(5.*a+2.8*b+float(seed))*sin(b))
- var y=.5*cos(b)+.048*sin(2.*a+float(seed))*sin(b)*sin(b)
- return Vector3(cos(a)*sin(b)*r,y,sin(a)*sin(b)*r)
-
-func _crown_mesh(seed:int)->ArrayMesh:
- # Six deterministic, irregular crown meshes, broad curved silhouettes.
- var key="crown_"+str(seed)
- if mesh_cache.has(key):return mesh_cache[key]
- var st=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- var ns=12
- var nr=7
- for i in range(ns):
-  for j in range(nr):
-   for off in [Vector2(0,0),Vector2(1,1),Vector2(1,0),Vector2(0,0),Vector2(0,1),Vector2(1,1)]:
-    var u=(float(i)+off.x)/float(ns)
-    var v=(float(j)+off.y)/float(nr)
-    var p=_crown_vertex(u,v,seed)
-    st.set_uv(Vector2(u,v))
-    st.set_normal(p.normalized())
-    st.add_vertex(p)
- st.generate_tangents()
- var mesh=st.commit();mesh_cache[key]=mesh
- return mesh
-
-func _street_tree(p:Vector3,h:float,seed:int)->void:
- var top=p+Vector3(.11,h*.81,-.08)
- _pipe(p,top,.09,mats.street_bark)
- for i in range(5):
-  var a=float(i)*TAU/5.+float(seed)*.82
-  var limb=p+Vector3(cos(a)*h*.24,h*(.60+.045*i),sin(a)*h*.24)
-  _pipe(p+Vector3(.035,h*.43,0),limb,.039,mats.street_bark)
-  _pipe(limb,limb+Vector3(cos(a)*.10,h*.13,sin(a)*.10),.021,mats.street_bark)
-  for j in range(3):
-   var ang=a+j*2.1
-   var offset=Vector3(cos(ang)*h*.115,h*.09+float(j)*h*.045,sin(ang)*h*.115)
-   var clump=limb+offset
-   _piece(_crown_mesh(posmod(seed+i+j,6)),mats.street_leaf[posmod(seed+i+j,5)],clump,Vector3(.09*j,a,.12),Vector3(h*.37,h*.33,h*.39))
-   for k in range(5):
-    var leaf_angle=ang+float(k)*TAU/5.
-    var leaf_pos=clump+Vector3(sin(leaf_angle)*h*.105,h*.043*(k%3),cos(leaf_angle)*h*.105)
-    _piece(_leaf_mesh(),mats.street_leaf[posmod(seed+i+j+k,5)],leaf_pos,Vector3(-.42+.18*k,leaf_angle,.3*sin(leaf_angle)),Vector3(h*.125,h*.1,h*.14))
- for j in range(3):
-  var a=float(j)*TAU/3.
-  _piece(_crown_mesh(posmod(seed+j+2,6)),mats.street_leaf[posmod(seed+j,5)],top+Vector3(cos(a)*h*.12,h*.10,sin(a)*h*.1),Vector3(.13*j,a,.22*j),Vector3(h*.37,h*.33,h*.40))
-
-func _street_bench(p:Vector3)->void:
- for dx in [-.55,.55]:
-  _box(p+Vector3(dx,.24,0),Vector3(.105,.47,.29),mats.base_plaster,.024)
-  _pipe(p+Vector3(dx,.38,.16),p+Vector3(dx,.83,.18),.036,mats.street_rail)
- for j in range(4):
-  _box(p+Vector3(0,.49,-.19+j*.105),Vector3(1.35,.047,.09),mats.wood,.012)
- for j in range(3):
-  _box(p+Vector3(0,.64+j*.093,.18),Vector3(1.35,.075,.045),mats.wood,.011)
-
-func _street_lantern(p:Vector3,h:float)->void:
- _cyl(p+Vector3(0,.18,0),.115,.36,mats.street_rail,Vector3.ZERO,.080)
- _cyl(p+Vector3(0,h*.50,0),.055,h,mats.street_rail,Vector3.ZERO,.042)
- _pipe(p+Vector3(0,h-.06,0),p+Vector3(.34,h+.05,0),.032,mats.street_rail)
- _pipe(p+Vector3(.34,h+.05,0),p+Vector3(.66,h-.035,0),.025,mats.street_rail)
- _box(p+Vector3(.74,h-.04,0),Vector3(.38,.09,.19),mats.street_rail,.025)
- _box(p+Vector3(.74,h-.095,0),Vector3(.29,.033,.15),mats.street_lit,.012)
- var practical=OmniLight3D.new()
- practical.position=p+Vector3(.74,h-.17,0)
- practical.omni_range=4.8
- practical.omni_attenuation=1.4
- practical.light_color=Color("ffc58c")
- practical.light_cull_mask=2
- practical.shadow_enabled=false
- add_child(practical);street_lights.append(practical)
-
-func _street_car(p:Vector3)->void:
- # Compact four-door saloon viewed in profile, with modeled pillar and trim.
- _box(p+Vector3(0,.34,0),Vector3(3.57,.52,1.46),mats.car_paint,.12)
- _box(p+Vector3(0,.19,0),Vector3(3.28,.19,1.37),mats.car_tire,.052)
- _box(p+Vector3(-.07,.75,0),Vector3(1.94,.45,1.27),mats.car_windows,.11)
- _box(p+Vector3(-.10,1.005,0),Vector3(1.96,.14,1.36),mats.car_paint,.065)
- for z in [-.686,.686]:
-  for x in [-.95,-.06,.85]:
-   _box(p+Vector3(x,.755,z),Vector3(.065,.48,.055),mats.car_paint,.012,Vector3(0,0,-.13 if x<-.5 else (.14 if x>.5 else 0.)))
-  for x in [-.46,.42]:
-   _box(p+Vector3(x,.565,z),Vector3(.17,.032,.035),mats.car_trim,.007)
-  _box(p+Vector3(0,.29,z),Vector3(3.30,.035,.035),mats.car_trim,.010)
-  for x in [-1.10,1.13]:
-   _cyl(p+Vector3(x,.30,z),.315,.17,mats.car_tire,Vector3(PI*.5,0,0))
-   _cyl(p+Vector3(x,.30,z+signf(z)*.091),.208,.024,mats.car_trim,Vector3(PI*.5,0,0))
-   _cyl(p+Vector3(x,.30,z+signf(z)*.108),.057,.018,mats.wood_dark,Vector3(PI*.5,0,0))
- for side in [-1.,1.]:
-  _box(p+Vector3(side*1.80,.24,0),Vector3(.14,.11,1.43),mats.car_trim,.021)
-  for z in [-.46,.46]:
-   _box(p+Vector3(side*1.797,.46,z),Vector3(.035,.13,.22),mats.car_tail if side<0. else mats.car_glass,.014)
- _box(p+Vector3(1.80,.42,0),Vector3(.034,.12,.66),mats.street_rail,.009)
 
 func _lighting()->void:
  var world=WorldEnvironment.new()
