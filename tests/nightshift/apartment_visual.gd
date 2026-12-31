@@ -60,7 +60,7 @@ func _run()->void:
  await physics_frame
  check(room._door_hit(room.size*.5),"standing near door targets physical leaf")
  check(room.interact(),"same E/ray interaction opens door")
- await create_timer(.9).timeout
+ await create_timer(2.0).timeout
  check(exits==1,"door animation then single exit signal")
  check(absf(room.art.door_pivot.rotation.y-preload("res://scripts/nightshift/apartment_geometry.gd").EXIT_OPEN_ANGLE)<.02,"physical hinge opens only seventeen degrees")
  room.queue_free()

@@ -105,3 +105,9 @@ Actual field recordings from BigSoundBank (CC0 1.0) and Wikimedia Commons (autho
 | [Glass of water filling #2](https://bigsoundbank.com/glass-of-water-filling-2-s1243.html), CC0 | `5bc27a12435e71b20a7e5b1c656d9e94aaa1cc56b3c5df686343a7ef2bbf285f` | jug_move 2.50–2.79; jug_set 1.00–1.20 |
 
 Reproduce with `python3 tools/edit_guard_interaction_recordings.py /path/to/recordings`. Files in `foley/`; preloaded, non-looping one-shots. BigSoundBank public direct downloads use the numeric ID above, e.g. https://bigsoundbank.com/UPLOAD/mp3/1092.mp3.
+
+
+## Apartment entrance: heavy opening, lock and hinge recording
+
+Only recorded Foley, no synthesis, generated audio, closing slam or music.
+Joseph SARDIN, BigSoundBank, CC0 1.0: [Apartment door, opening #3 (2418)](https://bigsoundbank.com/apartment-door-opening-3-s2418.html) and [Apartment Door, Opening #1 (1702)](https://bigsoundbank.com/apartment-door-opening-1-s1702.html). Authentic mono indoor recordings (SoundDevices MixPre-3 / Sennheiser ME66). Public author MP3 previews; SHA-256 2418: `10039e164ed90352f0ff1577cc502e10c88432f7ca8a79fea85860e75a50ae25`; 1702: `96269a66da85b7204bd6435561ef21a682604c1d78f07ae6e07771faba36dd2d`. Main opening excerpt 2418 .035–1.38 s, high/low-pass, dynamic compression and fades. A quiet worn-hinge/grinding accent from 1702 1.38–1.98 s comes in .29 s later. Mono 48 kHz Ogg Vorbis, gently peak-limited. Final `assets/nightshift/apartment/entrance_open.ogg`, 1.345 s, SHA-256 `5fc2613ddbd4083854fcc3e7dd2690a54ff5e18a9f7e20542831a16c801efc13`. The real entrance leaf begins moving after .23 s and reaches 17° after .54 s; the scene transition waits for the recorded opening to actually finish. Existing licensed courtyard ambience leaks faintly and locally through the crack, without loading new audio in the interaction.

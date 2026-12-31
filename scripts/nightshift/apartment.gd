@@ -10,7 +10,10 @@ const News=preload("res://scripts/nightshift/newspaper_issue.gd")
 const NewspaperModel=preload("res://scripts/nightshift/newspaper_model.gd")
 const FPS=preload("res://scripts/systems/first_person_input.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
-const DOOR=preload("res://assets/audio/jobs/guard/foley/front_open.ogg")
+const ENTRANCE_CLIP=preload("res://assets/nightshift/apartment/entrance_open.ogg")
+const ENTRANCE_UNLOCK_SECONDS:=.23
+const ENTRANCE_SWING_SECONDS:=.54
+const ENTRANCE_AIR_FADE_SECONDS:=.12
 const SOUND_DIR="res://assets/nightshift/apartment/"
 const WALK_SPEED=FPS.WALK_SPEED
 const EYE=FPS.EYE_HEIGHT
@@ -70,6 +73,9 @@ var outdoor_fade:= -1.0
 const OUTDOOR_FADE_SECONDS:=3.0
 var exiting=false
 var door_tween:Tween
+var door_voice:AudioStreamPlayer3D
+var entrance_air:AudioStreamPlayer3D
+var departure_emitted:=false
 var enabled:=true:
  set(value):
   enabled=value
@@ -179,6 +185,14 @@ func _setup_sound()->void:
  outside_spare=_window_voice("RecordedCourtyardSpare",Vector3(0,1.55,-1.80),6.,-80.)
  kitchen_outside_audio=_window_voice("KitchenCourtyardRecording",Vector3(3.82,1.55,2.1),4.2,-28.)
  kitchen_outside_spare=_window_voice("KitchenCourtyardSpare",Vector3(3.82,1.55,2.1),4.2,-80.)
+ # Prepared while the apartment loads: no stream/node creation on the tap.
+ door_voice=_window_voice("EntranceHeavyDoorFoley",Art.DOOR_CENTER,4.5,-3.5)
+ door_voice.stream=ENTRANCE_CLIP
+ door_voice.unit_size=1.4;door_voice.max_db=-1.5
+ entrance_air=_window_voice("EntranceAcousticLeak",Art.DOOR_CENTER+Vector3(0.,0.,.58),3.2,-80.)
+ entrance_air.unit_size=.85;entrance_air.max_db=-3.
+ entrance_air.attenuation_filter_cutoff_hz=2600.
+ entrance_air.attenuation_filter_db=-15.
  _outside()
 
 func _window_voice(label:String,at:Vector3,reach:float,db:float)->AudioStreamPlayer3D:
@@ -471,15 +485,43 @@ func interact()->bool:
   var target:return _interact_local(target)
  return false
 
+func _entrance_aperture(amount:float)->void:
+ # Small open crack, not the loudness of a fully open exterior door.
+ if not is_instance_valid(entrance_air):return
+ entrance_air.volume_db=-34.+linear_to_db(maxf(clampf(amount,0.,1.),.001))
+
 func _leave()->void:
  if exiting:return
  exiting=true
  reset_input()
  _refresh_context()
- var p=AudioStreamPlayer3D.new()
- p.bus=&"SFX";p.stream=DOOR;p.volume_db=-14.
- p.position=Art.DOOR_CENTER;space.add_child(p);p.play()
+ # Recorded lock/handle transient starts before the heavy leaf moves.
+ door_voice.play()
+ var clip:=outdoor_recordings.get(outdoor_key) as AudioStream
+ if clip!=null:
+  entrance_air.stream=clip
+  _entrance_aperture(0.)
+  entrance_air.play()
  door_tween=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
- door_tween.tween_property(art.door_pivot,"rotation:y",Art.EXIT_OPEN_ANGLE,.46)
- door_tween.tween_interval(.22)
- door_tween.tween_callback(func():exit_requested.emit())
+ door_tween.tween_interval(ENTRANCE_UNLOCK_SECONDS)
+ door_tween.tween_property(art.door_pivot,"rotation:y",Art.EXIT_OPEN_ANGLE,ENTRANCE_SWING_SECONDS)
+ door_tween.parallel().tween_method(_entrance_aperture,0.,1.,ENTRANCE_SWING_SECONDS)
+ # Hold the actual 17-degree gap through the recorded grind and its tail.
+ var hold:=maxf(.12,ENTRANCE_CLIP.get_length()-ENTRANCE_UNLOCK_SECONDS-ENTRANCE_SWING_SECONDS-ENTRANCE_AIR_FADE_SECONDS+.08)
+ door_tween.tween_interval(hold)
+ door_tween.tween_method(_entrance_aperture,1.,0.,ENTRANCE_AIR_FADE_SECONDS)
+ door_tween.tween_callback(_finish_departure_with_audio)
+
+func _finish_departure_with_audio()->void:
+ if is_instance_valid(entrance_air):entrance_air.stop()
+ # Audio can run on a different clock than rendering (especially slow
+ # frames or fixed-FPS tests). The recording must actually finish.
+ if is_instance_valid(door_voice) and door_voice.playing:
+  if not door_voice.finished.is_connected(_commit_departure):
+   door_voice.finished.connect(_commit_departure,CONNECT_ONE_SHOT)
+ else:_commit_departure()
+
+func _commit_departure()->void:
+ if departure_emitted:return
+ departure_emitted=true
+ exit_requested.emit()
