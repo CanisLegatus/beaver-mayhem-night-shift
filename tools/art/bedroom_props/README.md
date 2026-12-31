@@ -1,0 +1,2 @@
+# Apartment bedroom props
+Original models, PBR and printed artwork, matching the existing physical room anchors and collision envelopes. Run `python tools/art/bedroom_props/paint.py . /tmp/nightshift-bedroom` then `blender -b -t 2 -P tools/art/bedroom_props/build.py -- /tmp/nightshift-bedroom`. GLB maps are embedded. Bed and workstation are static batched meshes; existing clock hands remain live. All imagery is original and palette-modulated from the project's own material library. No added per-frame materials or external texture downloads.
