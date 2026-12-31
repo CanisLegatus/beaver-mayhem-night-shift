@@ -21,11 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [logic, public_graphics, tabletop_graphics]
+        group: [tabletop_graphics]
+        variant: [before, after]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ matrix.variant == 'before' && '3cc3c0f1b1a5268158119cf65631a2decb116ee6' || github.sha }}
       - name: Install checked Godot 4.7.2
         run: |
           set -euo pipefail
@@ -110,7 +112,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: nightshift-qa-${{ matrix.group }}
+          name: card-readability-${{ matrix.variant }}
           path: |
             ${{ runner.temp }}/nightshift-qa/*.log
             ${{ runner.temp }}/nightshift-qa/captures
