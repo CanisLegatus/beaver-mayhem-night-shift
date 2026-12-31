@@ -56,3 +56,5 @@ jobs:
             ${{ runner.temp }}/import.log
           if-no-files-found: warn
           retention-days: 7
+
+# Revalidate telephone-only subtitle and modeled physical kits.
