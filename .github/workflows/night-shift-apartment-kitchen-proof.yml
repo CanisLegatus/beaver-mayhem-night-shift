@@ -1,0 +1,58 @@
+name: Night Shift | quick native apartment art proof
+on:
+  push:
+    branches: ['preview/ns-apartment-kitchen-r17-final-proof']
+permissions:
+  contents: read
+jobs:
+  apartment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot 4.7.2 and native GL display
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          work="$RUNNER_TEMP/nightshift-godot"; mkdir -p "$work"; cd "$work"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$work" >> "$GITHUB_PATH"
+      - name: Exact clean import
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/apartment-art"; mkdir -p "$out/captures"
+          git rev-parse HEAD > "$out/commit.txt"
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+      - name: Capture actual production apartment from verified reachable poses
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/apartment-art"
+          mkdir -p "$out/xdg"/{data,config,cache}
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache" LIBGL_ALWAYS_SOFTWARE=1 NIGHTSHIFT_CAPTURE_DIR="$out/captures"
+          timeout 450 xvfb-run -a -s '-screen 0 1200x540x24' godot --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 1200x540 --path . --script tests/nightshift/apartment_quick_capture.gd 2>&1 | tee "$out/capture.log"
+          test "$(find "$out/captures" -name '*.png' | wc -l)" -eq 11
+          if grep -Eq '^SCRIPT ERROR|Parse Error|CAPTURE FAILED' "$out/capture.log"; then exit 1; fi
+      - name: Real apartment route and unchanged collision interaction
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/apartment-art"
+          mkdir -p "$out/route"/{data,config,cache}
+          export XDG_DATA_HOME="$out/route/data" XDG_CONFIG_HOME="$out/route/config" XDG_CACHE_HOME="$out/route/cache"
+          timeout 150 godot --headless --path . --script tests/nightshift/apartment_extension.gd 2>&1 | tee "$out/extension.log"
+          grep -q "APT_EXT OK" "$out/extension.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: apartment-final-native-art
+          path: |
+            ${{ runner.temp }}/apartment-art/*.log
+            ${{ runner.temp }}/apartment-art/commit.txt
+            ${{ runner.temp }}/apartment-art/captures
+          retention-days: 7
