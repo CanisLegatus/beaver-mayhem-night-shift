@@ -9,6 +9,10 @@ var host:Node
 var target:Marker3D
 var kit:Node3D
 var game_id:=""
+var door:Node3D
+var hinge:Tween
+var shown_open:=false
+var initialized:=false
 var casing:Material
 var rim:Material
 var wood:Material
@@ -37,7 +41,7 @@ func target_position()->Vector3:
 func available()->bool:
  if not is_instance_valid(host) or not host.has_method("campaign_loan_record"):return false
  var r:Variant=host.campaign_loan_record()
- return r is Dictionary and String(r.get("location",""))=="company"
+ return r is Dictionary and String(r.get("location",""))=="company" and host.campaign_safe_open() and (not is_instance_valid(hinge) or not hinge.is_running())
 
 func refresh()->void:
  if not is_instance_valid(host) or not host.has_method("campaign_loan_record"):return
@@ -50,7 +54,15 @@ func refresh()->void:
   match id:
    "fifteen":_puzzle_case()
    "cards":_card_packet()
- kit.visible=available()
+ kit.visible=raw is Dictionary and String(raw.get("location",""))=="company"
+ var opened:bool=host.campaign_safe_open()
+ if not initialized:
+  initialized=true;shown_open=opened;door.rotation.y=-1.72 if opened else 0.
+ elif opened!=shown_open:
+  shown_open=opened
+  if is_instance_valid(hinge):hinge.kill()
+  hinge=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+  hinge.tween_property(door,"rotation:y",-1.72 if opened else 0.,.62)
 
 # Thin enamel-finished tray, angle supports, wall screws, rubbed brass
 # nameplate and a short front retaining lip. Entire prop under 0.6m wide.
@@ -66,22 +78,32 @@ func _housing()->void:
  _box(self,"Front retaining rail",Vector3(.55,.024,.024),Vector3(0,-.194,.126),rim,.004)
  _box(self,"Brass issue plaque",Vector3(.348,.056,.009),Vector3(0,.219,.12),brass,.004)
  _print(self,"ВЫДАЧА • ЗАДАНИЕ",Vector3(0,.219,.125),.00079,Color("#f4e3b9"),36)
+ door=Node3D.new();door.name="SafeDoorHinge";door.position=Vector3(-.278,.005,.14);add_child(door)
+ _box(door,"Enamel steel safe door",Vector3(.548,.416,.038),Vector3(.274,0,0),casing,.011)
+ _box(door,"Inset reinforced door face",Vector3(.50,.37,.012),Vector3(.274,0,.022),Paint.finish(&"grey_enamel",1),.008)
+ for y:float in [-.142,.142]:
+  _box(self,"External steel hinge",Vector3(.029,.075,.051),Vector3(-.285,y,.13),rim,.005)
+  _box(door,"Hinge leaf",Vector3(.048,.055,.012),Vector3(.02,y,.025),rim,.004)
+ var dark:=StandardMaterial3D.new();dark.albedo_color=Color("#162321");dark.roughness=.82
+ _box(door,"Digital lock housing",Vector3(.124,.192,.026),Vector3(.395,.045,.04),dark,.006)
+ _box(door,"Lock screen",Vector3(.096,.040,.005),Vector3(.395,.113,.055),dark,.002)
+ _print(door,"CODE",Vector3(.395,.113,.058),.00072,Color("#bfd2ad"),28)
+ for row in 4:
+  for col in 3:
+   var p:=Vector3(.365+col*.03,.074-row*.033,.059)
+   _box(door,"Key",Vector3(.025,.027,.009),p,rim,.003)
+   _print(door,["1","2","3","4","5","6","7","8","9","×","0","✓"][row*3+col],p+Vector3(0,0,.005),.00052,Color("#e7e4d7"),25)
+ _box(door,"Handle foot",Vector3(.047,.11,.016),Vector3(.19,-.02,.04),rim,.006)
+ _box(door,"Handle grip",Vector3(.033,.13,.033),Vector3(.19,-.02,.072),brass,.009)
+ _print(door,"СЕЙФ КПП",Vector3(.205,.125,.029),.00085,Color("#33433b"),32)
 
 func _puzzle_case()->void:
  # Compact physical board carrying case; warm wood frame, hinged lid,
  # leather grip and authentic tile grid readable behind its front trim.
  _box(kit,"Puzzle transport case",Vector3(.452,.376,.09),Vector3(0,-.008,.01),wood,.009)
  _box(kit,"Inset lacquered lid",Vector3(.427,.349,.017),Vector3(0,-.008,.064),Paint.finish(&"cabin_sage",0),.005)
- _box(kit,"Board face inset",Vector3(.218,.218,.008),Vector3(-.083,.014,.078),rim,.004)
- var tile_mat:Material=Paint.get_material(&"lacquered_wood",0)
- for y in 4:
-  for x in 4:
-   if x==3 and y==3:continue
-   var p:=Vector3(-.16+float(x)*.052,.091-float(y)*.052,.086)
-   _box(kit,"Wooden numbered tile",Vector3(.047,.047,.010),p,tile_mat,.004)
-   _print(kit,str(y*4+x+1),p+Vector3(0,0,.0055),.00067,Color("#e7e0ca"),30)
- _box(kit,"Paper work order",Vector3(.133,.095,.004),Vector3(.143,.046,.078),paper,.002)
- _print(kit,"ПЯТНАШКИ\nКПП • 01",Vector3(.143,.046,.081),.00054,Color("#303c36"),32)
+ _box(kit,"Printed work order",Vector3(.30,.14,.004),Vector3(0,.035,.075),paper,.002)
+ _print(kit,"ПЯТНАШКИ\nКОМПЛЕКТ 01",Vector3(0,.035,.078),.00104,Color("#303c36"),35)
  for x:float in [-.17,.17]:
   _box(kit,"Brass latch",Vector3(.045,.035,.016),Vector3(x,-.183,.070),brass,.004)
  _box(kit,"Leather carrying grip",Vector3(.090,.017,.024),Vector3(0,-.16,.086),Paint.get_material(&"leather",1),.005)
@@ -90,17 +112,11 @@ func _puzzle_case()->void:
 func _card_packet()->void:
  # A single issued packet contains two normal 52-card decks, enough for
  # every supported solitaire including the 104-card variants.
- _box(kit,"Canvas deck wallet",Vector3(.247,.105,.119),Vector3(0,-.143,.029),Paint.get_material(&"fabric",1),.007)
- var blue:Material=Paint.finish(&"warm_enamel",1)
- var red:Material=Paint.finish(&"ivory_joinery",2)
- for i in 2:
-  var x:float=(float(i)-.5)*.084
-  _box(kit,"52 card tuck box",Vector3(.078,.132,.044),Vector3(x,-.061,.026),blue if i==0 else red,.005)
-  _box(kit,"Printed deck inset",Vector3(.055,.078,.003),Vector3(x,-.054,.049),paper,.002)
-  _print(kit,"♠\n52",Vector3(x,-.052,.051),.00072,Color("#293833"),34)
-  _box(kit,"Tuck flap",Vector3(.075,.014,.046),Vector3(x,.000,.026),rim,.003)
- _box(kit,"Company issue band",Vector3(.209,.047,.005),Vector3(0,-.142,.092),paper,.003)
- _print(kit,"КОЛОДА • 2 × 52",Vector3(0,-.142,.095),.00066,Color("#303a33"),34)
+ _box(kit,"Closed card transport box",Vector3(.255,.155,.13),Vector3(0,-.118,.015),wood,.008)
+ _box(kit,"Lid",Vector3(.257,.039,.132),Vector3(0,-.044,.015),Paint.finish(&"cabin_sage",0),.005)
+ _box(kit,"Printed sleeve",Vector3(.214,.083,.005),Vector3(0,-.113,.083),paper,.003)
+ _print(kit,"КАРТЫ\n2 × 52",Vector3(0,-.113,.086),.00085,Color("#303a33"),34)
+ _box(kit,"Latch",Vector3(.030,.033,.015),Vector3(0,-.045,.084),brass,.003)
 
 func _print(parent:Node3D,words:String,at:Vector3,pixel:float,color:Color,font_px:int)->void:
  var label:=Label3D.new()
