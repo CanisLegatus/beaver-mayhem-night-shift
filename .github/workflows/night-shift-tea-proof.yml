@@ -1,0 +1,48 @@
+name: Night Shift | tea service proof
+on:
+  push:
+    branches: ['preview/ns-hero-tea-polish-proof']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked Godot and software GL
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ns-engine"; cd "$RUNNER_TEMP/ns-engine"
+          curl -fLsS --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o engine.zip
+          printf '%s  %s\n' cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4 engine.zip | sha256sum -c
+          unzip -q engine.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 godot; chmod +x godot
+          echo "$RUNNER_TEMP/ns-engine" >> "$GITHUB_PATH"
+          sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+      - name: Import exactly and capture real guard booth
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/tea-proof"; mkdir -p "$out/captures" "$out/xdg"/{data,config,cache}
+          git rev-parse HEAD > "$out/commit.txt"
+          export XDG_DATA_HOME="$out/xdg/data" XDG_CONFIG_HOME="$out/xdg/config" XDG_CACHE_HOME="$out/xdg/cache"
+          godot --headless --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq '^SCRIPT ERROR|Parse Error|Failed to load script' "$out/import.log"; then exit 1; fi
+          export LIBGL_ALWAYS_SOFTWARE=1 NIGHTSHIFT_CAPTURE_DIR="$out/captures"
+          xvfb-run -a -s '-screen 0 1200x540x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1200x540 --path . --script tests/nightshift/tea_prop_audit.gd 2>&1 | tee "$out/capture.log"
+          test "$(find "$out/captures" -name '*.png' | wc -l)" -eq 4
+          for test in tests/nightshift/art_hero_props.gd tests/nightshift/art_water_surface.gd tests/guard_kettle_batch.gd; do
+            timeout 150 godot --headless --fixed-fps 30 --path . --script "$test" 2>&1 | tee "$out/$(basename "$test").log"
+          done
+          if grep -Eq '^SCRIPT ERROR|Parse Error|^FAIL[: ]' "$out"/*.log; then exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tea-proof
+          path: |
+            ${{ runner.temp }}/tea-proof/*.log
+            ${{ runner.temp }}/tea-proof/commit.txt
+            ${{ runner.temp }}/tea-proof/captures
+          retention-days: 7
