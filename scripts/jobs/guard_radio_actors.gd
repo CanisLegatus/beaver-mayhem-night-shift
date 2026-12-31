@@ -82,7 +82,7 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
  var active:=stage in ["approach","carry","flee","escaped"]
  thief.visible=active
  if not active:
-  vis.hide_pose=false
+  vis.hide_pose=false;vis.audio_climb=false;vis.audio_airborne=false
   style.tick("quiet","",0.,dt,thief,yard,-1.,false,-1.,leads_dog)
   return
  var p:=clampf(float(a.progress),0.,1.)
@@ -126,6 +126,11 @@ func _present(row:Dictionary,vis:Dictionary,dt:float,leads_dog:bool)->void:
   "escaped":
    place=yard.visitor_escape(exit,p)
  var climb:=float(route.get("climb",-1.))
+ # Acoustic contact flags describe actual visible animation, not guessed
+ # global threat status. Roof facade climb is not a metal fence.
+ vis.audio_climb=climb>=0.
+ vis.audio_fence=climb>=0. and (not route.has("rail") or Vector3(route.rail).y<2.2)
+ vis.audio_airborne=float(route.get("jump",-1.))>=0.
  if not route.is_empty():place=route.position
  var delta:=place-thief.position
  thief.position=place

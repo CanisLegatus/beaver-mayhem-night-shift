@@ -42,6 +42,9 @@ var _fifteen_animating:=false
 var _fifteen_queued:Dictionary={}
 var _fifteen_slide:AudioStreamPlayer
 var _fifteen_contact:AudioStreamPlayer
+var _fifteen_slide_variants:Array[AudioStream]=[]
+var _fifteen_stop_variants:Array[AudioStream]=[]
+var fifteen_audio_moves:=0
 var _selected_disk=""
 var _number_view:SubViewport
 var _number_texture:Texture2D
@@ -74,12 +77,14 @@ func setup(g:String,v:String,dim:Vector2,cam:Camera3D):
 	for path in ["res://assets/audio/jobs/guard/foley/drawer_contact.ogg","res://assets/audio/jobs/guard/foley/button_1.ogg","res://assets/audio/jobs/guard/foley/repair_close.ogg"]:
 		if ResourceLoader.exists(path):_clicks.append(load(path))
 	if g=="fifteen":
-		# CC0 BigSoundBank Wooden drawer #1, source and exact excerpts listed
-		# in assets/audio/jobs/guard/RECORDINGS.md. The near-field board can
-		# live in a visual-only SubViewport: use SFX voices instead of relying
-		# on an absent 3D listener. No synthesized foley.
-		_fifteen_slide=_fifteen_voice("res://assets/audio/jobs/guard/foley/drawer_close_move.ogg",-3.)
-		_fifteen_contact=_fifteen_voice("res://assets/audio/jobs/guard/foley/drawer_contact.ogg",-2.)
+		# Actual tabletop pawn slides and puzzle-piece contacts. Two separate
+		# natural excerpts, not a drawer, synthetic foley or pitch randomization.
+		var foley_path:="res://assets/audio/jobs/guard/foley/"
+		for i in [1,2]:
+			_fifteen_slide_variants.append(load(foley_path+"fifteen_slide_%d.ogg"%i))
+			_fifteen_stop_variants.append(load(foley_path+"fifteen_stop_%d.ogg"%i))
+		_fifteen_slide=_fifteen_voice(foley_path+"fifteen_slide_1.ogg",-6.)
+		_fifteen_contact=_fifteen_voice(foley_path+"fifteen_stop_1.ogg",-5.)
 	set_process(g=="fifteen")
 func _material(kind:String,color:Color)->Material:
 	var key=kind+str(color)
@@ -323,8 +328,16 @@ func _fifteen_audio_allowed()->bool:
 
 func _fifteen_play(player:AudioStreamPlayer,base_pitch:float)->void:
 	if not is_instance_valid(player) or player.stream==null or not _fifteen_audio_allowed():return
-	player.pitch_scale=base_pitch+float(posmod(int(observation.get("moves",0)),3)-1)*.035
+	var variants:=_fifteen_slide_variants if player==_fifteen_slide else _fifteen_stop_variants
+	if not variants.is_empty():player.stream=variants[posmod(fifteen_audio_moves,variants.size())]
+	player.pitch_scale=base_pitch
 	player.play()
+
+func _fifteen_sound_stop()->void:
+	# One stop contact per accepted physical move. Invalid or cancelled
+	# gestures do not produce a fake confirmation/clack.
+	_fifteen_play(_fifteen_contact,1.)
+	fifteen_audio_moves+=1
 
 func _reset_fifteen_motion()->void:
 	if is_instance_valid(_fifteen_group):_fifteen_group.kill()
@@ -382,7 +395,7 @@ func _fifteen_drag(px:Vector2)->bool:
 	for id:String in _fifteen_plan.ids:
 		_moving_parts[id].position=_destinations[id]+axis*amount
 	if amount>_board_cell*.045 and not _fifteen_slide_started:
-		_fifteen_slide_started=true;_fifteen_play(_fifteen_slide,1.22)
+		_fifteen_slide_started=true
 	return true
 
 func _fifteen_release(px:Vector2)->bool:
@@ -446,7 +459,7 @@ func _fifteen_group_to(targets:Dictionary,contact:bool)->void:
 		var distance:=node.position.distance_to(targets[id])
 		if distance>.00001:moving.append(id);longest=maxf(longest,distance)
 	if moving.is_empty():
-		if contact:_fifteen_play(_fifteen_contact,1.04)
+		if contact:_fifteen_sound_stop()
 		return
 	var duration:=clampf(.20*longest/maxf(.001,_board_cell),.055,.23)
 	_fifteen_group=create_tween().set_parallel(true)
@@ -455,7 +468,7 @@ func _fifteen_group_to(targets:Dictionary,contact:bool)->void:
 		_fifteen_group.tween_property(_moving_parts[id],"position",targets[id],duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_fifteen_group.finished.connect(func():
 		_fifteen_animating=false;_fifteen_group=null
-		if contact:_fifteen_play(_fifteen_contact,1.04))
+		if contact:_fifteen_sound_stop())
 
 func _show_fifteen(previous:Dictionary,v:Dictionary,animate:bool)->void:
 	var n:int=v.n;var targets:Dictionary={}
@@ -463,9 +476,9 @@ func _show_fifteen(previous:Dictionary,v:Dictionary,animate:bool)->void:
 		if int(v.tiles[i])!=0:targets["tile:%d"%int(v.tiles[i])]=_center(i%n,i/n,n,n)
 	var accepted:=animate and int(v.get("moves",0))>int(previous.get("moves",0))
 	if accepted:
-		var played:=_fifteen_pending_sound;_fifteen_pending=false;_fifteen_pending_age=0.;_fifteen_pending_sound=false
+		_fifteen_pending=false;_fifteen_pending_age=0.;_fifteen_pending_sound=false
 		_destinations=targets
-		if not played and targets.keys().any(func(id):return _moving_parts[id].position.distance_to(targets[id])>.00001):_fifteen_play(_fifteen_slide,1.22)
+		if targets.keys().any(func(id):return _moving_parts[id].position.distance_to(targets[id])>.00001):_fifteen_play(_fifteen_slide,1.)
 		_fifteen_group_to(targets,true)
 	elif previous.get("tiles",[])!=v.tiles:
 		# A fresh board/resume is not a physical slide and must discard inputs.

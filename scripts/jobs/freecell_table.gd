@@ -299,7 +299,7 @@ func setup(s:Dictionary,callback:Callable,low:bool)->void:
     GuardRaidGroup.attach(night)
     raid_cast=GuardRaidCast.new();raid_cast.setup(yard)
     if is_instance_valid(sound):
-     raid_cast.foot_voice.bus=sound.bed_bus;raid_cast.audible=func():return sound._available()
+     raid_cast.foot_voice.bus=sound.bed_bus;raid_cast.accent_voice.bus=sound.bed_bus;raid_cast.audible=func():return sound._available()
    if night.has(Payroll.KEY):GuardChatter.attach(night)
    if not night.radio.is_empty() and (not night.has(GuardRaidGroup.KEY) or (night.radio.get("started",false) and not night.radio.get("group_managed",false) and not night.radio.get("done",false))):
     radio_cast=GuardRadioActors.new();radio_cast.setup(yard)

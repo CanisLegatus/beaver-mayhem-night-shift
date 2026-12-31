@@ -162,6 +162,7 @@ func _test()->void:
  if not ck(surface._moving_parts[first].position.distance_to(preview)<.0002,"worker rejection callback does not snap"):return
  await wait_idle()
  if not ck(record.state.moves==rejected_before and same_goal(),"rejection rolls back without committing"):return
+ if not ck(surface.fifteen_audio_moves==5,"one recorded stop per five accepted moves; no rejected gesture sound"):return
  var restored:Dictionary=Store.restore(store)
  if not ck(restored.instances[record.id].state==record.state and Provider.validate(restored.instances[record.id].state),"save restore exact board and moves"):return
  await create_timer(.4).timeout;drain()

@@ -59,9 +59,10 @@ func _test()->void:
  var hidden_progress:float=row.watch.progress
  ck(rig.get_bone_global_pose(head).origin.y<head_before-.12,"actual skinned visitor crouches instead of remaining standing")
  var audio_before:int=cast.contact_events
+ var hide_before:int=cast.hide_events
  for i in range(20):step(n,yard,cast,.1,true)
  ck(cast.body(row.id).position.distance_to(hidden_pos)<.001 and row.watch.progress==hidden_progress,"stationary hidden actor waits while player remains")
- ck(cast.contact_events==audio_before,"hidden actor emits no walking contact audio")
+ ck(cast.contact_events==audio_before and cast.hide_events==hide_before,"hidden actor emits no repeated walking or cover contact audio")
  var restored:Dictionary=bytes_to_var(var_to_bytes(n))
  ck(Night.valid(restored),"hidden state survives serialization")
  Group.attach(restored)
@@ -131,6 +132,8 @@ func _test()->void:
   if roof_row.watch.stage=="approach" and float(yard.cautious_route_sample(roof,roof_row.bag,roof_row.watch.progress).jump)>=0.:saw_jump=true
   if roof_row.watch.stage=="carry" and Night.pickup_phase(roof_row.watch).get("has_contact",false):break
  ck(saw_jump and roof_row.landings==1 and cast.landing_events==landings_before+1,"actual rooftop visitor jumps/lands once, recorded landing event once")
+ ck(cast.LAND.resource_path.ends_with("visitor_land.ogg") and cast.accent_voice.stream==cast.LAND,"roof uses dedicated human feet landing recording")
+ ck(cast.fence_events>0,"physical fence climb emits recorded metal rattle")
  ck(roof_row.watch.stage=="carry" and not yard.bags[roof_row.bag].visible,"roof visitor actually owns original ground sack")
  for i in range(100):
   step(roof_watch,yard,cast,.1,true,Vector3(0.,0.,-7.))
