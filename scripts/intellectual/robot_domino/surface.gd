@@ -133,14 +133,14 @@ func _bevel()->ArrayMesh:
 const PIP_POS={0:[],1:[[0,0]],2:[[-1,-1],[1,1]],3:[[-1,-1],[0,0],[1,1]],4:[[-1,-1],[-1,1],[1,-1],[1,1]],5:[[-1,-1],[-1,1],[0,0],[1,-1],[1,1]],6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]}
 func _tile(parent:Node3D,id:int,pos:Vector3,width:float,angle:float=0.,back:=false)->Node3D:
 	var node=Node3D.new();parent.add_child(node);node.position=pos;node.rotation.y=angle
-	var mesh=_mesh(node,_bevel(),Vector3.ZERO,Color("#b7a88b") if not back else Color("#3d5148"));mesh.scale=Vector3(width*.5,width*.13,width*.5)
+	var mesh=_mesh(node,_bevel(),Vector3.ZERO,Color("#e4d3af") if not back else Color("#3d5148"));mesh.scale=Vector3(width*.5,width*.13,width*.5)
 	var base=_mesh(node,_bevel(),Vector3(0,-width*.007,0),Color("#614c3a") if not back else Color("#283c33"));base.scale=Vector3(width*.503,width*.026,width*.506)
 	if not back and id>=0:
 		_box(node,Vector3(width*.017,width*.009,width*.42),Vector3(0,width*.132,0),Color("#49413b"))
 		var p=D.pair(id)
 		for j in range(2):
 			for dot in PIP_POS[p[j]]:
-				_cyl(node,width*.042,width*.004,Vector3((-.25 if j==0 else .25)*width+float(dot[0])*width*.108,width*.1305,float(dot[1])*width*.112),Color("#171a18"))
+				_cyl(node,width*.047,width*.001,Vector3((-.25 if j==0 else .25)*width+float(dot[0])*width*.108,width*.1305,float(dot[1])*width*.112),Color("#171a18"))
 	else:
 		_box(node,Vector3(width*.82,width*.01,width*.38),Vector3(0,width*.132,0),Color("#5b7c69"))
 	return node
@@ -185,17 +185,21 @@ func _domino(o:Dictionary,animate:bool):
 		if animate and row==o.chain.back():
 			tile.position+=Vector3(0,.045,.02);create_tween().tween_property(tile,"position",p,.18)
 	for i in range(o.hands.size()):
-		var h:Array=o.hands[i];var span=minf(w*.83,extent.x*.77/maxi(1,h.size()))
+		var h:Array=o.hands[i]
+		# The player's rack has spare physical depth. Enlarge readable pips
+		# and the touch target without changing the chain or other hands.
+		var hand_w:float=minf(w*1.35,depth*.13) if i==o.seat else w
+		var span=minf(hand_w*.83,extent.x*.77/maxi(1,h.size()))
 		var rel=posmod(i-o.seat,o.hands.size())
 		var x0=-span*(h.size()-1)*.5;var z=depth*.42 if i==o.seat else -depth*.43
 		if o.hands.size()>2 and rel>0:x0+=(-.31+float(rel-1)*.31)*extent.x
-		var rack=_box(stage,Vector3(maxf(.04,span*h.size()+w*.3),.007,w*1.03),Vector3(x0+span*(h.size()-1)*.5,.001,z),Color("#68462c"));rack.material_override=_wood_mat()
+		var rack=_box(stage,Vector3(maxf(.04,span*h.size()+hand_w*.3),.007,hand_w*1.03),Vector3(x0+span*(h.size()-1)*.5,.001,z),Color("#68462c"));rack.material_override=_wood_mat()
 		for j in range(h.size()):
 			var c=int(h[j]);var p=Vector3(x0+j*span,.006,z)
-			_tile(stage,c,p,w,PI/2,i!=o.seat)
+			_tile(stage,c,p,hand_w,PI/2,i!=o.seat)
 			if i==o.seat:
-				if c==selected:_label(stage,"▲",p+Vector3(0,.018,w*.6),36,Color("#f0bf57"))
-				_target(p,w*.48,{"type":"select","tile":c})
+				if c==selected:_label(stage,"▲",p+Vector3(0,.018,hand_w*.6),36,Color("#f0bf57"))
+				_target(p,minf(hand_w*.48,span*.48),{"type":"select","tile":c})
 	var tray_x=extent.x*.44
 	_box(stage,Vector3(w*.67,.009,w*1.1),Vector3(tray_x,.003,-depth*.03),Color("#352a25"))
 	for side in [-1,1]:_box(stage,Vector3(.007,.03,w*1.11),Vector3(tray_x+float(side)*w*.35,.016,-depth*.03),Color("#654b35")).material_override=_wood_mat()

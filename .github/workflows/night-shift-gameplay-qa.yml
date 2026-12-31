@@ -79,6 +79,8 @@ jobs:
           check cards_guard tests/cards/shared/guard_entry.gd
           check puzzles_guard tests/intellectual/shared/guard_entry.gd
           check parity tests/cards/shared/guard_solitaire_parity.gd
+          mkdir -p "$out/captures/domino"
+          INTELLECTUAL_CAPTURE_DIR="$out/captures/domino" check domino tests/intellectual/robot_domino/capture.gd
           check backgammon_rules tests/backgammon/rules_test.gd
           check backgammon_room tests/backgammon/room_test.gd
       - name: Capture actual production menu, guard and legacy rooms

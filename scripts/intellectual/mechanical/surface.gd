@@ -460,7 +460,7 @@ func _fifteen():
 	# plate follows the existing bevel and is not a hit target or HUD.
 	const MARK_PATH="res://assets/nightshift/branding/evocorp-mark-light.svg"
 	if ResourceLoader.exists(MARK_PATH):
-		var dim:=_board_cell*n
+		var dim:float=_board_cell*n
 		var mark:=MeshInstance3D.new();mark.name="FifteenFactoryStamp"
 		var print_quad:=PlaneMesh.new();print_quad.size=Vector2(.016,.01067)
 		var ink:=StandardMaterial3D.new();ink.albedo_texture=load(MARK_PATH)
