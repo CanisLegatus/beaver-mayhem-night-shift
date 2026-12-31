@@ -1,0 +1,37 @@
+name: Night Shift exterior apartment visual candidate
+on:
+  push:
+    branches: [qa/ns-apartment-exterior-art-041]
+    paths: ['.github/workflows/night-shift-apartment-exterior-after.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Godot
+        run: |
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo 'cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo mv /tmp/godot/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Clean import
+        run: |
+          mkdir -p apartment-exterior-review
+          godot --headless --editor --import --quit 2>&1 | tee apartment-exterior-review/import.log
+          ! grep -E '^SCRIPT ERROR|Parse Error|Failed to load script' apartment-exterior-review/import.log
+      - name: Live apartment scene from actual start
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 260 xvfb-run -a -s '-screen 0 1200x540x24' godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 1200x540 --max-fps 30 --path . --script tests/nightshift/apartment_exterior_art_review.gd 2>&1 | tee apartment-exterior-review/review.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|APT_EXT_ART FAIL' apartment-exterior-review/review.log
+          grep -E 'APT_EXT_ART_CHECKS [0-9]+ FAIL 0' apartment-exterior-review/review.log
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: apartment-exterior-after
+          path: apartment-exterior-review/
+          retention-days: 7
