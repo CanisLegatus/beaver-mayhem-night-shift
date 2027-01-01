@@ -328,7 +328,7 @@ static func _panic_prepare(a:Dictionary,now:float)->void:
   _path(a,[],"inside");a.next=now
  else:_panic_escape(a)
 
-static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.,span:=ShiftPolicy.PREVIOUS_PAID)->Dictionary:
+static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.,span:=ShiftPolicy.PREVIOUS_PAID,configured:=false)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["guard-raccoons-v1",seed_value])
  var has_event:=rng.randi_range(0,99)<EVENT_CHANCE
@@ -336,7 +336,7 @@ static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.,span:=Sh
  var count:=rng.randi_range(15,25) if mass else rng.randi_range(2,8)
  if forced_count>0:count=clampi(forced_count,2,MAX_CAST);has_event=true
  var start:=float(rng.randi_range(65,480))
- start=float(ShiftPolicy.default_event_time(start,span))
+ start=float(ShiftPolicy.default_event_time(start,span,configured))
  if forced_start>=0.:start=forced_start
  var rows:Array=[]
  if has_event:
@@ -410,7 +410,7 @@ static func valid(v:Variant)->bool:
 
 static func attach(n:Dictionary)->Dictionary:
  if not valid(n.get("raccoons")):
-  n.raccoons=seed_state(int(n.seed),0,-1.,Watch.duration(n))
+  n.raccoons=seed_state(int(n.seed),0,-1.,Watch.duration(n),ShiftPolicy.authored(n))
   if n.has("campaign"):
    Director.ensure(n)
    if Director.is_directed(n,"raccoons"):

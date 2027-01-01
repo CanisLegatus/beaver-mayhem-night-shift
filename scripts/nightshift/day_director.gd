@@ -19,8 +19,10 @@ const WEATHER_STATES:=["clear","rain","storm"]
 static func _num(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
 static func _str(v:Variant,limit:int,allow_empty:=false)->bool:return v is String and v.length()<=limit and (allow_empty or not v.is_empty())
 static func _time(row:Dictionary,span:float,profile:int)->float:
- if row.has("time") and not row.has("at"):return Clock.at_clock(row.time,span,profile)
- if row.has("at") and not row.has("time") and _num(row.at):return float(row.at)
+ if row.has("time") and not row.has("at"):
+  var cycle:Variant=row.get("cycle",0)
+  return Clock.at_clock(row.time,span,profile,cycle) if cycle is int else -1.
+ if row.has("at") and not row.has("time") and not row.has("cycle") and _num(row.at):return float(row.at)
  return -1.
 static func _condition_ok(c:Variant)->bool:
  if not c is Dictionary:return false
@@ -78,11 +80,13 @@ static func compile(raw:Dictionary,span:float,profile:int)->Dictionary:
    var kind:="phone" if field=="calls" else "radio"
    var extra:=false
    for key:Variant in row:
-    if key not in ["id","time","at","until","expires_after","caller","text","answer","duration","condition","choices","dialogue"]:extra=true
+    if key not in ["id","time","at","cycle","until","until_cycle","expires_after","caller","text","answer","duration","condition","choices","dialogue"]:extra=true
    if extra:result.errors.append(field+": unknown field in "+str(row.get("id","?")));continue
    var at:=_time(row,span,profile)
    var has_graph:bool=row.has("dialogue") or row.has("choices")
-   var until:float=Clock.at_clock(row.until,span,profile) if row.has("until") else minf(span,at+(90. if has_graph else 30.)) if kind=="radio" else span
+   var until_cycle:Variant=row.get("until_cycle",row.get("cycle",0))
+   var until:float=Clock.at_clock(row.until,span,profile,until_cycle) if row.has("until") and until_cycle is int else minf(span,at+(90. if has_graph else 30.)) if kind=="radio" else span
+   if (row.has("until") and not until_cycle is int) or (row.has("until_cycle") and not row.has("until")):until=-1.
    if row.has("expires_after"):
     if not _num(row.expires_after) or row.has("until"):until=-1.
     else:until=minf(span,at+float(row.expires_after))
@@ -162,7 +166,7 @@ static func ensure(n:Dictionary,override:Dictionary={})->Dictionary:
  elif not weather.is_empty() and not ScriptedWeather.valid(weather,span):plan.errors.append("invalid weather schedule")
  var enemies:Variant=cfg.get("enemies",{})
  if not enemies is Dictionary:plan.errors.append("enemies must be dictionary")
- var enemy_profile:=EnemyProfiles.compile_day(int(n.campaign.day),span,enemies if enemies is Dictionary else {},profile)
+ var enemy_profile:=EnemyProfiles.compile_day(int(n.campaign.day),span,enemies if enemies is Dictionary else {},profile,Clock.authored(n))
  plan.errors.append_array(EnemyDirector.validate_profile(enemy_profile,span))
  if not valid(plan):
   push_error("Night Shift day director: "+str(plan.errors));return {}

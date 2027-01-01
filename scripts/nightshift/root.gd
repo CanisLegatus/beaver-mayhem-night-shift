@@ -3,6 +3,7 @@ const AtomicVariant=preload("res://scripts/systems/atomic_variant_file.gd")
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const DayConfig=preload("res://scripts/nightshift/day_config.gd")
 const DayDirector=preload("res://scripts/nightshift/day_director.gd")
 const CampaignLoan=preload("res://scripts/nightshift/campaign_loan.gd")
 const DayTitle=preload("res://scripts/nightshift/day_title.gd")
@@ -254,7 +255,7 @@ func _depart_apartment()->void:
 func _begin_campaign_shift()->void:
  serial+=1
  var seed:=randi_range(1,0x7ffffffe)
- shift=Night.create_shift(posmod(seed,10000),seed)
+ shift=Night.create_shift(posmod(seed,10000),seed,DayConfig.duration_seconds(campaign_day))
  shift.night[Campaign.KEY]=Campaign.create(campaign_day)
  DayDirector.ensure(shift.night)
  CampaignLoan.prepare(shift.night,inventory,card_games)

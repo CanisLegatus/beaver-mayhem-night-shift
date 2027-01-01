@@ -13,23 +13,25 @@ static func plan(seed_value:int,raids:Array,force:=false,wanted_override:=0,span
  rng.seed=hash(["guard-radio-thrashers-v1",seed_value])
  if rng.randi_range(0,99)>=RADIO_ROLL and not force:return {}
  var rooms:Array[int]=[]
+ var index:=0
  for at:int in range(84,int(span)-65,4):
-  var clear:=true
-  for row:Array in raids:
+  while index<raids.size():
+   var row:Array=raids[index]
    var tail:=float(row[0]+row[1]+row[2])+Watch.LENGTH.escaped+4.0
-   if float(at)<tail and float(at)+WINDOW+4.>=float(row[0]):clear=false;break
-  if clear:rooms.append(at)
+   if float(at)<tail:break
+   index+=1
+  if index==raids.size() or float(at)+WINDOW+4.<float(raids[index][0]):rooms.append(at)
  if rooms.is_empty():return {}
  var begin:=rooms[rng.randi_range(0,rooms.size()-1)]
  var kind:=rng.randi_range(0,99)
- var wanted:=wanted_override if wanted_override in [1,2,3,5] else (1 if kind<25 else 2 if kind<55 else 3 if kind<86 else 5)
+ var wanted:=wanted_override if wanted_override in [1,2,3,4,5] else (1 if kind<25 else 2 if kind<55 else 3 if kind<86 else 5)
  return {"schema":1,"begin":float(begin),"warn_at":float(begin-rng.randi_range(LEAD_MIN,LEAD_MAX)),
   "wanted":wanted,"warned":false,"started":false,"done":false,"lost":0,"actors":[],
   "dog_id":-1,"dog_due":0.0,"dog_used":false}
 
 static func valid(raw:Variant,clock:float,span:=Watch.SHIFT_DURATION)->bool:
  if raw is Dictionary and raw.is_empty():return true
- if not raw is Dictionary or raw.get("schema")!=1 or raw.get("wanted") not in [1,2,3,5]:return false
+ if not raw is Dictionary or raw.get("schema")!=1 or raw.get("wanted") not in [1,2,3,4,5]:return false
  for k:String in ["begin","warn_at","dog_due"]:
   if not raw.get(k) is float or not is_finite(raw[k]) or raw[k]<0. or raw[k]>span:return false
  if raw.begin<84. or raw.begin>span-64. or raw.begin-raw.warn_at<LEAD_MIN or raw.begin-raw.warn_at>LEAD_MAX:return false
@@ -59,7 +61,7 @@ static func attach(n:Dictionary)->void:
  if not n.has("radio"):
   if n.has("radio_quota"):
    var quota:int=int(n.radio_quota) if n.radio_quota is int else 0
-   n.radio=plan(n.seed,n.get("raids",[]),true,quota,Watch.duration(n)) if n.schema==2 and quota in [1,2,3,5] else {}
+   n.radio=plan(n.seed,n.get("raids",[]),true,quota,Watch.duration(n)) if n.schema==2 and quota in [1,2,3,4,5] else {}
   else:
    n.radio=plan(n.seed,n.get("raids",[]),false,0,Watch.duration(n)) if n.schema==2 else {}
   if not n.radio.is_empty() and n.seconds>n.radio.warn_at:n.radio={}
@@ -125,7 +127,7 @@ static func step(n:Dictionary,sense:Callable=Callable())->Array[String]:
     var pace:=rng.randi_range(0,2)
     var approach:=rng.randi_range(4,5) if pace==0 else rng.randi_range(8,11) if pace==1 else rng.randi_range(14,17)
     var escape:=rng.randi_range(4,5) if pace==0 else rng.randi_range(6,7) if pace==1 else rng.randi_range(7,8)
-    n.thief_group.queue.append({"id":Watch.MAX_VISITS+i,"radio":true,"row":[int(r.begin),approach,escape,side,side,rng.randi_range(-100,100),rng.randi_range(-80,80)]})
+    n.thief_group.queue.append({"id":Watch.actor_base(n)+i,"radio":true,"row":[int(r.begin),approach,escape,side,side,rng.randi_range(-100,100),rng.randi_range(-80,80)]})
    r.started=true;r.group_managed=true;signals.append("wave");return signals
   _cast(n,r)
   if not r.done:signals.append("wave")

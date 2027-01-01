@@ -2,6 +2,9 @@ extends "res://scripts/atmosphere/renderer.gd"
 ## Guard watch adapter: weather types and shift timing stay scene-local.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Summer=preload("res://scripts/jobs/guard_summer_ephemeris.gd")
+const SummerDay=preload("res://scripts/jobs/guard_summer_day_ephemeris.gd")
+const CYCLE_FRACTION:=1440./780.
+static var full_ephemeris:Array=Summer.EPHEMERIS+SummerDay.EPHEMERIS
 const RenderBudget=preload("res://scripts/jobs/guard_render_budget.gd")
 var cabin_profile:=true
 
@@ -17,15 +20,15 @@ func setup(low_quality:=false,cabin:=true)->void:
   var budget:=RenderBudget.new();add_child(budget);budget.setup(get_viewport())
 
 func _ephemeris()->Array:
- return Summer.EPHEMERIS
+ return full_ephemeris
 
 ## Ground transition uses the same interpolated and refracted solar angle as
 ## the rendered sky, not a separately timed day/night curve.
 static func summer_sun_angle(fraction:float)->float:
- var pos:=clampf(fraction,0.,1.)*156.
- var i:=mini(floori(pos),155)
- var a:Array=Summer.EPHEMERIS[i][0]
- var b:Array=Summer.EPHEMERIS[i+1][0]
+ var pos:=clampf(fraction,0.,CYCLE_FRACTION)*156.
+ var i:=mini(floori(pos),155 if fraction<=1. else full_ephemeris.size()-2)
+ var a:Array=full_ephemeris[i][0]
+ var b:Array=full_ephemeris[i+1][0]
  var direction:=Vector3(a[0],a[1],a[2]).lerp(Vector3(b[0],b[1],b[2]),pos-float(i)).normalized()
  return rad_to_deg(asin(_apparent(direction).y))
 

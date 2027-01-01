@@ -109,7 +109,37 @@ static func forecast(seed_value:int,duration:float=Watch.DURATION)->Dictionary:
    strikes.append(t);t+=rng.randf_range(29.,61.)*stretch
  return {"kind":kind,"start":start,"end":end,"strikes":strikes}
 
+# Long watches use a deterministic new forecast for each physical daily
+# cycle instead of stretching a single rainstorm across many in-game days.
+# All possible weather resources remain chosen and warmed at mount time.
+static func cycle_forecast(seed_value:int,span:float)->Dictionary:
+ var cycles:Array[Dictionary]=[]
+ var strikes:Array[float]=[]
+ var strongest:="clear"
+ for i in ceili(span/ShiftPolicy.DAY_SECONDS):
+  var offset:=float(i)*ShiftPolicy.DAY_SECONDS
+  var day_seed:=seed_value if i==0 else hash([seed_value,"weather/day-cycle",i])
+  var one:=forecast(day_seed,ShiftPolicy.CURRENT)
+  if one.start>=span-offset:one={"kind":"clear","start":0.,"end":0.,"strikes":[]}
+  one.strike_offset=strikes.size()
+  for strike:float in one.strikes:
+   if offset+strike<span:strikes.append(offset+strike)
+  if one.kind!="clear" and (strongest=="clear" or one.kind=="storm"):strongest=one.kind
+  cycles.append(one)
+ return {"kind":strongest,"start":0.,"end":span,"strikes":strikes,"cycles":cycles}
+
+static func _day_forecast(data:Dictionary,seconds:float)->Dictionary:
+ var cycles:Array=data.get("cycles",[])
+ if cycles.is_empty():return data
+ return cycles[clampi(floori(seconds/ShiftPolicy.DAY_SECONDS),0,cycles.size()-1)]
+
 static func snapshot(forecast_data:Dictionary,seconds:float)->Vector4:
+ if forecast_data.has("cycles"):
+  var current:=_day_forecast(forecast_data,seconds)
+  var local:=fposmod(seconds,ShiftPolicy.DAY_SECONDS)
+  var result:=snapshot(current,local)
+  if result.w>=0.:result.w+=float(current.strike_offset)
+  return result
  var r:float
  if forecast_data.get("scripted",false):
   r=ScriptedWeather.rain(forecast_data,seconds)
@@ -122,8 +152,17 @@ static func snapshot(forecast_data:Dictionary,seconds:float)->Vector4:
  var lightning_flash:=0.
  var rumbles:=0.
  var current:=-1
- for i in forecast_data.strikes.size():
-  var delta:=seconds-float(forecast_data.strikes[i])
+ # A very long scripted storm may contain thousands of scheduled strikes.
+ # Seek only the active 7s window; preserve the original ordered maxima.
+ var list:Array=forecast_data.strikes
+ var lo:=0;var hi:=list.size()
+ while lo<hi:
+  var middle:=(lo+hi)/2
+  if float(list[middle])<=seconds-7.:lo=middle+1
+  else:hi=middle
+ for i in range(lo,list.size()):
+  var delta:=seconds-float(list[i])
+  if delta<0.:break
   if delta>=0.0 and delta<7.:
    current=i
    # A leader/return sequence with two weaker sub-second strokes.
@@ -158,7 +197,11 @@ func setup(n:Dictionary,high:bool,quarry:=false)->void:
  var script:Variant=n.get("weather_script")
  # Old/quarry/random watches use the exact legacy forecast. A malformed
  # optional field cannot destroy a saved game or allocate weather resources.
- plan=ScriptedWeather.compile(script,shift_span,int(n.get("seed",0)),ShiftPolicy.weather_ratio(shift_span)) if not quarry and ScriptedWeather.valid(script,shift_span) else forecast(int(n.get("seed",0)),shift_span)
+ if not quarry and ScriptedWeather.valid(script,shift_span):
+  plan=ScriptedWeather.compile(script,shift_span,int(n.get("seed",0)),ShiftPolicy.weather_ratio(ShiftPolicy.CURRENT if n.get("clock_profile",0)==ShiftPolicy.FIXED_CLOCK_PROFILE else shift_span))
+ elif not quarry and n.get("clock_profile",0)==ShiftPolicy.FIXED_CLOCK_PROFILE:
+  plan=cycle_forecast(int(n.get("seed",0)),shift_span)
+ else:plan=forecast(int(n.get("seed",0)),shift_span)
  if guard_yard_surface:
   set_process(false)
   Paint.set_wetness(0.0) # an earlier wet shift must not seep into a clear new shift
@@ -341,7 +384,9 @@ func set_west_fixture_point(at:Vector3)->void:
 # The legacy forecast intentionally kept storm cloud class for its entire
 # single interval. Only scripted days select the current canonical class.
 func cloud_kind()->String:
- if warm_weather_preview or not plan.get("scripted",false):return String(plan.kind)
+ if warm_weather_preview:return String(plan.kind)
+ if plan.has("cycles"):return String(_day_forecast(plan,observed_seconds).kind)
+ if not plan.get("scripted",false):return String(plan.kind)
  return ScriptedWeather.kind(plan,observed_seconds)
 
 func observe(seconds:float)->void:
@@ -364,7 +409,10 @@ func observe(seconds:float)->void:
    splash_mat.set_shader_parameter("rain_amount",rain)
    splash_mat.set_shader_parameter("flash",flash)
    last_splash_state=rf
- var damp:=ScriptedWeather.wet(plan,seconds) if plan.get("scripted",false) else smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
+ var wet_plan:=_day_forecast(plan,seconds)
+ var local_seconds:=fposmod(seconds,ShiftPolicy.DAY_SECONDS) if plan.has("cycles") else seconds
+ var damp:=ScriptedWeather.wet(plan,seconds) if plan.get("scripted",false) else smoothstep(float(wet_plan.start),float(wet_plan.start)+30.,local_seconds)*(1.-smoothstep(float(wet_plan.end),float(wet_plan.end)+40.,local_seconds))
+ if plan.has("cycles") and wet_plan.kind=="clear":damp=0.
  if guard_yard_surface and get_parent().has_method("set_yard_conditions"):
   get_parent().set_yard_conditions(damp,rain)
   last_surface_damp=damp

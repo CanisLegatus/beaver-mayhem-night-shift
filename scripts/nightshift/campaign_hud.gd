@@ -37,6 +37,7 @@ var graph_active:=false
 var graph_identity:=""
 var graph_line_node:=""
 var graph_line_serial:=-1
+var phone_speaker:=""
 var graph_remote_end:=false
 var graph_choices:Variant
 var graph_selection:Label
@@ -154,6 +155,7 @@ func _end_call()->void:
 func _start_call(dial:bool)->void:
  _stop_ring()
  _end_call()
+ phone_speaker=""
  var props:Variant=_props()
  if not is_instance_valid(props):return
  props.animate_action("phone" if dial else "phone_answer")
@@ -207,6 +209,7 @@ func _start_story(call:Dictionary,resume:=false)->void:
  subtitle_caller.text="ВХОДЯЩИЙ ЗВОНОК  ·  ТЕЛЕФОН"
  var who:=str(call.get("caller","")).strip_edges()
  if who.is_empty():who="Неизвестный"
+ phone_speaker=who
  var words:=str(call.get("text","")).strip_edges()
  subtitle_text.text=who+": "+words
  # At least one complete recorded line and human-readable text, including
@@ -252,6 +255,7 @@ func _graph_update(view:Dictionary,resume:=false)->void:
  graph_identity=identity
  subtitle_caller.text="ВХОДЯЩИЙ ЗВОНОК  ·  ТЕЛЕФОН"
  var who:=str(view.get("speaker","")).strip_edges()
+ phone_speaker=who
  var line:=str(view.get("text","")).strip_edges()
  subtitle_text.text=(who+": " if not who.is_empty() else "")+line
  if subtitle_text.get_parent()!=graph_line_scroll:
@@ -296,7 +300,11 @@ func _process(dt:float)->void:
  show()
  # A combination belongs to a physical phone conversation, never to the safe.
  # Clear the text (not just visibility) before the next rendered frame on exit.
- if code_subtitle and not bool(host.call("campaign_phone_subtitle_allowed")):
+ # If the player turns away before the next HUD tick, the pending answer
+ # has not raised its receiver or set code_subtitle yet. Release the busy
+ # latch too; otherwise the phone can stay occupied until checkout.
+ var pending_code:=str(watch.get_meta("campaign_phone_pending","")) in ["answer","repeat"]
+ if (code_subtitle or pending_code) and not bool(host.call("campaign_phone_subtitle_allowed")):
   code_subtitle=false;subtitle_time=0.;subtitle_text.text="";subtitle_panel.hide()
   _end_call()
  if not story_id.is_empty() and not _phone_reachable():_finish_story(not graph_active)
@@ -312,7 +320,7 @@ func _process(dt:float)->void:
    if may_play:
     var sound:Variant=_sound()
     var length:=.45
-    if is_instance_valid(sound) and sound.has_method("checkout_answer"):length=maxf(.45,float(sound.checkout_answer()))
+    if is_instance_valid(sound) and sound.has_method("checkout_answer"):length=maxf(.45,float(sound.checkout_answer(phone_speaker,maxi(0,graph_line_serial))))
     speech_time=maxf(1.0,length+.12)
     subtitle_time=maxf(subtitle_time,speech_time+.8)
 

@@ -216,6 +216,8 @@ func _commands(actions:Array)->void:
 func _variants()->void:
  if not is_instance_valid(host) or host.busy():return
  var actions:Array=host.descriptor.get("variants",[])
+ if host.record.has("locked_variant"):
+  actions=actions.filter(func(a):return String(a.id)==String(host.record.locked_variant))
  if is_instance_valid(_command_scroll):_command_scroll.visible=not actions.is_empty()
  for n in command_bar.get_children():command_bar.remove_child(n);n.queue_free()
  for a in actions:

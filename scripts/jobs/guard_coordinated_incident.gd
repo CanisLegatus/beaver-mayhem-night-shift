@@ -6,6 +6,8 @@ const Group=preload("res://scripts/jobs/guard_raid_group.gd")
 const KEY:="coordinated_incident"
 const SCOUT_ID:=Watch.MAX_VISITS+9
 const VISITOR_ID:=Watch.MAX_VISITS+10
+static func scout_id(n:Dictionary)->int:return Watch.actor_base(n)+9
+static func visitor_id(n:Dictionary)->int:return Watch.actor_base(n)+10
 const STAGE_TIMEOUT:=120.
 const PANEL_PAUSE:=1.0
 
@@ -16,7 +18,7 @@ static func _actor(n:Dictionary,id:int)->Dictionary:
 
 static func can_accept(n:Dictionary)->bool:
  var s:Dictionary=n.get(KEY,{})
- return (s.is_empty() or (s.get("phase","done") in ["done","averted"] and s.get("pending_events",[]).is_empty())) and _actor(n,SCOUT_ID).is_empty() and _actor(n,VISITOR_ID).is_empty()
+ return (s.is_empty() or (s.get("phase","done") in ["done","averted"] and s.get("pending_events",[]).is_empty())) and _actor(n,scout_id(n)).is_empty() and _actor(n,visitor_id(n)).is_empty()
 
 static func _begin(n:Dictionary,event:Dictionary,pending:Array)->void:
  var options:Dictionary=event.get("options",{})
@@ -117,7 +119,7 @@ static func step(n:Dictionary,yard:Node3D,beam:SpotLight3D,beam_enabled:bool,due
   return
  var queued:Array=s.get("pending_events",[]).duplicate()
  queued.append_array(due_events)
- if (s.is_empty() or s.phase in ["done","averted"]) and _actor(n,SCOUT_ID).is_empty() and _actor(n,VISITOR_ID).is_empty() and not queued.is_empty():
+ if (s.is_empty() or s.phase in ["done","averted"]) and _actor(n,scout_id(n)).is_empty() and _actor(n,visitor_id(n)).is_empty() and not queued.is_empty():
   var event:Dictionary=queued.pop_front()
   _begin(n,event,queued);s=n[KEY]
  elif not s.is_empty():s.pending_events=queued
@@ -131,10 +133,10 @@ static func step(n:Dictionary,yard:Node3D,beam:SpotLight3D,beam_enabled:bool,due
     var roofs:Array[int]=yard.coordinator_route_ids()
     if roofs.is_empty():_finish(s,"averted");return
     s.scout_route=roofs[posmod(hash([n.seed,s.event_id]),roofs.size())]
-   if _spawn(n,yard,SCOUT_ID,int(s.scout_route),"coordinator",visible):
+   if _spawn(n,yard,scout_id(n),int(s.scout_route),"coordinator",visible):
     s.phase="scout";s.deadline=now+STAGE_TIMEOUT
   "scout":
-   var scout:=_actor(n,SCOUT_ID)
+   var scout:=_actor(n,scout_id(n))
    if scout.is_empty() or scout.mode=="depart":
     _finish(s,"averted");return
    if scout.mode=="look":
@@ -149,7 +151,7 @@ static func step(n:Dictionary,yard:Node3D,beam:SpotLight3D,beam_enabled:bool,due
    elif now>float(s.deadline):
     _retreat(scout,false);_finish(s,"averted")
   "signal":
-   var scout:=_actor(n,SCOUT_ID)
+   var scout:=_actor(n,scout_id(n))
    if scout.is_empty() or scout.mode=="depart":
     _finish(s,"averted");return
    if _lit(yard,scout,beam,beam_enabled):
@@ -166,10 +168,10 @@ static func step(n:Dictionary,yard:Node3D,beam:SpotLight3D,beam_enabled:bool,due
    if now>float(s.deadline):
     _finish(s,"averted");return
    s.saboteur_route=yard.INCIDENT_ROUTE_ID
-   if _spawn(n,yard,VISITOR_ID,int(s.saboteur_route),"saboteur",visible):
+   if _spawn(n,yard,visitor_id(n),int(s.saboteur_route),"saboteur",visible):
     s.phase="saboteur";s.deadline=now+STAGE_TIMEOUT
   "saboteur":
-   var visitor:=_actor(n,VISITOR_ID)
+   var visitor:=_actor(n,visitor_id(n))
    if visitor.is_empty() or visitor.mode=="depart":
     _finish(s,"averted");return
    if _close_dog(yard,visitor,dog_position):

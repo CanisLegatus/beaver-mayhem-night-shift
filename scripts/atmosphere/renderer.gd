@@ -125,10 +125,12 @@ func _ephemeris()->Array:
  return Data.EPHEMERIS
 
 func update_reference(shift_fraction:float,seconds:float)->Vector3:
- var p:=clampf(shift_fraction,0.,1.)*156.
- var i:=mini(floori(p),155)
- var k:=clampf(p-float(i),0.,1.)
  var ephemeris:=_ephemeris()
+ # Historic ephemeris indices are fixed at five civil minutes. Extended
+ # tables continue that same scale; generic 157-row callers are unchanged.
+ var p:=clampf(shift_fraction,0.,float(ephemeris.size()-1)/156.)*156.
+ var i:=mini(floori(p),155 if shift_fraction<=1. else ephemeris.size()-2)
+ var k:=clampf(p-float(i),0.,1.)
  var a:Array=ephemeris[i];var b:Array=ephemeris[i+1]
  solar_vector=_apparent(_v(a[0]).lerp(_v(b[0]),k).normalized())
  lunar_vector=_apparent(_v(a[1]).lerp(_v(b[1]),k).normalized())

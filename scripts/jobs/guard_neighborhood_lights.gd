@@ -101,7 +101,7 @@ func attach_district(district:Node3D)->void:
   materials.append(m)
 
 func observe(fraction:float,daylight:float)->void:
- var f:=clampf(fraction,0.,1.)
+ var f:=clampf(fraction,0.,1440./780.)
  var darkness:=1.-clampf(daylight,0.,1.)
  if absf(f-last_f)<.00021 and absf(darkness-last_brightness)<.004:return
  last_f=f;last_brightness=darkness

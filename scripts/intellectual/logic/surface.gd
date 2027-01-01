@@ -2,7 +2,9 @@ extends Node3D
 const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
 const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const Craft=preload("res://scripts/intellectual/logic/craft.gd")
+const Instrument=preload("res://scripts/intellectual/logic/instrument_craft.gd")
 const Models=preload("res://scripts/intellectual/logic/models.gd")
+const Stamp=preload("res://scripts/nightshift/evocorp_print.gd")
 signal action_requested(action:Dictionary)
 signal commands_requested(actions:Array)
 const COLORS=["#bb4138","#e8b742","#4185ab","#568447","#a86ca3","#f3e5ce","#c68140","#393b43"]
@@ -32,6 +34,7 @@ var held_cap_tween:Tween
 # Stable scene nodes keyed by their physical role. A move rarely changes
 # the whole board; materials, positions and text update in place.
 var part_nodes:Dictionary={}
+var socket_batches:Dictionary={}
 var part_seen:Dictionary={}
 var part_counts:Dictionary={}
 var reconciling:=false
@@ -40,7 +43,11 @@ var light_counter:Label3D
 var mastermind_pegs:Array=[]
 var mastermind_feedback:Array=[]
 var mastermind_secret:Array=[]
-var mastermind_cover:Label3D
+var mastermind_cover:MeshInstance3D
+var mastermind_lid_pivot:Node3D
+var mastermind_lid_tween:Tween
+var mastermind_cover_tag:Label3D
+var mastermind_turn_mark:MeshInstance3D
 var robot_nodes:Array=[]
 var robot_labels:Array=[]
 var robot_tweens:Dictionary={}
@@ -137,16 +144,154 @@ func _button(p:Vector2,sz:Vector2,text:String,a:Dictionary)->void:
 	_plate(pieces,p,sz,.007,"#675741",board_height,.002)
 	_tag(pieces,text,p,minf(extent.y*.041,.016),"#f3e2be",board_height+.0075)
 	_target(p,sz,a)
+# Factory print on the actual UV of a machined faceplate. Reuse the owner's
+# original ink/wordmark rather than retyping them or attaching billboard text.
+# One compact local texture/material per device, never rebuilt on a move.
+func _brand_plate(p:Vector2,sz:Vector2,col:String,y:float,h:float)->MeshInstance3D:
+	var panel:=_plate(pieces,p,sz,h,col,y,.002)
+	var key:="brand:"+str(sz)+":"+col
+	if not materials.has(key):
+		var width:=512
+		var aspect:=sz.x*extent.x/(sz.y*extent.y)
+		var height:=maxi(32,roundi(width/aspect))
+		var face:=Image.create(width,height,false,Image.FORMAT_RGBA8)
+		face.fill(Color(col))
+		var symbol:=Stamp.FOIL.get_image()
+		if symbol.is_compressed():symbol.decompress()
+		symbol.convert(Image.FORMAT_RGBA8)
+		var word:=Stamp.WORD_FOIL.get_image()
+		if word.is_compressed():word.decompress()
+		word.convert(Image.FORMAT_RGBA8)
+		var sw:=roundi(height*.62*symbol.get_width()/float(symbol.get_height()))
+		var sh:=roundi(height*.62)
+		var ww:=roundi(sw*1.55)
+		var wh:=roundi(ww*word.get_height()/float(word.get_width()))
+		symbol.resize(sw,sh,Image.INTERPOLATE_LANCZOS)
+		word.resize(ww,wh,Image.INTERPOLATE_LANCZOS)
+		var start_x:=width-12-sw-ww-8
+		face.blend_rect(symbol,Rect2i(Vector2i.ZERO,symbol.get_size()),Vector2i(start_x,(height-sh)/2))
+		face.blend_rect(word,Rect2i(Vector2i.ZERO,word.get_size()),Vector2i(start_x+sw+8,(height-wh)/2))
+		face.generate_mipmaps()
+		var material:=StandardMaterial3D.new()
+		material.albedo_texture=ImageTexture.create_from_image(face)
+		material.roughness=.84;material.cull_mode=BaseMaterial3D.CULL_DISABLED
+		materials[key]=material
+	panel.material_override=materials[key]
+	panel.name="EvoCorpFactoryPrintedFace"
+	panel.set_meta("factory_ink",true)
+	return panel
+func _surface_tag(text:String,p:Vector2,meters:float,col:String,top:float,semantic:="")->Label3D:
+	# Physical print exactly on the host's top face; 0.08 mm separation
+	# avoids z-fighting. No billboard, outline, emission or raised letters.
+	var label:=_tag(pieces,text,p,meters,col,top+.00008,semantic)
+	label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return label
+func _frame(parent:Node3D,p:Vector2,outer:Vector2,inner:Vector2,y:float,h:float,bevel:float,col:String,rough:=.6,metal:=0.,texture:="")->MeshInstance3D:
+	var w:=outer.x*extent.x;var d:=outer.y*extent.y;var iw:=inner.x*extent.x;var id:=inner.y*extent.y
+	var key:="frame:%0.5f:%0.5f:%0.5f:%0.5f:%0.5f:%0.5f"%[w,d,iw,id,h,bevel]
+	if not meshes.has(key):meshes[key]=Instrument.rounded_frame(w,d,iw,id,h,bevel,minf(.011,minf(w,d)*.12))
+	return _mesh(parent,meshes[key],_pos(p,y),_mat(col,rough,metal,texture))
+func _bore(p:Vector2,cell_size:Vector2,r:float,top:float,depth:float,face:String,edge:String,well:String)->void:
+	# Actual surface geometry has a tapered hole cut out and a lower bottom.
+	# An identical three-material tile is instanced across the whole field.
+	var w:=cell_size.x*extent.x;var d:=cell_size.y*extent.y
+	var key:="bore:%0.5f:%0.5f:%0.5f:%0.5f:%s:%s:%s"%[w,d,r,depth,face,edge,well]
+	if not meshes.has(key):
+		meshes[key]=Instrument.bore_tile(w,d,r,depth,_mat(face,.69),_mat(edge,.40,.36),_mat(well,.88))
+	_socket_instance(key,meshes[key],null,_pos(p,top))
+func _colored_pin(p:Vector2,r:float,h:float,col:String,y:float)->MeshInstance3D:
+	# The narrow stem sits in the real recess while the barrel and polished,
+	# convex mushroom head stand proud of the deck. Not a flat color puck.
+	var key:="turned_pin:%0.5f:%0.5f"%[r,h]
+	if not meshes.has(key):
+		meshes[key]=Craft.lathe([[0,0],[r*.25,0],[r*.32,h*.09],[r*.32,h*.36],[r*.39,h*.44],[r*.68,h*.49],[r*.94,h*.62],[r,h*.73],[r*.94,h*.84],[r*.73,h*.94],[r*.38,h],[0,h]],18)
+	return _mesh(pieces,meshes[key],_pos(p,y),_mat(col,.42))
+func _hardware_pin(parent:Node3D,p:Vector2,r:float,h:float,col:String,y:float,along_x:=false)->MeshInstance3D:
+	var key:="hardware:%0.5f:%0.5f"%[r,h]
+	if not meshes.has(key):meshes[key]=Craft.lathe([[0,0],[r*.84,0],[r,h*.12],[r,h*.88],[r*.84,h],[0,h]],14)
+	var node:=_mesh(parent,meshes[key],_pos(p,y),_mat(col,.40,.55))
+	if along_x:node.rotation.z=PI*.5
+	return node
+func _wood_trim(parent:Node3D,p:Vector2,sz:Vector2,y:float,h:float,col:String)->MeshInstance3D:
+	return _plate(parent,p,sz,h,col,y,.002,"res://assets/intellectual/logic/wood.webp")
+func _socket_instance(key:String,m:Mesh,material:Material,at:Vector3)->void:
+	if not socket_batches.has(key):socket_batches[key]={"mesh":m,"material":material,"positions":[]}
+	socket_batches[key].positions.append(at)
+func _mount_socket_batches()->void:
+	# These are permanent moulded or machined seats, not moving pieces:
+	# one MultiMesh draw per identical radius/material, not 180 extra draw
+	# calls. Interactive color pegs and feedback counters stay individual.
+	for key in socket_batches:
+		var spec:Dictionary=socket_batches[key]
+		var id:="socket_batch:"+String(key)
+		var instance:MultiMeshInstance3D=part_nodes.get(id)
+		part_seen[id]=true
+		if not is_instance_valid(instance):
+			instance=MultiMeshInstance3D.new();instance.name="MachinedSocketBatch"
+			pieces.add_child(instance);part_nodes[id]=instance;created_parts+=1
+		else:reused_parts+=1
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=spec.mesh
+		mm.instance_count=spec.positions.size()
+		for i in spec.positions.size():mm.set_instance_transform(i,Transform3D(Basis.IDENTITY,spec.positions[i]))
+		instance.multimesh=mm;instance.material_override=spec.material;instance.show()
 func _build_base()->void:
 	var wood="res://assets/intellectual/logic/wood.webp"
-	if game=="sprouts" or game=="einstein":
+	if game=="mastermind":
+		# A substantial two-stage hardwood object, feet, lower chamfer, dark
+		# inlaid seam, and an independently raised rounded frame. The central
+		# perforated insert is 10 mm below the frame (never a top-face decal).
+		for x in [.16,.84]:
+			for z in [.12,.88]:
+				_plate(base,Vector2(x,z),Vector2(.12,.075),.007,"#392821",0.,.004)
+		_plate(base,Vector2(.5,.5),Vector2(.974,.974),.008,"#66402e",.006,.005,wood)
+		_plate(base,Vector2(.5,.5),Vector2(.99,.99),.031,"#9a6745",.014,.008,wood)
+		_plate(base,Vector2(.5,.5),Vector2(.988,.988),.003,"#4d3325",.045,.001)
+		_frame(base,Vector2(.5,.5),Vector2(.988,.988),Vector2(.948,.95),.048,.019,.003,"#ac744d",.56,0.,wood)
+		# Fine brass keyline in the upper rim, solid mesh with an open middle.
+		_frame(base,Vector2(.5,.5),Vector2(.96,.962),Vector2(.948,.950),.066,.0016,.00055,"#b48951",.38,.52)
+		board_height=.057
+	elif game=="lights_out":
+		# Cast industrial enclosure with independent upper and lower shells,
+		# a visibly machined gasket line, raised fascia and four rubber feet.
+		for x in [.13,.87]:
+			for z in [.13,.87]:
+				_plate(base,Vector2(x,z),Vector2(.14,.12),.009,"#22292b",0.,.004)
+		_plate(base,Vector2(.5,.5),Vector2(.94,.95),.009,"#313a3d",.008,.004)
+		var lower:=_plate(base,Vector2(.5,.5),Vector2(.99,.99),.033,"#414e52",.017,.011)
+		lower.material_override=_mat("#414e52",.52,.25)
+		_plate(base,Vector2(.5,.5),Vector2(.985,.985),.0035,"#141e23",.050,.001)
+		var upper:=_plate(base,Vector2(.5,.5),Vector2(.976,.976),.0145,"#3b5f64",.0535,.0055)
+		upper.material_override=_mat("#3b5f64",.52,.15)
+		_frame(base,Vector2(.5,.5),Vector2(.966,.966),Vector2(.914,.914),.0678,.006,.0015,"#263c43",.48,.22)
+		board_height=.068
+		# Shoulder screws sit in bevelled seats, with real radial slot details.
+		for x in [.042,.958]:
+			for z in [.043,.957]:
+				_peg(base,Vector2(x,z),.006,.0027,"#1f2a2d",board_height)
+				_peg(base,Vector2(x,z),.0046,.0032,"#b9a27a",board_height+.0015,.72)
+				_line(base,[[x-.006,z],[x+.006,z]],"#382e23",.0011,board_height+.0048)
+		# Low-profile side panels with shadowed ventilation slots: visible
+		# in an actual free-look angle, not painted black lines on the face.
+		for x_sign in [-1.,1.]:
+			var panel_pos:=Vector3(x_sign*extent.x*.492,.031,0.)
+			var key:="vent_back"
+			if not meshes.has(key):meshes[key]=Craft.tray(.125,.018,.0025,.002)
+			var back:=_mesh(base,meshes[key],panel_pos,_mat("#1c282d",.75))
+			var side_basis:=Basis(Vector3(0,0,x_sign),Vector3(x_sign,0,0),Vector3.UP)
+			back.basis=side_basis
+			for j in 5:
+				var bar_key:="vent_slot"
+				if not meshes.has(bar_key):meshes[bar_key]=Craft.tray(.0024,.014,.002,.0007)
+				var rib:=_mesh(base,meshes[bar_key],Vector3(panel_pos.x+x_sign*.001,.031,-.043+j*.0215),_mat("#75817d",.49,.35))
+				rib.basis=side_basis
+	elif game=="sprouts" or game=="einstein":
 		_plate(base,Vector2(.5,.5),Vector2(.985,.985),.012,"#e8d2ac",0.,.004,wood)
 		_plate(base,Vector2(.5,.5),Vector2(.954,.937),.003,"#e2d6b3",.012,.003)
 		board_height=.0153
 	else:
-		var color="#cdb797" if game=="mastermind" else "#333c3d" if game=="lights_out" else "#665742"
-		_plate(base,Vector2(.5,.5),Vector2(.99,.99),.02,color,0.,.005,wood if game!="lights_out" else "")
-		_plate(base,Vector2(.5,.5),Vector2(.96,.95),.003,"#eedbbe" if game=="mastermind" else "#273332" if game=="lights_out" else "#b8a685",.020,.003,wood if game=="mastermind" else "")
+		_plate(base,Vector2(.5,.5),Vector2(.99,.99),.02,"#665742",0.,.005,wood)
+		_plate(base,Vector2(.5,.5),Vector2(.96,.95),.003,"#b8a685",.020,.003)
 		board_height=.0233
 		for x in [.034,.966]:
 			for z in [.036,.964]:
@@ -155,7 +300,8 @@ func _build_base()->void:
 func _begin_parts()->void:
 	if is_instance_valid(ink_preview):ink_preview.queue_free()
 	ink_preview=null
-	targets.clear();part_seen.clear();part_counts.clear();reconciling=true
+	targets.clear();part_seen.clear();part_counts.clear();socket_batches.clear();reconciling=true
+	if is_instance_valid(mastermind_lid_tween) and mastermind_lid_tween.is_valid():mastermind_lid_tween.kill()
 	for t in robot_tweens.values():
 		if is_instance_valid(t) and t.is_valid():t.kill()
 	robot_tweens.clear()
@@ -171,23 +317,43 @@ func _end_parts()->void:
 			if part_nodes.size()>1024:
 				part_nodes.erase(key);node.queue_free()
 func _light_material(lit:bool)->Material:
-	if not lit:return _mat("#27302a",.78)
-	if not materials.has("light:on"):
-		var mat=_mat("#e8c548",.78).duplicate() as StandardMaterial3D
-		mat.emission_enabled=true;mat.emission=Color("#e5b92b");mat.emission_energy_multiplier=.45
-		materials["light:on"]=mat
-	return materials["light:on"]
-func _light_score(v:Dictionary)->String:return "ХОДЫ %03d   ·   МИНИМУМ %02d"%[int(v.moves),int(v.optimal)]
+	var key:="light:diffuser:"+str(lit)
+	if not materials.has(key):
+		# A single tiny immutable texture per state simulates the translucent
+		# amber plastic's natural centre/edge variation. Actual bevel/dome
+		# normals supply room-light highlights; emission is deliberately low.
+		var img:=Image.create(96,96,false,Image.FORMAT_RGBA8)
+		var emission:=Image.create(96,96,false,Image.FORMAT_RGBA8)
+		var edge:=Color("#b26724") if lit else Color("#17272d")
+		var centre:=Color("#f4cf7a") if lit else Color("#40565d")
+		for y in 96:
+			for x in 96:
+				var u:=Vector2((x+.5)/48.-1.,(y+.5)/48.-1.)
+				var radial:=pow(pow(absf(u.x),4.)+pow(absf(u.y),4.),.25)
+				var fade:=smoothstep(.0,.80,1.18-radial)
+				var shading:=lerpf(.95,1.035,(1.-u.y)*.5)
+				img.set_pixel(x,y,edge.lerp(centre,fade).lightened(maxf(0.,shading-1.)))
+				emission.set_pixel(x,y,Color(lerpf(.28,1.,fade),lerpf(.15,.90,fade),lerpf(.03,.55,fade),1.))
+		img.generate_mipmaps();emission.generate_mipmaps()
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_texture=ImageTexture.create_from_image(img);mat.roughness=.29 if lit else .42
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		if lit:
+			mat.emission_enabled=true;mat.emission=Color("#ffbd55");mat.emission_texture=ImageTexture.create_from_image(emission)
+			mat.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY;mat.emission_energy_multiplier=.88
+		materials[key]=mat
+	return materials[key]
+func _light_score(v:Dictionary)->String:return "ХОДЫ %03d   ·   ЛАМПЫ %02d"%[int(v.moves),v.lit.count(true)]
 func _mm_value(v:Dictionary,row:int,col:int)->int:
 	var hist:Array=v.history
 	if row<hist.size():return int(hist[row].code[col])
 	if row==hist.size() and col<v.draft.size():return int(v.draft[col])
 	return -1
 func _mm_indicator(v:Dictionary,row:int,j:int)->String:
-	if row>=v.history.size():return "#5b402c"
-	if j<int(v.history[row].exact):return "#1c1c1b"
+	if row>=v.history.size():return ""
+	if j<int(v.history[row].exact):return "#161a1c"
 	if j<int(v.history[row].exact)+int(v.history[row].color):return "#f3e6cf"
-	return "#5b402c"
+	return ""
 func _rr_pos(v:Dictionary,i:int)->Vector2:
 	var n=int(v.n);var step=minf(extent.x*.91/n,extent.y*.85/n)
 	return Vector2(.5+((i%n)-(n-1)*.5)*step/extent.x,.51+(floori(i/float(n))-(n-1)*.5)*step/extent.y)
@@ -214,9 +380,13 @@ func _refresh_dynamic(old:Dictionary,v:Dictionary,animate:bool)->bool:
 						if now<0:node.hide()
 						else:node.material_override=_mat(COLORS[now],.42);node.show()
 					var was=_mm_indicator(old,row,j);var is_now=_mm_indicator(v,row,j)
-					if was!=is_now:mastermind_feedback[i].material_override=_mat(is_now,.42)
+					if was!=is_now:
+						mastermind_feedback[i].visible=not is_now.is_empty()
+						if not is_now.is_empty():mastermind_feedback[i].material_override=_mat(is_now,.42)
+			mastermind_turn_mark.visible=v.status=="playing" and v.history.size()<int(v.limit)
+			mastermind_turn_mark.position.z=_pos(Vector2(.047,.12+.68*(v.history.size()+.5)/float(v.limit))).z
 			if old.secret!=v.secret:
-				mastermind_cover.visible=v.secret.is_empty()
+				_sync_secret_lid(v.secret.is_empty(),animate)
 				for j in n:
 					var peg:MeshInstance3D=mastermind_secret[j]
 					peg.visible=j<v.secret.size()
@@ -274,62 +444,148 @@ func _play_sound()->void:
 		if sound.stream!=cached_audio:sound.stream=cached_audio
 		sound.volume_db=-15.;sound.play()
 func _label(text:String,p:Vector2,scale:=.034,col:="#392f24")->Label3D:return _tag(pieces,text,p,minf(extent.y*scale,.024),col,board_height+.001)
+func _sync_secret_lid(closed:bool,animate:bool)->void:
+	if not is_instance_valid(mastermind_lid_pivot):return
+	if is_instance_valid(mastermind_lid_tween) and mastermind_lid_tween.is_valid():mastermind_lid_tween.kill()
+	var angle:=0. if closed else -deg_to_rad(84.)
+	if animate and absf(mastermind_lid_pivot.rotation.x-angle)>.001:
+		mastermind_lid_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		mastermind_lid_tween.tween_property(mastermind_lid_pivot,"rotation:x",angle,.25)
+	else:mastermind_lid_pivot.rotation.x=angle
+func _secret_lid(n:int,r:float)->void:
+	var p:=Vector2(.5,.829);var outer:=Vector2(.604,.058);var inner:=Vector2(.55,.043)
+	_frame(pieces,p,outer,inner,board_height-.003,.022,.002,"#72503a",.49,0.,"res://assets/intellectual/logic/wood.webp")
+	for j in n:
+		var pos:=Vector2(.225+.55*(j+.5)/n,p.y)
+		_bore(pos,Vector2(.55/n,inner.y),r*.63,board_height,.007,"#a78a65","#bc9255","#2b221b")
+		var color=int(observation.secret[j]) if j<observation.secret.size() else 0
+		var peg:=_colored_pin(pos,r*.63,.023,COLORS[color],board_height-.007)
+		peg.visible=j<observation.secret.size();mastermind_secret.append(peg)
+	var w:=outer.x*extent.x;var d:=outer.y*extent.y
+	var pivot_id:="secret_pivot"
+	mastermind_lid_pivot=part_nodes.get(pivot_id)
+	part_seen[pivot_id]=true
+	if not is_instance_valid(mastermind_lid_pivot):
+		mastermind_lid_pivot=Node3D.new();mastermind_lid_pivot.name="SecretCompartmentHinge"
+		pieces.add_child(mastermind_lid_pivot);part_nodes[pivot_id]=mastermind_lid_pivot;created_parts+=1
+		mastermind_cover=MeshFactory.mesh_instance(mastermind_lid_pivot,Craft.tray(w,d,.008,.0026),Vector3(0,0,d*.5),_mat("#95613e",.50,0.,"res://assets/intellectual/logic/wood.webp"))
+		mastermind_cover.name="SolidSecretLid"
+		# Engraved inset on the lid and a small brass pull lug.
+		var escutcheon:=MeshFactory.mesh_instance(mastermind_lid_pivot,Craft.tray(w*.50,d*.40,.0014,.001),Vector3(0,.008,d*.42),_mat("#344e51",.65))
+		mastermind_cover_tag=Label3D.new();mastermind_cover_tag.name="SecretLidInk";mastermind_cover_tag.text="КОД"
+		mastermind_cover_tag.font_size=64;mastermind_cover_tag.pixel_size=.013/64.;mastermind_cover_tag.outline_size=0;mastermind_cover_tag.shaded=true
+		mastermind_cover_tag.modulate=Color("#edd5a3");mastermind_cover_tag.rotation_degrees.x=-90.
+		mastermind_cover_tag.position=Vector3(0,.00948,d*.42);mastermind_cover_tag.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mastermind_lid_pivot.add_child(mastermind_cover_tag)
+		for x in [-.014,.014]:
+			MeshFactory.mesh_instance(mastermind_lid_pivot,Craft.tray(.009,.006,.004,.0015),Vector3(x,.008,d*.82),_mat("#b7955a",.40,.5))
+		MeshFactory.mesh_instance(mastermind_lid_pivot,Craft.tray(.038,.005,.004,.002),Vector3(0,.012,d*.82),_mat("#d1a96b",.38,.48))
+		for x in [-w*.36,w*.36]:
+			MeshFactory.mesh_instance(mastermind_lid_pivot,Craft.tray(.023,.009,.002,.0008),Vector3(x,.008,.005),_mat("#b28c57",.44,.48))
+	else:
+		mastermind_cover=mastermind_lid_pivot.get_node("SolidSecretLid")
+		mastermind_cover_tag=mastermind_lid_pivot.get_node("SecretLidInk")
+	mastermind_lid_pivot.position=_pos(Vector2(p.x,p.y-outer.y*.5),board_height+.019)
+	mastermind_lid_pivot.show()
+	for x in [.5-outer.x*.36+.012/extent.x,.5+outer.x*.36+.012/extent.x]:
+		var hinge:=_hardware_pin(pieces,Vector2(x,p.y-outer.y*.5),.0035,.024,"#bb955b",board_height+.0185,true)
+		hinge.name="BrassHingeBarrel"
+	_sync_secret_lid(observation.secret.is_empty(),false)
 func _mastermind()->void:
 	var n=int(observation.n);var limit=int(observation.limit);var k=int(observation.colors)
 	mastermind_pegs.clear();mastermind_feedback.clear();mastermind_secret.clear()
 	var top=.12;var step=.68/float(limit)
-	var r=minf(extent.x*.037,extent.y*step*.32)
-	_label("MASTER MIND  •  "+str(n)+" × "+str(k),Vector2(.5,.055),.042,"#f7e1b5")
+	var r:=minf(extent.x*.036,extent.y*step*.33)
+	# Recessed instrument header, actual brass bezel around the exact factory
+	# print. The row ledgers and perforated board are a separate drop-in insert.
+	_frame(pieces,Vector2(.50,.061),Vector2(.908,.086),Vector2(.886,.071),board_height,.006,.001,"#b58c51",.39,.46)
+	_brand_plate(Vector2(.50,.061),Vector2(.886,.071),"#294a50",board_height,.006)
+	_surface_tag("MASTERMIND  %d × %d"%[n,k],Vector2(.34,.061),minf(extent.y*.035,.022),"#efdfbd",board_height+.006)
+	_wood_trim(pieces,Vector2(.109,.46),Vector2(.112,.68),board_height-.009,.009,"#cba678")
+	_wood_trim(pieces,Vector2(.7515,.46),Vector2(.013,.68),board_height-.008,.012,"#916040")
+	_wood_trim(pieces,Vector2(.937,.46),Vector2(.018,.68),board_height-.008,.012,"#916040")
+	mastermind_turn_mark=_plate(pieces,Vector2(.047,top+step*(observation.history.size()+.5)),Vector2(.014,step*.58),.004,"#bd753b",board_height,.0015)
+	mastermind_turn_mark.visible=observation.status=="playing" and observation.history.size()<limit
+	var dx:=.575/float(n);var cols:=ceili(n/2.0);var fx:=.17/float(cols)
+	var pin_height:=minf(.033,extent.y*step*.83)
+	var pin_r:=r*.88
+	var feedback_r:=minf(r*.46,extent.y*step*.225)
 	for row in limit:
 		var y=top+step*(row+.5)
-		_label(str(row+1),Vector2(.10,y),.026,"#e8cda3")
+		_surface_tag(str(row+1),Vector2(.10,y),minf(.017,extent.y*.030),"#f2dfb5",board_height)
 		for j in n:
-			var p=Vector2(.22+float(j)*.48/float(maxi(1,n-1)),y)
-			_peg(pieces,p,r*1.07,.0025,"#33271d",board_height)
-			_peg(pieces,p,r*.80,.0015,"#624a35",board_height+.0025)
+			var pos=Vector2(.17+(j+.5)*dx,y)
+			_bore(pos,Vector2(dx,step),r*.82,board_height,.009,"#c0a17a","#9c7a51","#32241b")
 			var color=_mm_value(observation,row,j)
-			var peg=_peg(pieces,p,r*.87,.009,COLORS[maxi(color,0)],board_height+.004)
+			var peg:=_colored_pin(pos,pin_r,pin_height,COLORS[maxi(color,0)],board_height-.009)
 			peg.visible=color>=0;mastermind_pegs.append(peg)
-		for j in n:
-			var p=Vector2(.79+float(j%3)*.035,y+(.016 if j>=3 else -.016))
+		for j in cols*2:
+			var pos=Vector2(.758+(j%cols+.5)*fx,top+row*step+(floori(j/float(cols))+.5)*step*.5)
+			if j>=n:
+				_plate(pieces,pos,Vector2(fx,step*.5),.002,"#e1c79a",board_height-.002,.0005)
+				continue
 			var c=_mm_indicator(observation,row,j)
-			mastermind_feedback.append(_peg(pieces,p,r*.32,.005,c,board_height))
-	# Secret is hidden behind a real bevelled lid: the renderer never gets
-	# concealed code values. A revealed result uses physical colored pegs.
-	_plate(pieces,Vector2(.50,.825),Vector2(.57,.050),.008,"#42352a",board_height)
-	for x in [.255,.745]:_plate(pieces,Vector2(x,.804),Vector2(.032,.016),.009,"#ac8651",board_height,.0008)
-	mastermind_cover=_tag(pieces,"КОД ЗАКРЫТ",Vector2(.50,.825),.012,"#d1b995",board_height+.0085)
-	mastermind_cover.visible=observation.secret.is_empty()
-	for j in n:
-		var color=int(observation.secret[j]) if j<observation.secret.size() else 0
-		var peg=_peg(pieces,Vector2(.28+j*.44/maxi(n-1,1),.825),r*.75,.009,COLORS[color],board_height+.008)
-		peg.visible=j<observation.secret.size();mastermind_secret.append(peg)
+			_bore(pos,Vector2(fx,step*.5),feedback_r*.80,board_height,.0045,"#e1c79a","#b59971","#8b6d46")
+			var marker:=_colored_pin(pos,feedback_r*.84,.012,c if not c.is_empty() else "#161a1c",board_height-.0045)
+			marker.visible=not c.is_empty()
+			mastermind_feedback.append(marker)
+		if row<limit-1:
+			_line(pieces,[[.17,y+step*.5],[.745,y+step*.5]],"#846747",.00068,board_height+.00008)
+			_line(pieces,[[.758,y+step*.5],[.928,y+step*.5]],"#b1976d",.0006,board_height+.00008)
+	_secret_lid(n,r)
+	# Separate turned-pin storage trough. It has a low machined rim and real
+	# holes beneath the six/eight tall palette pins; exact original touch
+	# centres survive all campaign and free-play variants.
+	var spacing:=.59/float(maxi(1,k-1));var tray_w:float=k*spacing
+	_frame(pieces,Vector2(.415,.915),Vector2(tray_w+.015,.108),Vector2(tray_w,.092),board_height-.004,.013,.0013,"#82573b",.54,0.,"res://assets/intellectual/logic/wood.webp")
 	for j in k:
-		var p=Vector2(.12+.59*j/float(maxi(1,k-1)),.915)
-		_peg(pieces,p,r*1.15,.016,COLORS[j],board_height)
-		_target(p,Vector2(.075,.115),{"type":"peg","color":j})
-	_button(Vector2(.82,.91),Vector2(.09,.10),"←",{"type":"back"})
-	_button(Vector2(.925,.91),Vector2(.10,.10),"OK",{"type":"submit"})
+		var pos=Vector2(.12+.59*j/float(maxi(1,k-1)),.915)
+		_bore(pos,Vector2(spacing,.092),r*.86,board_height,.008,"#b08d64","#bc955d","#36251b")
+		_colored_pin(pos,r*.99,.032,COLORS[j],board_height-.008)
+		_target(pos,Vector2(.075,.115),{"type":"peg","color":j})
+	var back:=_plate(pieces,Vector2(.82,.91),Vector2(.081,.090),.012,"#3a4b4e",board_height,.003)
+	_surface_tag("←",Vector2(.82,.91),.021,"#f3e2be",board_height+.012)
+	_target(Vector2(.82,.91),Vector2(.09,.10),{"type":"back"},back)
+	var confirm:=_plate(pieces,Vector2(.925,.91),Vector2(.086,.090),.012,"#86553b",board_height,.003)
+	_surface_tag("OK",Vector2(.925,.91),.018,"#f3e2be",board_height+.012)
+	_target(Vector2(.925,.91),Vector2(.10,.10),{"type":"submit"},confirm)
+	_mount_socket_batches()
 func _lights()->void:
 	light_caps.clear()
 	var n=int(observation.n)
 	var step=minf(extent.x*.83/n,extent.y*.75/n)
 	var sx=step/extent.x;var sy=step/extent.y
-	_label("LIGHTS OUT",Vector2(.5,.068),.042,"#c0c6a4")
-	_plate(pieces,Vector2(.135,.28),Vector2(.17,.13),.002,"#2b3633",board_height,.001)
-	_tag(pieces,"BM • 05",Vector2(.135,.258),.014,"#c5c6a8",board_height+.0025)
-	_tag(pieces,"LOGIC UNIT",Vector2(.135,.306),.009,"#b7bda0",board_height+.0025)
-	_peg(pieces,Vector2(.865,.265),.008,.004,"#79ae57",board_height)
-	_label("СЕТЬ",Vector2(.865,.308),.022,"#c0c6a4")
-	_label("GF(2)",Vector2(.865,.48),.032,"#b7bda0")
+	_frame(pieces,Vector2(.50,.064),Vector2(.897,.084),Vector2(.873,.069),board_height,.007,.0011,"#b19b73",.38,.51)
+	_brand_plate(Vector2(.50,.064),Vector2(.873,.069),"#263f47",board_height,.007)
+	_surface_tag("LIGHTS OUT  %d × %d"%[n,n],Vector2(.33,.064),minf(extent.y*.042,.021),"#efdfbd",board_height+.007)
+	# Independent raised control cluster. Each metallic bezel is actually
+	# open in its middle; the lower dark gasket/seat remains visible around
+	# a three-dimensional pressure lens, not a colored square sticker.
+	var field:=Vector2(n*sx,n*sy)
+	_frame(pieces,Vector2(.5,.48),field+Vector2(.025,.025),field,board_height,.005,.0015,"#1e3037",.46,.35)
+	var outer:=Vector2(sx*.955,sy*.955);var hole:=Vector2(sx*.815,sy*.815)
+	var bezel_key:="light_bezel:%0.5f"%step
+	if not meshes.has(bezel_key):
+		meshes[bezel_key]=Instrument.rounded_frame(outer.x*extent.x,outer.y*extent.y,hole.x*extent.x,hole.y*extent.y,.008,.0021,minf(.005,step*.09))
+	var floor_key:="light_seat:%0.5f"%step
+	if not meshes.has(floor_key):
+		var plane:=PlaneMesh.new();plane.size=Vector2(hole.x*extent.x,hole.y*extent.y);meshes[floor_key]=plane
+	var cap_key:="light_lens:%0.5f"%step
+	if not meshes.has(cap_key):meshes[cap_key]=Instrument.diffuser(step*.757,step*.757,minf(.016,step*.28))
 	for i in n*n:
-		var p=Vector2(.5+((i%n)-(n-1)*.5)*sx,.48+(floori(i/float(n))-(n-1)*.5)*sy)
-		_plate(pieces,p,Vector2(sx*.94,sy*.94),.005,"#424b49",board_height,.002)
+		var pos=Vector2(.5+((i%n)-(n-1)*.5)*sx,.48+(floori(i/float(n))-(n-1)*.5)*sy)
+		_socket_instance(bezel_key,meshes[bezel_key],_mat("#a6a69b",.32,.57),_pos(pos,board_height))
+		_socket_instance(floor_key,meshes[floor_key],_mat("#152329",.88),_pos(pos,board_height+.00012))
 		var lit=bool(observation.lit[i])
-		var cap=_plate(pieces,p,Vector2(sx*.82,sy*.82),.009,"#e8c548" if lit else "#27302a",board_height+.005,.004)
-		cap.material_override=_light_material(lit);light_caps.append(cap)
-		_target(p,Vector2(sx,sy),{"type":"press","cell":i},cap)
-	light_counter=_label(_light_score(observation),Vector2(.5,.93),.034,"#c1d4b8")
+		var cap:=_mesh(pieces,meshes[cap_key],_pos(pos,board_height+.0035),_light_material(lit),"light_cap:"+str(i))
+		cap.name="PressureLens%d"%i;light_caps.append(cap)
+		_target(pos,Vector2(sx,sy),{"type":"press","cell":i},cap)
+	_mount_socket_batches()
+	# Separately machined counter escutcheon, printed indicator on it rather
+	# than the player's screen, with restrained fastening studs.
+	_frame(pieces,Vector2(.5,.927),Vector2(.778,.077),Vector2(.743,.061),board_height,.005,.001,"#918467",.41,.48)
+	_plate(pieces,Vector2(.5,.927),Vector2(.742,.060),.005,"#263f47",board_height,.0014)
+	light_counter=_surface_tag(_light_score(observation),Vector2(.5,.927),minf(extent.y*.031,.017),"#e8ddc1",board_height+.005)
 func _sprout_update(v:Dictionary)->void:
 	var caption="Ход "+str(v.get("moves",0))
 	if sprout_footer.text!=caption:sprout_footer.text=caption

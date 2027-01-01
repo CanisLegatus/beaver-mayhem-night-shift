@@ -21,16 +21,20 @@ func sample(seed_value:int=1337)->Dictionary:
 func start(n:Dictionary)->void:
  CheckIn.begin(n.checkin,func():return 250,func(_delta):return false)
 func _initialize()->void:
- check(Config.last_day()==2 and Config.day(3)==2,"no invented third day, existing campaign unchanged")
+ check(Config.last_day()==3 and Config.day(4)==3,"third chapter is final; future day clamps")
  check(Config.valid_mission(Config.mission(1)) and Config.valid_mission(Config.mission(2)),"current day configs valid")
+ for day:int in [1,2]:
+  check((day==2 or Config.mission(day)==Config.legacy_mission(day)) and Config.for_day(day).calls.is_empty() and Config.for_day(day).radio.is_empty() and Config.for_day(day).enemies.is_empty(),"day %d untouched"%day)
+ check(Config.valid_mission(Config.mission(3)) and Config.mission(3).required==1 and Config.mission(3).loan=="lights_out" and Config.mission(3).rewards==[15] and Config.mission(3).games==["lights_out"] and Config.mission(3).variant=="4x4","day 3 assigned 4x4 Lights Out independently")
+ check(Config.mission(2).loan=="mastermind" and Config.mission(2).games==["mastermind"] and Config.mission(2).variant=="code4","day 2 Mastermind fixed classic variant")
  var registry:=Config.DAYS.duplicate(true)
  registry[3]={"title":"Наблюдатель","mission_from":2,"mission":{"required":2}}
  var inherited:=Config.mission_for(registry,3)
- check(Config.valid_mission(inherited) and inherited.games==Config.SOLO_IDS and inherited.required==2 and inherited.title=="Наблюдатель","short new day inherits mission only")
+ check(Config.valid_mission(inherited) and inherited.games==["mastermind"] and inherited.required==2 and inherited.title=="Наблюдатель","short new day inherits mission only")
  var bad_loan:=inherited.duplicate(true);bad_loan.loan="fifteeen"
  check(not Config.valid_mission(bad_loan),"unknown physical case rejected")
  bad_loan.loan="fifteen";check(not Config.valid_mission(bad_loan),"mismatched loan and game rejected")
- var poker:=inherited.duplicate(true);poker.games=["holdem"]
+ var poker:=Config.legacy_mission(2);poker.games=["holdem"]
  check(not Config.valid_mission(poker),"unpriced game requires explicit reward policy")
  poker.reward_unpriced_win=true
  check(Config.valid_mission(poker),"known card game can use actual deck and explicit default reward")
@@ -38,7 +42,7 @@ func _initialize()->void:
  check(Campaign.record_win(poker_n,"holdem","fixture:authentic",0)==15,"explicit unpriced victory earns configured reward only")
  registry[3].mission_from=3
  check(Config.mission_for(registry,3).is_empty(),"cyclic mission inheritance rejected")
- for span:float in Clock.SUPPORTED:
+ for span:float in Clock.LEGACY_TEST_SPANS:
   for profile:int in [0,1]:
    for stamp:String in ["20:00","21:15","23:59","00:00","01:00","02:00","02:30","08:59","09:00"]:
     var s:=Clock.at_clock(stamp,span,profile)
@@ -51,6 +55,43 @@ func _initialize()->void:
   var old_plan:=E.ensure(old);D.ensure(fresh)
   check(old_plan==fresh.enemy_director and old.raids==fresh.raids and old.radio_quota==fresh.radio_quota,"legacy seed fingerprint %d"%seed_value)
   check(fresh.day_director.events.is_empty() and not fresh.has("weather_script"),"no production test stories or forced weather")
+ for seed_value:int in range(128):
+  var day2:=sample(seed_value);day2.campaign=Campaign.create(2)
+  var day2_old:=sample(seed_value);day2_old.campaign=Campaign.create(2)
+  var old_plan:=E.ensure(day2_old);D.ensure(day2)
+  check(day2.enemy_director==old_plan and day2.raids==day2_old.raids and day2.radio_quota==day2_old.radio_quota and day2.day_director.events.is_empty() and not day2.has("weather_script"),"Day2 unchanged seed %d"%seed_value)
+  var day3:=sample(seed_value);day3.campaign=Campaign.create(3)
+  var story:=D.ensure(day3)
+  check(D.valid(story) and Watch.valid(day3) and story.events.size()==2 and day3.raids==day2.raids and day3.radio_quota==day2.radio_quota,"Day3 genuine profile and unchanged theft budget seed %d"%seed_value)
+  var actors:=E.events_of(day3,"observer")
+  check(actors.size()==1 and actors[0].id=="day3_neighbor_roof" and Watch.clock({"seconds":actors[0].at,"span":Clock.duration(day3),"clock_profile":day3.clock_profile})=="02:30","authorial roof appointment civil time seed %d"%seed_value)
+  check(story.events[0].id=="palych_hello" and story.events[1].id=="palych_warning" and Watch.clock({"seconds":story.events[1].at,"span":Clock.duration(day3),"clock_profile":day3.clock_profile})=="02:00","actual warning civil time seed %d"%seed_value)
+  start(day3)
+  Watch.tick(day3,story.events[0].at-day3.seconds)
+  D.advance(day3)
+  check(D.call_status(day3).id=="palych_hello" and D.answer(day3) and D.choose(day3,"phone","palych_hello","hello","ask_cards"),"Palych greeting branch")
+  check(D.dialogue_view(D.call_status(day3)).node=="cards","correct branch committed")
+  day3=bytes_to_var(var_to_bytes(day3))
+  check(Watch.valid(day3) and D.dialogue_view(D.call_status(day3)).node=="cards","mid-call save preserves branch")
+  check(D.next(day3,"phone","palych_hello","cards"),"non-choice continues to remote ending")
+  Watch.tick(day3,7.)
+  D.advance(day3)
+  check(D.call_status(day3).is_empty(),"remote greeting ends automatically")
+  Watch.tick(day3,story.events[1].at-day3.seconds)
+  D.advance(day3)
+  check(D.answer(day3) and D.choose(day3,"phone","palych_warning","warning","ask_roof"),"02:00 warning branch")
+  Watch.tick(day3,7.)
+  D.advance(day3)
+  check(D.call_status(day3).is_empty() and Watch.valid(day3),"warning remote close valid")
+ var missed3:=sample(123);missed3.campaign=Campaign.create(3);D.ensure(missed3);start(missed3)
+ Watch.tick(missed3,Clock.at_clock("02:30",Clock.duration(missed3))+.01);D.advance(missed3)
+ check(missed3.day_director.events.all(func(e):return e.result=="missed"),"missed greetings do not invent replies")
+ check(E.events_of(missed3,"observer").size()==1 and E.events_of(missed3,"observer")[0].id=="day3_neighbor_roof","missed warning does not cancel unconditional observer")
+ var rollover:=sample();rollover.campaign=Campaign.create(2);start(rollover);rollover.seconds=4.
+ Campaign.answer(rollover);Campaign.record_win(rollover,"mastermind","real:day2",0);Campaign.report(rollover)
+ check(Campaign.next_day(rollover,2)==3,"successful Day2 advances to Day3")
+ rollover.campaign=Campaign.create(3);Campaign.answer(rollover);Campaign.record_win(rollover,"lights_out","real:day3",0);Campaign.report(rollover)
+ check(Campaign.next_day(rollover,3)==3,"successful final Day3 repeats")
  var cfg:={"calls":[{"id":"warning","time":"02:00","caller":"Начальство","text":"Будьте внимательнее.","answer":"Принято.","until":"02:25"},{"id":"followup","time":"02:02","caller":"Палыч","text":"Доброе утро.","expires_after":15.}],"radio":[{"id":"notice","time":"02:15","text":"Контрольная связь","condition":{"event":"warning","result":"answered"}},{"id":"miss","time":"02:20","text":"Пропущен вызов","condition":{"event":"warning","result":"missed"}}],"enemies":{"timeline":[{"id":"roof_story","kind":"observer","time":"02:30","route_id":"north_tenement_rooftop_silhouette"}]},"weather":{"mode":"scripted","initial":"clear","changes":[{"time":"00:00","state":"rain"},{"time":"02:30","state":"storm"}]}}
  var n:=sample();var duration:=Clock.duration(n)
  var plan:=D.ensure(n,cfg)

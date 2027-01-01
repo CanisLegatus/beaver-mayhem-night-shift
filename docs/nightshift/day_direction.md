@@ -1,15 +1,14 @@
 # Night Shift: режиссура дня
 
 **Единственная авторская точка входа:** `scripts/nightshift/day_config.gd`, словарь `DAYS`.
-Дни идут подряд. После добавления третьего дня меню тестов и переход после завершения
-второго учитывают его автоматически. В релизе по-прежнему только дни 1 и 2;
-показанный ниже третий день — тестовый пример, не включён в кампанию.
+Дни идут подряд. В текущем кандидате добавлен третий день «Контрольная связь»: меню тестов и переход после завершения второго учитывают его автоматически. Приведённые ниже примеры — формы авторской конфигурации, а не полный текст фактической главы.
 
 ## Структура
 
 ```gdscript
 3:{
  "title":"Контрольная связь",
+ "duration_minutes":20, # пример, не фактический третий день
  "mission":{
   "activity":"Солитер", "games":["freecell"], "loan":"cards",
   "required":2, "call_after":4.0,
@@ -38,16 +37,42 @@
 }
 ```
 
-The existing clock starts at 20:00, passes midnight and ends at 09:00. It is
-intentionally nonlinear (dark portion lasts longer). `guard_shift_policy.gd`
-now exposes its exact inverse. Times are HH:MM on the booth clock, not device
-time or minutes since check-in. At 14 minutes and current clock profile, 02:00
-is ~655.2 active seconds, 02:30 ~680.4 seconds. The enemy scheduler uses
-whole active seconds, rounded up to avoid premature appointments. Relative
-active seconds (`at`) also work in calls/radio/weather; never specify both.
+`duration_minutes` задаётся независимо для каждого дня, любое целое число
+от 1 до 1440 минут (технический предел существующего режиссёра — 24 реальных
+часа). Например, 1000 минут полностью поддерживаются; если поле опущено,
+смена длится 14 минут. Текущие Дни 1–3 по-прежнему по 14 минут.
+Для будущего пасьянса достаточно одной строки `"duration_minutes":24`.
+
+**Новые смены другой длительности не растягивают ночь.** Фиксированный
+гражданский профиль 2: 20:00–09:00 за 14 реальных минут с той же ночной
+кривой, 09:00–20:00 за 10 минут; полный цикл 24 минуты. Дополнительные
+сутки повторяются, реальная смена заканчивается строго по таймеру (а не
+обязательно в 09:00). 1000 минут — 41 полный цикл и 16 минут, конец в 11:12.
+Астрономические данные исходной ночи неизменны; дневной возврат циклически
+замыкает свет, солнце, звёзды и Луну (см. SCIENCE-CREDITS). Квартирные сутки
+не меняются. Сохранения с историческими профилями 0/1 не переинтерпретируются.
+Длительность и профиль фиксируются при создании смены, а не при загрузке.
+
+Время `HH:MM` по умолчанию относится к первому циклу от 20:00. Дополнительный
+`"cycle":1` назначает то же время следующему 20:00–20:00 циклу (индексация с
+нуля); работает для звонков, радио, погоды и событий противников.
+При необходимости у звонка с `until` можно задать `until_cycle`. Числовое
+`at`, длительность реплик и `expires_after` — абсолютные активные секунды,
+не растягиваются. Противники дискретны по реальным секундам и никогда не
+назначаются раньше заданного времени (округление вперёд менее секунды).
+Нельзя назначать физическую сцену за пределами слишком короткой смены:
+режиссёр отвергает невозможное расписание.
+
+Обычный бюджет воров растёт пропорционально реальному времени, а случайные
+наблюдатель/инфестация сохраняют заданную вероятность на смену. До пяти
+одновременных актёров, даже при сотнях визитов; IDs не конфликтуют с радио
+и разведчиками. Случайные прогнозы погоды теперь детерминированы на каждый
+полный цикл; физические интервалы и усталость имеют обычный темп.
+Старые 12/14/16/24-минутные и ранее сохранённые растянутые конфиги сохраняют
+свои исходные таймеры и расписания.
 
 A short variant inherits **only** the previous mission (including its payout,
-loan and briefing), while defining a fresh narrative schedule:
+loan and briefing), not its duration, while defining a fresh narrative schedule:
 
 ```gdscript
 3:{"title":"Наблюдатель", "mission_from":2,
@@ -123,8 +148,12 @@ inherit implicitly.
   transitions and already warmed resources. Max 64 changes, no duplicate
   timestamps. Storm strikes are seeded and limited to storm intervals.
 
-Default day 1 and 2 have identical previous game mission and payout, empty
-scripted communications, ordinary legacy enemy profile, and random weather.
+Day 1 retains its Fifteen mission. New Day 2 watches issue Mastermind (4 positions,
+6 colors, 10 guesses, one win, 15 per win). Both have empty scripted
+communications, ordinary legacy enemy profile, and random weather. Frozen
+old Day 2 solitaire missions remain valid until the current shift is finished.
+The optional mission `variant` locks just the issued puzzle, not personal
+practice kits; `reward_unpriced_win` pays a configured sum on a real win.
 Existing short/long in-progress shifts without a timeline do not get newly
 inserted story events. The compiled communication statuses, enemy plan and
 weather script are durable save data. No per-frame random re-rolls, no
@@ -140,7 +169,7 @@ respective authoritative simulations. `GuardNight` delegates civil/inverse
 clock math to `GuardShiftPolicy`. Phone uses the existing `CampaignHud`,
 `guard_free_look` reach and real handset; radio uses `GuardChatter`, the
 existing supply voice and caption; mission uses `Campaign`, `CampaignLoan`,
-existing ledger. All speculative Day 3 schedule fixtures are tests only.
+existing ledger. The production Day 3 is only the entry in `DayConfig.DAYS[3]`; the other schedule examples and isolated fixtures remain tests.
 
 ```sh
 godot --headless --path . --script res://tests/nightshift/day_director.gd
@@ -221,3 +250,33 @@ godot --headless --path . --script res://tests/nightshift/story_phone_live.gd --
   только в `tests/nightshift/dialogue_graph.gd`, `story_phone_graph_live.gd`
   и тесте реальной рации. Сохранения director schema1 сохраняют старые
   фиксированные ответы; новый план schema2 содержит графы при их наличии.
+
+
+## Глава 3: Контрольная связь
+
+Задание третьего дня — Lights Out 4×4: один раз погасить все 16 ламп,
+$15 за каждую победу и доклад. Дефолтная сложность — 2, решаемый
+расклад с целевой минимальной длиной 4 хода. День 2 после успешного
+доклада переходит на День 3; после третьего дня пока повторяется третий.
+Случайная погода и обычный бюджет воров не заменяются новым профилем.
+
+- 21:30 — знакомство с Палычем, два ответа игрока, короткий разговор.
+- 02:00 — звонок Палыча с предупреждением обратить внимание на крыши,
+  две ветки ответа и физическое завершение разговора со стороны звонящего.
+- 02:30 — гарантированное назначение наблюдателя на соседнем северном
+  жилом доме по существующему маршруту. Реальная сцена соблюдает
+  ограничения на появление NPC в кадре; назначение не означает телепортацию.
+  В смонтированном тесте с открытым обзором назначение в 681,0 с (02:30)
+  привело к реальному появлению фигуры на крыше в 686,4 с (02:37).
+  Подъём занимает около 5,4 реальной секунды; игрок может увидеть сам
+  подъём раньше. Не переносим назначение назад и не материализуем фигуру
+  на глазах у игрока; при занятом слоте или видимом старте возможна задержка.
+  Наблюдатель не создаёт новую кражу, отключение света или штраф.
+- Новая газета (восемь статей) и третья запись в физическом блокноте.
+  Палыч говорит утверждённой записью неразборчивой речи CC0; субтитры
+  являются авторским текстом, а не расшифровкой записи. Начальство
+  использует прежний звук без изменений.
+
+Дни 1–2, их формулировки, выплаты, график обычных визитов и прежние
+материалы чтения не изменены. Проверка: `day_director.gd`,
+`technical_day_menu_live.gd`, `day3_story_live.gd`.

@@ -46,6 +46,11 @@ static func prepare(n:Dictionary,inventory,card_games:Dictionary)->String:
  # preserves the canonical record and does not change item location/state.
  var id:String=inventory.grant_game_kit(game,true,"company")
  if id.is_empty():return ""
+ # An authored variant applies only to the company-issued instance.
+ var variant:=String(Campaign.mission(n).get("variant",""))
+ if not variant.is_empty():
+  var r:Dictionary=inventory.game_kit(id)
+  r.initial_variant=variant;r.locked_variant=variant
  mission[KEY]={"id":id,"game":game}
  _ensure_safe(n)
  return id

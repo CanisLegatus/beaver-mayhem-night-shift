@@ -57,11 +57,14 @@ static func shift_budget(seed_value:int,span:float=SHIFT_DURATION)->Dictionary:
  var profile:=0 if mood<30 else 1 if mood<80 else 2 if mood<97 else 3
  var old_total:=rng.randi_range([3,8,14,20][profile],[6,12,18,24][profile])
  var scale:=ShiftPolicy.paid_ratio(span)
- var total:=maxi(2,roundi(old_total*scale))
+ var maximum_first:=maxi(OPEN_GRACE,ShiftPolicy.scaled_paid_seconds([210,160,120,80][profile],minf(span,PAID_24_DURATION)))
+ var room:=maxi(0,floori((span-38.-maximum_first)/MIN_SPACING)+1)
+ var total:=mini(room,maxi(2 if span>=720. else 0,roundi(old_total*scale)))
  var quota:=0
  if rng.randi_range(0,99)<[0,18,40,75][profile]:
-  quota=maxi(1,roundi([1,2,3,5][rng.randi_range(0,2 if profile==1 else 3)]*scale))
-  if quota>total-2:quota=mini(3,total-2)
+  quota=mini(5,maxi(1,roundi([1,2,3,5][rng.randi_range(0,2 if profile==1 else 3)]*scale)))
+  if quota>total-2:quota=clampi(total-2,0,3)
+  if quota>0 and maximum_first+MIN_SPACING*(total-quota-1)+RADIO_GAP_BONUS>int(span)-38:quota=0
  return {"profile":profile,"total":total,"radio":quota}
 
 static func build_plan(seed_value:int,busy:=false,span:float=SHIFT_DURATION)->Array:
@@ -81,7 +84,8 @@ static func build_plan(seed_value:int,busy:=false,span:float=SHIFT_DURATION)->Ar
  var first:=rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
  if busy:
   var profile:int=budget.profile
-  first=maxi(OPEN_GRACE,ShiftPolicy.scaled_paid_seconds(rng.randi_range([90,75,60,45][profile],[210,160,120,80][profile]),span))
+  first=maxi(OPEN_GRACE,ShiftPolicy.scaled_paid_seconds(rng.randi_range([90,75,60,45][profile],[210,160,120,80][profile]),minf(span,PAID_24_DURATION)))
+ if count<=0:return []
  var radio_gap:=rng.randi_range(1,count-1) if reserve else -1
  var rolls:Array[int]=[0]
  var raids:Array=[]
@@ -108,14 +112,18 @@ static func create(seed_value:int)->Dictionary:
 static func duration(n:Dictionary)->float:
  return ShiftPolicy.duration(n)
 
-static func create_shift(variant:int,seed_value:int)->Dictionary:
+static func create_shift(variant:int,seed_value:int,span:float=SHIFT_DURATION)->Dictionary:
+ if not ShiftPolicy.accepts(span):
+  push_error("Unsupported guard watch duration; using default")
+  span=SHIFT_DURATION
  var state:=Rules.undealt(variant)
  var n:=create(seed_value)
  n[Ledger.KEY]=Ledger.create()
- n.raids=build_plan(seed_value,true)
- n.radio_quota=shift_budget(seed_value).radio
- n.clock_profile=CLOCK_PROFILE
- n.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(SHIFT_DURATION,0)
+ n.raids=build_plan(seed_value,true,span)
+ n.radio_quota=shift_budget(seed_value,span).radio
+ if span!=SHIFT_DURATION:n[ShiftPolicy.POLICY_KEY]=ShiftPolicy.AUTHORED_POLICY
+ n.clock_profile=CLOCK_PROFILE if span==SHIFT_DURATION else ShiftPolicy.FIXED_CLOCK_PROFILE
+ n.checkin=preload("res://scripts/jobs/shift_check_in.gd").make(span,0)
  state.night=n
  return state
 
@@ -219,8 +227,16 @@ static func interrupted_phase(n:Dictionary)->Dictionary:
  phase["leg"]="carry"
  return phase
 
+static func visit_namespace(span:float)->int:
+ # Preserve IDs 24–34 for all existing saves. Longer watches reserve an
+ # ordinal range big enough for every ordinary appointment before radio,
+ # scouts and coordinator identities; physical live capacity stays five.
+ return maxi(MAX_VISITS,ceili(span/60.))
+
+static func actor_base(n:Dictionary)->int:return visit_namespace(duration(n))
+
 static func _valid_plan(plan:Variant,span:float)->bool:
- if not plan is Array or plan.size()>(MAX_VISITS if span in [SHIFT_DURATION,PAID_24_DURATION] else 20):return false
+ if not plan is Array or plan.size()>(20 if span in [ShiftPolicy.LEGACY_SHORT,ShiftPolicy.LEGACY_STANDARD] else visit_namespace(span)):return false
  var prev:=OPEN_GRACE-MIN_SPACING
  for row in plan:
   if not row is Array or row.size()!=7:return false
@@ -245,8 +261,19 @@ static func active_seconds_at_minutes(minutes:float,span:float,profile:int=0)->f
  return ShiftPolicy.active_seconds_at_minutes(minutes,span,profile)
 
 static func clock(n:Dictionary)->String:
- var minutes:=posmod(START+floori(civil_fraction(float(n.seconds),duration(n),int(n.get("clock_profile",0)))*SHIFT_MINUTES+.000001),1440)
- return "%02d:%02d"%[minutes/60,minutes%60]
+ return ShiftPolicy.clock_at(float(n.seconds),duration(n),int(n.get("clock_profile",0)))
+
+static func end_clock(n:Dictionary)->String:
+ return ShiftPolicy.clock_at(duration(n),duration(n),int(n.get("clock_profile",0)))
+
+static func countdown_text(n:Dictionary)->String:
+ var left:=maxi(0,ceili(duration(n)-float(n.seconds)))
+ if n.get("checkin",{}).get("phase")=="waiting":
+  left=int(duration(n))
+ var timer:="%02d:%02d"%[left/60,left%60] if left<3600 else "%02d:%02d:%02d"%[left/3600,(left/60)%60,left%60]
+ if n.get("checkin",{}).get("phase")=="waiting":return "До отметки · "+timer
+ if duration(n)>ShiftPolicy.DAY_SECONDS and n.get("clock_profile",0)==ShiftPolicy.FIXED_CLOCK_PROFILE:return "Осталось · "+timer
+ return "До %s · %s"%[end_clock(n),timer]
 
 static func earned_cards(state:Dictionary)->int:
  return 52 if state.night.get("solved_deal",false) else Rules.count_home(state)
@@ -483,12 +510,13 @@ static func tick(n:Dictionary,dt:float,exposure:=-2)->Array:
 # Validate independent actor saves without loading any scene or introducing a
 # dependency cycle. Actor watches are plain original one-visit dictionaries.
 static func _valid_thief_group(n:Dictionary)->bool:
+ var base:=actor_base(n)
  var g:Variant=n.get("thief_group")
  if not g is Dictionary or g.get("schema")!=1:return false
  if not g.get("last") is float or not is_finite(g.last) or g.last<0. or g.last>n.seconds:return false
  if not g.get("dog_due") is float or not is_finite(g.dog_due) or g.dog_due<0.:return false
- if not g.get("dog_id") is int or g.dog_id< -1 or g.dog_id>=MAX_VISITS+5:return false
- if not g.get("queue") is Array or g.queue.size()>MAX_VISITS+5 or not g.get("actors") is Array or g.actors.size()>5:return false
+ if not g.get("dog_id") is int or g.dog_id< -1 or g.dog_id>=base+5:return false
+ if not g.get("queue") is Array or g.queue.size()>base+5 or not g.get("actors") is Array or g.actors.size()>5:return false
  if g.has("catalog"):
   if g.catalog!=2 or not g.get("scout_plan") is Array or g.scout_plan.size()>4 or not g.get("scout_index") is int or g.scout_index<0 or g.scout_index>g.scout_plan.size():return false
   var prior_scout:=0
@@ -498,7 +526,7 @@ static func _valid_thief_group(n:Dictionary)->bool:
  var ids:={};var slots:={};var bags:={}
  for entry:Variant in g.queue:
   if not entry is Dictionary or not entry.get("id") is int or not entry.get("radio") is bool or ids.has(entry.id):return false
-  if entry.id<0 or entry.id>=MAX_VISITS+5 or (entry.radio != (entry.id>=MAX_VISITS)):return false
+  if entry.id<0 or entry.id>=base+5 or (entry.radio != (entry.id>=base)):return false
   if entry.has("force_direct") and not entry.force_direct is bool:return false
   if not _valid_plan([entry.get("row",[])],duration(n)):return false
   if not entry.radio and (entry.id>=n.index or entry.id>=visit_count(n) or entry.row!=n.raids[entry.id]):return false
@@ -511,13 +539,13 @@ static func _valid_thief_group(n:Dictionary)->bool:
    var special:bool=row.get("coordinator",false)==true and row.get("scene_role","") in ["coordinator","saboteur"]
    if g.get("catalog",1)!=2 or row.radio:return false
    if special:
-    if row.id!=(MAX_VISITS+9 if row.scene_role=="coordinator" else MAX_VISITS+10) or not n.get("coordinated_incident") is Dictionary or n.coordinated_incident.get("schema")!=1:return false
-   elif row.id<MAX_VISITS+5 or row.id>=MAX_VISITS+5+int(g.scout_index) or row.has("scene_role") or row.has("coordinator"):return false
+    if row.id!=(base+9 if row.scene_role=="coordinator" else base+10) or not n.get("coordinated_incident") is Dictionary or n.coordinated_incident.get("schema")!=1:return false
+   elif row.id<base+5 or row.id>=base+5+int(g.scout_index) or row.has("scene_role") or row.has("coordinator"):return false
    if row.get("recorded",false) or row.get("bag")!=-1 or not row.get("route") is int or row.route<25:return false
    for key in ["exit_progress","exit_origin"]:
     if not row.get(key) is float or not is_finite(row[key]) or row[key]<0. or row[key]>1.:return false
   else:
-   if row.id<0 or row.id>=MAX_VISITS+5 or (row.radio != (row.id>=MAX_VISITS)):return false
+   if row.id<0 or row.id>=base+5 or (row.radio != (row.id>=base)):return false
    if not row.radio and (row.id>=n.index or row.id>=visit_count(n)):return false
   ids[row.id]=true
   if not row.get("slot") is int or row.slot<0 or row.slot>=5 or slots.has(row.slot):return false
@@ -580,6 +608,9 @@ static func _valid_coordinated_incident(n:Dictionary)->bool:
 static func valid(n:Variant,allow_end:=false)->bool:
  if not n is Dictionary or n.get("schema") not in [1,2]:return false
  if n.has("span") and (n.has("checkin") or not ShiftPolicy.accepts(n.span)):return false
+ if n.get("clock_profile",0) not in [0,CLOCK_PROFILE,ShiftPolicy.FIXED_CLOCK_PROFILE]:return false
+ if n.get("clock_profile",0)==ShiftPolicy.FIXED_CLOCK_PROFILE and not n.has("checkin"):return false
+ if n.has(ShiftPolicy.POLICY_KEY) and (not n[ShiftPolicy.POLICY_KEY] is int or not ShiftPolicy.authored(n) or not n.has("checkin")):return false
  if n.schema==2 and not _valid_plan(n.get("raids"),duration(n)):return false
  for key in ["index","lost","seed"]:
   if not n.get(key) is int:return false

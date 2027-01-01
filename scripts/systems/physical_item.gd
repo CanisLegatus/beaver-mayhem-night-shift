@@ -5,7 +5,7 @@ extends RefCounted
 const GUARD_TABLES:=["solo","multi"]
 const GUARD_LOCATION:="guard"
 ## Actual authored safe-case variants (CompanyCell uses this registry).
-const COMPANY_CASES:={"fifteen":"puzzle","cards":"deck"}
+const COMPANY_CASES:={"fifteen":"puzzle","mastermind":"puzzle","lights_out":"puzzle","cards":"deck"}
 const DECK_SIZES:={"cards":104,"cards52":52,"cards36":36,"cards32":32}
 
 static func valid_key(key:String)->bool:

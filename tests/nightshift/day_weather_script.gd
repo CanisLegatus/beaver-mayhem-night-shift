@@ -68,10 +68,10 @@ func run()->void:
  check(not Plan.valid({"mode":"scripted","initial":"clear","changes":[{"seconds":two,"state":"rain"},{"seconds":midnight,"state":"clear"}]},span),"unsorted changes rejected")
  check(not Plan.valid({"mode":"scripted","initial":"clear","changes":[{"seconds":two,"state":"rain"},{"seconds":two,"state":"clear"}]},span),"duplicate timestamp rejected")
  var parity:=true
- for d in Policy.SUPPORTED:
+ for d in Policy.LEGACY_TEST_SPANS:
   for seed_value in range(100):
    if Weather.forecast(seed_value,d)!=legacy(seed_value,d):parity=false
- check(parity,"400 legacy random forecasts identical")
+ check(parity,"%d random forecasts identical across supported durations"%(Policy.LEGACY_TEST_SPANS.size()*100))
  var compiled:=Plan.compile(script,span,4321,Policy.weather_ratio(span))
  check(compiled==Plan.compile(script,span,4321,Policy.weather_ratio(span)),"same seed and frozen script deterministic")
  check(Plan.kind(compiled,midnight-.001)=="clear" and Plan.kind(compiled,midnight)=="rain","exact midnight state boundary")

@@ -80,6 +80,7 @@ func _resume()->void:
 func busy()->bool:return not pending.is_empty() or not _native_wait.is_empty()
 func begin(variant:String,options:Dictionary={},stake:int=0)->bool:
  if _closed or busy() or provider==null or not Values.valid(options):return false
+ if record.has("locked_variant") and variant!=String(record.locked_variant):return false
  # An unfinished object may be retained indefinitely; explicit 'begin'
  # from a physical variant/reset control is required to overwrite it.
  if int(record.get("escrow",0))>0 and not bool(record.get("settled",true)):return false

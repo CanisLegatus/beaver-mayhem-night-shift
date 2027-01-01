@@ -34,27 +34,27 @@ static func _merge(target:Dictionary,patch:Dictionary)->Dictionary:
   else:result[key]=patch[key].duplicate(true) if patch[key] is Array or patch[key] is Dictionary else patch[key]
  return result
 
-static func named(name:String,span:float=ShiftPolicy.CURRENT)->Dictionary:
+static func named(name:String,span:float=ShiftPolicy.CURRENT,configured:=false)->Dictionary:
  var selected:=name if PRESETS.has(name) else "classic"
  var base:=CLASSIC.duplicate(true)
  # Default windows are proportional; explicitly authored overrides remain
  # exact active seconds. In-progress 24-minute plans remain authoritative.
- if span==ShiftPolicy.CURRENT:
+ if ShiftPolicy.scales_defaults(span,configured):
   for kind in KINDS:
-   base.policies[kind].earliest=maxi(32,ShiftPolicy.default_event_time(base.policies[kind].earliest,span))
-   base.policies[kind].latest=maxi(base.policies[kind].earliest,ShiftPolicy.default_event_time(base.policies[kind].latest,span))
+   base.policies[kind].earliest=maxi(32,ShiftPolicy.default_event_time(base.policies[kind].earliest,span,configured))
+   base.policies[kind].latest=maxi(base.policies[kind].earliest,ShiftPolicy.default_event_time(base.policies[kind].latest,span,configured))
  var result:=_merge(base,PRESETS.get(selected,{}));result.id=selected
  return result
 
-static func for_day(day:int,span:float=ShiftPolicy.CURRENT)->Dictionary:
- return compile_day(day,span,Config.for_day(day).enemies)
+static func for_day(day:int,span:float=ShiftPolicy.CURRENT,configured:=false,profile:int=ShiftPolicy.CLOCK_PROFILE)->Dictionary:
+ return compile_day(day,span,Config.for_day(day).enemies,profile,configured)
 
 # Human-facing time values are compiled into the established enemy appointment
 # format. No second NPC scheduler is necessary. A specific observer/raccoon
 # appointment opts that kind into directed mode; thief overrides require an
 # explicit policy because they replace the ordinary headcount.
-static func compile_day(day:int,span:float,authored:Dictionary,clock_profile:int=ShiftPolicy.CLOCK_PROFILE)->Dictionary:
- var result:=named(String(DAY_PROFILE.get(day,"classic")),span)
+static func compile_day(day:int,span:float,authored:Dictionary,clock_profile:int=ShiftPolicy.CLOCK_PROFILE,configured:=false)->Dictionary:
+ var result:=named(String(DAY_PROFILE.get(day,"classic")),span,configured)
  result=_merge(result,DAY_OVERRIDES.get(day,{}))
  result=_merge(result,authored)
  if not result.get("policies") is Dictionary or not result.get("timeline") is Array:return result
@@ -64,7 +64,9 @@ static func compile_day(day:int,span:float,authored:Dictionary,clock_profile:int
   for edge:String in ["earliest","latest"]:
    var clock_key:=edge+"_time"
    if policy.has(clock_key):
-    var at:=ShiftPolicy.at_clock(policy[clock_key],span,clock_profile)
+    var cycle:Variant=policy.get(edge+"_cycle",0)
+    var at:=ShiftPolicy.at_clock(policy[clock_key],span,clock_profile,cycle) if cycle is int else -1.
+    policy.erase(edge+"_cycle")
     policy[edge]=ceili(at-.00001) if at>=0. else -1
     policy.erase(clock_key)
  if authored.get("policies",{}) is Dictionary and authored.get("policies",{}).has("observer") and result.policies.get("observer") is Dictionary:
@@ -73,7 +75,9 @@ static func compile_day(day:int,span:float,authored:Dictionary,clock_profile:int
   if not event is Dictionary:continue
   var kind:String=str(event.get("kind",""))
   if event.has("time"):
-   var at:=ShiftPolicy.at_clock(event.time,span,clock_profile)
+   var cycle:Variant=event.get("cycle",0)
+   var at:=ShiftPolicy.at_clock(event.time,span,clock_profile,cycle) if cycle is int else -1.
+   event.erase("cycle")
    event.at=ceili(at-.00001) if at>=0. and not event.has("at") else -1
    event.erase("time")
   if not event.has("count"):event.count=1

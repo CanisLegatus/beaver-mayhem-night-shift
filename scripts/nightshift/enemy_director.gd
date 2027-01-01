@@ -46,7 +46,7 @@ static func _options_ok(kind:String,opts:Variant)->bool:
    if not opts.reserved_visits is Array or opts.reserved_visits.size()!=count:return false
    var previous:=-1
    for id:Variant in opts.reserved_visits:
-    if not id is int or id<=previous or id>=24:return false
+    if not id is int or id<=previous or id>=ShiftPolicy.MAX_MINUTES:return false
     previous=id
  return true
 
@@ -61,7 +61,7 @@ static func _event_ok(e:Variant,span:float)->bool:
 
 static func validate_profile(raw:Variant,span:float=ShiftPolicy.CURRENT)->Array[String]:
  var errors:Array[String]=[]
- if not _number(span) or span<120. or span>86400.:errors.append("invalid shift span")
+ if not _number(span) or span<60. or span>86400.:errors.append("invalid shift span")
  if not raw is Dictionary or not raw.get("id") is String or not raw.get("policies") is Dictionary or not raw.get("timeline") is Array:
   errors.append("profile requires id, policies, timeline");return errors
  for kind:String in KINDS:
@@ -229,7 +229,8 @@ static func ensure(night:Dictionary,override:Dictionary={})->Dictionary:
  if float(night.get("seconds",0.))>0.:
   night[KEY]=_inert(day,seed_value,span);return night[KEY]
  var raids:Array=night.get("raids",[])
- var plan:=build(day,seed_value,span,raids.size(),override,raids)
+ var selected:=Profiles.for_day(day,span,ShiftPolicy.authored(night),int(night.get("clock_profile",ShiftPolicy.CLOCK_PROFILE))) if override.is_empty() else override
+ var plan:=build(day,seed_value,span,raids.size(),selected,raids)
  if not plan.errors.is_empty():push_warning("Night Shift enemy director: "+str(plan.errors))
  if not valid(plan):plan=_inert(day,seed_value,span)
  night[KEY]=plan

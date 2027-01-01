@@ -75,7 +75,7 @@ func _test()->void:
  ck(allocation.id=="deck.3" and allocation.serial==3,"allocator avoids occupied legacy identity")
 
  # Actual campaign issue/unlock/pickup/place/revoke gates and scoped sessions.
- var n:Dictionary=Night.create_shift(0,77).night;n[Campaign.KEY]=Campaign.create(2)
+ var n:Dictionary=Night.create_shift(0,77).night;n[Campaign.KEY]=Campaign.create(2);n.campaign.spec=Campaign.Config.legacy_mission(2)
  var cards:=Cards.fresh()
  var issued:String=Loan.prepare(n,restored,cards)
  ck(issued=="deck.4" and Loan.prepare(n,restored,cards)==issued and restored.game_kit(issued).location=="company","one company loan, stable on repeat")

@@ -129,3 +129,7 @@ Existing Fantozzi CC0 stone steps (see general audio credits) remain positional 
 
 ## Courier moving-vehicle foley
 The delivery vehicle now has its own scene-owned spatial voice, attached to its actual engine position. Approach uses the already licensed real car recording `road_car_1.ogg` (ArttuSal, Freesound 773809, CC0 1.0; source SHA above), starting at 0.40 seconds; departure uses `road_car_2.ogg` (961_Studios, Freesound 244407, CC0 1.0; source SHA above), starting at 1.65 seconds to skip its genuinely distant lead-in. Runtime gain ramps follow the existing physical arrival/departure intervals. No synthesis, source-file change, or change to the separate background traffic playback.
+
+## Day 3: Палыч, recorded telephone mumbling
+
+The actor’s approved voice is [dynamique, Freesound 536967](https://freesound.org/people/dynamique/sounds/536967/) ([CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/)), the 31.632 s public MP3 preview retained for the user, SHA-256 `b92bc5262d2ca81ba29dfb54a65c225cfbac17671a805ce5cc636abeb43a2fd4`. Three excerpts (0.08–4.13 s, 5.12–10.27 s, 15.32–21.10 s) use 320–2400 Hz telephone filtering, mild compression, per-excerpt gain (+20/+14/+9 dB) and boundary fades, mono 24 kHz Vorbis q5. The text is authored dialogue, not a literal transcription of the recording. `supply/palych_phone_1.ogg`, `palych_phone_2.ogg`, `palych_phone_3.ogg`; no synthesized speech or music. The real receiver owns playback, and the original boss voice remains unchanged.

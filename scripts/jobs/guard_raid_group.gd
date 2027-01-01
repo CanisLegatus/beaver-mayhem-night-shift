@@ -61,13 +61,13 @@ static func route_choice(n:Dictionary,id:int,route_count:int,eligible:Array[int]
  if route_count<=0:return -1
  # Ensure each ordinary shift still includes the classic direct visitor;
  # it prevents a permanent outdoor camp from disabling the entire roster.
- if id<Watch.MAX_VISITS and id==posmod(hash([n.seed,"direct-anchor"]),maxi(1,Watch.visit_count(n))):return -1
+ if id<Watch.actor_base(n) and id==posmod(hash([n.seed,"direct-anchor"]),maxi(1,Watch.visit_count(n))):return -1
  if posmod(hash([n.seed,"thief-route-v1",id]),100)>=68:return -1
  return eligible[posmod(hash([n.seed,"route-index",id]),eligible.size())] if not eligible.is_empty() else posmod(hash([n.seed,"route-index",id]),route_count)
 
 static func _route_for(n:Dictionary,g:Dictionary,id:int,route_count:int,eligible:Array[int],force_direct:=false)->int:
  if force_direct:return -1
- var event:=Director.event_at_index(n,"thief",id) if id<Watch.MAX_VISITS and Director.is_directed(n,"thief") else {}
+ var event:=Director.event_at_index(n,"thief",id) if id<Watch.actor_base(n) and Director.is_directed(n,"thief") else {}
  if not event.is_empty():
   if String(event.get("route_id",""))!="":return Director.route_index(String(event.route_id),"thief")
   var style:String=String(event.get("options",{}).get("style","auto"))
@@ -94,7 +94,7 @@ static func _spawn(n:Dictionary,g:Dictionary,entry:Dictionary,bag:int,slot:int,r
   "recorded":false,"mode":"travel","retreat_to":0.,"ready_at":-1.,"landings":0,"done_at":-1.})
 
 static func _spawn_observer(n:Dictionary,g:Dictionary,slot:int,route:int,due:int)->void:
- var id:=Watch.MAX_VISITS+5+int(g.scout_index)
+ var id:=Watch.actor_base(n)+5+int(g.scout_index)
  var watch:=Watch.create(posmod(hash([n.seed,id,"observer"]),1000000000))
  if Watch.duration(n)!=Watch.DURATION:watch.span=Watch.duration(n)
  watch.raids=[[due,15,10,0,1,0,0]];watch.seconds=float(due);watch.started=watch.seconds;watch.stage="approach"

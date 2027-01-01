@@ -399,7 +399,7 @@ func check_in()->bool:
  if head_look.tool!="checkin":return false
  if not CheckIn.begin(night.checkin,func():return 0,func(_delta):return false):return false
  if is_instance_valid(checkin_terminal):_guard_interaction_audio("terminal",checkin_terminal.global_position+Vector3.UP*.15,-9.)
- _set_notice("Смена началась · до 09:00 — %d минут."%int(GuardNight.duration(night)/60.),AQUA)
+ _set_notice("Смена началась · %d минут."%int(GuardNight.duration(night)/60.) if GuardNight.duration(night)>1440. else "Смена началась · до %s — %d минут."%[GuardNight.end_clock(night),int(GuardNight.duration(night)/60.)],AQUA)
  _refresh_watch()
  return true
 
@@ -1849,9 +1849,7 @@ func _refresh_watch()->void:
   durak_panel.set_shift_context(clock,_audible_watch_warning())
  if alarm_label!=clock:
   alarm_label=clock;alarm_face.text=clock
- var left:=maxi(0,ceili(GuardNight.duration(night)-night.seconds))
- var count:="До 09:00 · %02d:%02d"%[left/60,left%60]
- if checkin_waiting():count="До отметки · %02d:00"%int(GuardNight.duration(night)/60.)
+ var count:=GuardNight.countdown_text(night)
  if shift_countdown.text!=count:shift_countdown.text=count
  var caption:="%s  ·  %d%%  ·  %d/%d  ·  $%d"%[clock,GuardNight.percent(state),GuardNight.LOT-night.lost,GuardNight.LOT,GuardNight.pay(state)]
  if modern:

@@ -11,6 +11,8 @@ const DogWhine=preload("res://assets/audio/jobs/guard/keeper_dog_whine.ogg")
 const DogRefusal=preload("res://assets/audio/jobs/guard/keeper_dog_refusal.ogg")
 const PhoneBell=preload("res://assets/audio/jobs/guard/supply/checkout_phone_ring.ogg")
 const PhoneVoice=preload("res://assets/audio/jobs/guard/supply/checkout_phone_voice.ogg")
+# Approved real male mumbling; bound to the caller, never the mandatory boss.
+const PalychVoices=[preload("res://assets/audio/jobs/guard/supply/palych_phone_1.ogg"),preload("res://assets/audio/jobs/guard/supply/palych_phone_2.ogg"),preload("res://assets/audio/jobs/guard/supply/palych_phone_3.ogg")]
 const EFFECTS:={
  "warning":[1,-14.5],"grab":[2,-12.0],
  "dogs":[3,-10.0],"bang":[3,-10.0],"morning":[4,-10.0],
@@ -200,13 +202,14 @@ func checkout_ring()->void:
 func checkout_ring_stop()->void:
  if is_instance_valid(checkout_bell):checkout_bell.stop()
 
-func checkout_answer()->float:
+func checkout_answer(speaker:String="",line:int=0)->float:
  checkout_ring_stop()
  var anchor:=_phone_anchor(true)
  if not is_instance_valid(anchor) or not _available():return .45
  checkout_voice.global_position=anchor.global_position
+ checkout_voice.stream=PalychVoices[posmod(line,PalychVoices.size())] if speaker=="Палыч" else PhoneVoice
  checkout_voice.play();checkout_voice_count+=1
- return PhoneVoice.get_length()
+ return checkout_voice.stream.get_length()
 
 func _update_spatial(dt:float)->void:
  if dog_reply_wait>=0.:
@@ -423,13 +426,17 @@ func _available()->bool:
 static func perceived_temperature(fraction:float,rain:float,seed_value:int)->float:
  # Fictional June temperature envelope, not a reconstruction of actual
  # weather. Sunset cooling and rain suppression correspond to the same sky.
- var f:=clampf(fraction,0.,1.)
+ var f:=clampf(fraction,0.,GuardSky.CYCLE_FRACTION)
  var local_variation:=float(posmod(hash(["yard-insects",seed_value]),9))
  var after_dusk:=smoothstep(.05,.46,f)*(1.-smoothstep(.65,1.,f))
- return 20.5+.35*local_variation-6.0*after_dusk-4.5*rain
+ # Warm afternoon, smoothly returning to the original evening baseline.
+ var afternoon:=smoothstep(1.,1.33,f)*(1.-smoothstep(1.44,GuardSky.CYCLE_FRACTION,f))
+ return 20.5+.35*local_variation-6.0*after_dusk-4.5*rain+5.0*afternoon
 
 static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rain:float=0.,seed_value:int=0,profile:int=0)->Vector3:
- var f:=GuardNight.civil_fraction(shift_seconds,duration,profile)
+ return phase_mix_fraction(GuardNight.civil_fraction(shift_seconds,duration,profile),rain,seed_value)
+
+static func phase_mix_fraction(f:float,rain:float=0.,seed_value:int=0)->Vector3:
  var sun:=GuardSky.summer_sun_angle(f)
  var warm:=smoothstep(15.,20.,perceived_temperature(f,rain,seed_value))
  # Existing evening bed contains real crickets. Do not mix it early just
@@ -437,6 +444,9 @@ static func phase_mix(shift_seconds:float,duration:float=GuardNight.DURATION,rai
  var insects:=(1.-smoothstep(2.,5.,sun))*smoothstep(-10.,-3.,sun)*warm*(1.-smoothstep(.10,.62,rain))
  if f>.37:insects*=1.-smoothstep(.37,.45,f)
  var birds:=smoothstep(-6.,1.,sun)*smoothstep(.43,.58,f)
+ # Morning recording remains the daylight bed, easing out before 20:00
+ # so the next original evening starts with the same sound mix.
+ if f>1.:birds*=1.-smoothstep(1.68,GuardSky.CYCLE_FRACTION,f)
  return Vector3(sqrt(insects),sqrt(maxf(0.,1.-insects-birds)),sqrt(birds))
 
 func _process(dt:float)->void:

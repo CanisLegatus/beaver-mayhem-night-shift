@@ -55,7 +55,7 @@ func _probe()->void:
  var original_inventory=game.inventory
  var original_shift:Dictionary=game.shift
  var original_cards:Dictionary=game.card_games
- for i in [1,2]:
+ for i in [1,2,3]:
   root.size=Vector2i(960,540) if i==1 else Vector2i(1200,540)
   await frames(5)
   var technical=game.menu.find_child("TechnicalMenu",true,false)
@@ -64,13 +64,16 @@ func _probe()->void:
   if not check(is_instance_valid(game.menu.find_child("Details",true,false)),"touch opened technical menu"):break
   var day_button=game.menu.find_child("TestDay%d"%i,true,false)
   check(fits(game.menu.find_child("TestDay1",true,false)) and fits(game.menu.find_child("TestDay2",true,false)),"both canonical choices fit")
-  check(game.menu.find_child("TestDay3",true,false)==null,"no invented day3")
+  check(is_instance_valid(game.menu.find_child("TestDay3",true,false)) and game.menu.find_child("TestDay4",true,false)==null,"third canonical choice, no fictitious fourth")
+  if i==3:
+   var scroll:=day_button.get_parent().get_parent() as ScrollContainer
+   scroll.ensure_control_visible(day_button);await frames()
   if not check(fits(day_button),"day button visible"):break
   await tap(day_button)
   if not check(await wait_for(func():return game.mode=="shift" and is_instance_valid(game.pause_hud) and game.pause_hud.pause_button.visible),"day %d real guard entry after intro/warmup"%i):break
   check(game.technical_day==i and game.shift.night.campaign.day==i,"canonical actual day %d"%i)
   check(game.shift.night.checkin.phase=="waiting" and Campaign.current(game.shift.night).phase=="awaiting","ordinary check-in and briefing")
-  check(Loan.game_for(game.shift.night)==("fifteen" if i==1 else "cards") and not Loan.record(game.shift.night,game.inventory).is_empty(),"real safe issuance")
+  check(Loan.game_for(game.shift.night)==(["fifteen","mastermind","lights_out"][i-1]) and not Loan.record(game.shift.night,game.inventory).is_empty(),"real safe issuance")
   check(Night.duration(game.shift.night)==Night.SHIFT_DURATION,"canonical shift duration")
   check(game.inventory!=original_inventory and not is_same(game.shift,original_shift) and not is_same(game.card_games,original_cards),"isolated scratch objects")
   check(fits(game.pause_hud.test_badge),"visible test day badge")
