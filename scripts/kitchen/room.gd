@@ -1,6 +1,7 @@
 extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
+const FPS=preload("res://scripts/systems/first_person_input.gd")
 signal closed
 signal intellectual_changed(instance_id:String)
 const IntellectualVenue=preload("res://scripts/intellectual/shared/portable_venue.gd")
@@ -89,14 +90,10 @@ var current_aim:=Vector2.ZERO
 var stream_on := false
 var focus_time := 0.0
 var recipe_index := 0
-var stick := Vector2.ZERO
-var move_index := -1
+var fps:=FPS.new()
 var move_thumb: Panel
 var move_pad: Panel
 var look_delta := Vector2.ZERO
-var last_touch := Vector2.ZERO
-var look_index := -1
-var moved_touch := false
 var tap_focus := Vector2.INF
 var precise := false
 var primary_action := Callable()
@@ -328,7 +325,7 @@ func _int_unlean()->void:
 
 func _int_focus_changed(value:bool)->void:
  if not value:_int_help_open=false;_int_setup_open=false
- _int_cancel_pointer();_set_stick(Vector2.ZERO);look_delta=Vector2.ZERO
+ _int_cancel_pointer();_reset_fps();look_delta=Vector2.ZERO
  if value:_int_view_table()
  elif not is_instance_valid(intellectual) or not is_instance_valid(intellectual.reading_node):_int_unlean()
  _actions()
@@ -500,14 +497,14 @@ func _int_move_recipe()->void:
 
 func _int_cancel_pointer()->void:
  _int_touch=-1;_int_mouse=false
- if is_instance_valid(intellectual) and "_pointer" in intellectual:intellectual._pointer=false
+ if is_instance_valid(intellectual):intellectual.cancel_pointer()
 
 func _int_gui(event:InputEvent)->bool:
  if not _int_captures():return false
  if is_instance_valid(_int_camera_tween) and _int_camera_tween.is_running():return true
  if event is InputEventScreenTouch:
   var px:Vector2=get_global_transform_with_canvas()*event.position
-  if event.pressed and _int_touch<0 and event.index!=move_index:
+  if event.pressed and _int_touch<0 and not fps.move_contacts.has(event.index):
    _int_touch=event.index;_int_press_time=Time.get_ticks_msec();_int_last=px
    if not intellectual.pointer_press(px):_int_touch=-1
   elif not event.pressed and event.index==_int_touch:
@@ -741,19 +738,21 @@ func _nudge_dose(direction:float)->void:
  var step:=1.0 if dose_key in ["salt","pepper","oil","bay"] else 5.0 if dose_key=="sugar" or dose_key=="ladle" else 10.0 if not dose_key.begins_with("sink:") else 50.0
  amount.value=clampf(amount.value+direction*step,amount.min_value,amount.max_value)
 
+# Kitchen keeps its existing dedicated pad footprint so touches on food,
+# utensils and physical controls outside it still reach the cooking adapter.
+# Actual pointer ownership, dead zone and movement axis come from shared FPS.
 func _pad_input(event:InputEvent) -> void:
- if event is InputEventScreenTouch:
-  if event.pressed and move_index<0 and event.index!=look_index:move_index=event.index
-  elif not event.pressed and move_index==event.index:
-   move_index=-1
-   _set_stick(Vector2.ZERO)
- if (event is InputEventScreenDrag or event is InputEventScreenTouch) and move_index==event.index:
-  _set_stick(((event.position-move_pad.size*0.5)/42.0).limit_length(1.0))
- move_pad.accept_event()
+ if not (event is InputEventScreenTouch or event is InputEventScreenDrag):return
+ if event is InputEventScreenTouch and event.pressed and (event.index==fps.look_pointer or event.index==work_index or event.index==_int_touch):return
+ if fps.move_input(event,move_pad.size.x/FPS.MOVEMENT_WIDTH+1.0,not inactive and not closed_already and not book.visible):
+  _sync_move_thumb()
+  move_pad.accept_event()
 
-func _set_stick(axis:Vector2) -> void:
- stick=axis
- if move_thumb!=null:move_thumb.position=(move_pad.size-move_thumb.size)*0.5+axis*37.0
+func _sync_move_thumb() -> void:
+ if is_instance_valid(move_thumb):move_thumb.position=(move_pad.size-move_thumb.size)*0.5+fps.move_axis*37.0
+
+func _reset_fps()->void:
+ fps.reset_all();_sync_move_thumb()
 
 func _paper(dark:bool) -> StyleBoxFlat:
  var s:=StyleBoxFlat.new()
@@ -1414,15 +1413,14 @@ func _process(delta:float) -> void:
 func _physics_process(delta:float) -> void:
  if inactive or book==null or book.visible or stage==null or closed_already:return
  if _int_captures():
-  if stick.length_squared()>.08:_int_leave()
+  if fps.move_axis.length_squared()>.08:_int_leave()
   else:return
- var direction:=stick
+ var direction:=fps.movement_axis()
  if not work_id.is_empty():
   var target:Vector3=stage.position_of(work_id)
   if direction.length_squared()>.08 or target.distance_squared_to(stage.camera.global_position)>10.0:
    work_id="";work_index=-1;_actions()
- direction+=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W)))
- stage.move_camera(direction.limit_length(1.0),look_delta,delta)
+ stage.move_camera(direction,look_delta,delta)
  look_delta=Vector2.ZERO
  if not hover_enabled or more_panel.visible or not work_id.is_empty():return
  var cursor_mode:=desktop_cursor_active and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not touch_controls
@@ -1449,50 +1447,59 @@ func _aim(point:Vector2, assisted:=false) -> String:
  if sub==null or size.x<=0 or size.y<=0 or sub.size.x<2 or not Rect2(Vector2.ZERO,size).has_point(point):return ""
  return str(stage.aim(point*Vector2(sub.size)/size,assisted))
 
+func _look_drag(delta:Vector2)->void:
+ tap_focus=Vector2.INF
+ look_delta+=delta
+
 func _gui_input(event:InputEvent) -> void:
  if inactive or book.visible or closed_already:return
  if _int_gui(event):accept_event();return
- if event is InputEventMouseMotion and event.device!=-1:
+ if event is InputEventMouseMotion and event.device!=InputEvent.DEVICE_ID_EMULATION:
   desktop_cursor_active=true
   last_aim_cursor=event.position
   if not work_id.is_empty():
    if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):_tool_swipe(event.relative)
-  elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):look_delta+=event.relative
- elif event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and not touch_controls:
-  if not work_id.is_empty():return
-  _world_tap(event.position,true)
-  accept_event()
- elif event is InputEventScreenTouch:
-  desktop_cursor_active=false
-  if not work_id.is_empty():
-   if event.pressed and work_index<0 and event.index!=move_index:work_index=event.index
-   elif not event.pressed and work_index==event.index:work_index=-1
-   return
-  if event.pressed and look_index<0 and event.index!=move_index:
-   look_index=event.index;last_touch=event.position;moved_touch=false
-  elif not event.pressed and event.index==look_index:
-   look_index=-1
-   if not moved_touch and not event.canceled:_world_tap(event.position,true)
+  elif fps.look_input(event,true,Callable(),_look_drag,Callable()):accept_event()
+ elif event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and not touch_controls:
+  if event.button_index==MOUSE_BUTTON_RIGHT and work_id.is_empty():
+   if fps.look_input(event,true,Callable(),_look_drag,Callable()):accept_event()
+  elif event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+   if not work_id.is_empty():return
+   _world_tap(event.position,true)
    accept_event()
- elif event is InputEventScreenDrag and event.index==work_index:
-  _tool_swipe(event.relative)
- elif event is InputEventScreenDrag and event.index==look_index:
-  if event.position.distance_to(last_touch)>9.0:
-   moved_touch=true;tap_focus=Vector2.INF
-  if moved_touch:look_delta+=event.relative
+ elif event is InputEventScreenTouch or event is InputEventScreenDrag:
+  desktop_cursor_active=false
+  if fps.move_contacts.has(event.index):accept_event();return
+  if not work_id.is_empty():
+   if event is InputEventScreenTouch:
+    if event.pressed and not event.canceled and work_index<0:work_index=event.index
+    elif (not event.pressed or event.canceled) and work_index==event.index:work_index=-1
+   elif event.index==work_index:_tool_swipe(event.relative)
+   accept_event();return
+  # The shared 8px tap/look slop is particularly important when placing or
+  # choosing small cookware. Physical world taps remain an adapter callback.
+  if fps.look_input(event,false,Callable(),_look_drag,func(at:Vector2):_world_tap(at,true)):
+   accept_event()
 
 func _input(event:InputEvent) -> void:
- if event is InputEventScreenTouch and not event.pressed and event.index==_int_touch:_int_cancel_after_release.call_deferred(event.index)
+ if event is InputEventScreenTouch and (not event.pressed or event.canceled) and event.index==_int_touch:_int_cancel_after_release.call_deferred(event.index)
  if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT and _int_mouse:_int_cancel_mouse_after_release.call_deferred()
- # Release is global; a thumb can lift over another control after dragging.
- if event is InputEventScreenTouch and not event.pressed:
-  if event.index==move_index:
-   move_index=-1
-   _set_stick(Vector2.ZERO)
-  if event.index==look_index:_finish_world_touch.call_deferred(event.index,last_touch)
+ # Continue a claimed pad drag even outside the pad/over an action button.
+ # No second UI or world gesture can consume the movement pointer.
+ if (event is InputEventScreenTouch or event is InputEventScreenDrag) and fps.move_contacts.has(event.index):
+  if is_instance_valid(move_pad):
+   var local_event:=event.xformed_by(move_pad.get_global_transform_with_canvas().affine_inverse())
+   fps.move_input(local_event,move_pad.size.x/FPS.MOVEMENT_WIDTH+1.0,not inactive and not closed_already and not book.visible)
+   _sync_move_thumb()
+  else:_reset_fps()
+  get_viewport().set_input_as_handled();return
+ if event is InputEventScreenTouch and (not event.pressed or event.canceled):
+  if event.index==fps.look_pointer:_finish_world_touch.call_deferred(event.index,fps.look_origin)
   if event.index==work_index:work_index=-1
+ if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_RIGHT and fps.look_pointer==FPS.MOUSE_POINTER:
+  _finish_world_touch.call_deferred(FPS.MOUSE_POINTER,fps.look_origin)
  # Keep cursor coordinates fresh over the HUD without treating a widget as world input.
- if event is InputEventMouseMotion and event.device!=-1 and not inactive and not closed_already:
+ if event is InputEventMouseMotion and event.device!=InputEvent.DEVICE_ID_EMULATION and not inactive and not closed_already:
   last_aim_cursor=get_global_transform_with_canvas().affine_inverse()*event.position
 
 func _int_cancel_after_release(index:int)->void:
@@ -1501,7 +1508,7 @@ func _int_cancel_mouse_after_release()->void:
  if _int_mouse:_int_cancel_pointer()
 func _finish_world_touch(finger:int,origin:Vector2)->void:
  # A release over another HUD widget must cancel rather than interact behind it.
- if finger==look_index and origin==last_touch:look_index=-1
+ if finger==fps.look_pointer and origin==fps.look_origin:fps.reset_look()
 
 func _activate_primary()->void:
  if primary_action.is_valid():primary_action.call()
@@ -1570,16 +1577,21 @@ func _update_foley() -> void:
  _update_loop("smoke",float(sim.vessels.pan.smoke),"pan")
 
 func reset_controls(reset_dose:=true) -> void:
- _set_stick(Vector2.ZERO)
- look_delta=Vector2.ZERO;look_index=-1;move_index=-1;work_id="";work_index=-1
+ _reset_fps()
+ look_delta=Vector2.ZERO;work_id="";work_index=-1
  if reset_dose:
   flow_target=""
   _stop_fill()
- moved_touch=false;gesture_time=0.0;pouring=false
+ gesture_time=0.0;pouring=false
  if is_instance_valid(stage):
   stage.set_pour()
   stage.set_faucet(stream_on)
  _actions()
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  _reset_fps();look_delta=Vector2.ZERO;work_index=-1
+  _int_cancel_pointer()
 
 func set_focused(value:bool) -> void:
  inactive=not value

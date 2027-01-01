@@ -1,4 +1,6 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const R=preload("res://scripts/backgammon/rules.gd")
 var camera:Camera3D
@@ -15,9 +17,9 @@ const BASE:=0.22
 const OFF_X:=6.72
 
 func _mat(c:Color,rough:=0.65)->StandardMaterial3D:
- var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=rough;return m
+ return MeshFactory.material(c,rough)
 func _node(parent:Node3D,mesh:Mesh,at:Vector3,m:Material)->MeshInstance3D:
- var a:=MeshInstance3D.new();a.mesh=mesh;a.material_override=m;parent.add_child(a);a.position=at;return a
+ return MeshFactory.mesh_instance(parent,mesh,at,m)
 func _box(parent:Node3D,at:Vector3,extent:Vector3,m:Material)->MeshInstance3D:
  var mesh:=NightJoinery.block(extent);return _node(parent,mesh,at,m)
 func _lathe(profile:Array)->ArrayMesh:
@@ -193,7 +195,7 @@ func sync(s:Dictionary,rolled:Array,legal:Array,selected:int,animate_source:=-1,
 func fit(viewport_size:Vector2)->void:
  if viewport_size.y>0:camera.size=maxf(9.55,15.8/(viewport_size.x/viewport_size.y))
 func pick_at(screen:Vector2)->int:
- var hit=Plane(Vector3.UP,BASE).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+ var hit=Picking.plane_point(camera,screen,Transform3D.IDENTITY,BASE)
  if hit==null:return -1
  var p:Vector3=hit
  if absf(p.z)>4.12:return -1

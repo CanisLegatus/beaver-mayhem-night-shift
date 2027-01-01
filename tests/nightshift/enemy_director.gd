@@ -14,13 +14,13 @@ const TEST_PROFILES:={
    "coordinator":{"enabled":false}}
  },
  "scout_day":{
-  "policies":{"thief":{"mode":"directed","enabled":true,"chance":1.0,"min_count":3,"max_count":6,"earliest":120,"latest":1250},"observer":{"mode":"directed","enabled":true,"chance":1.0,"min_count":3,"max_count":4,"earliest":90,"latest":1150},
+  "policies":{"thief":{"mode":"directed","enabled":true,"chance":1.0,"min_count":3,"max_count":6,"earliest":120,"latest":750},"observer":{"mode":"directed","enabled":true,"chance":1.0,"min_count":3,"max_count":4,"earliest":90,"latest":720},
    "coordinator":{"mode":"directed","enabled":true,"chance":0.0}},
   "timeline":[{"id":"scout_story_01","kind":"coordinator","at":420,"count":1,"options":{"wave_count":2}},
    {"id":"scout_followup_1","kind":"thief","at":600,"count":1},{"id":"scout_followup_2","kind":"thief","at":720,"count":1}]
  },
  "scripted_example":{
-  "policies":{"thief":{"mode":"directed","enabled":true,"chance":1.0,"min_count":2,"max_count":4,"earliest":120,"latest":1100},
+  "policies":{"thief":{"mode":"directed","enabled":true,"chance":1.0,"min_count":2,"max_count":4,"earliest":120,"latest":700},
     "observer":{"mode":"directed","enabled":true,"chance":0.0},"raccoons":{"mode":"directed","enabled":true,"chance":0.0}},
   "timeline":[{"id":"front_opening","kind":"thief","at":90,"count":1,"route_id":"front_green_bin_attempt"},
    {"id":"classic_followup","kind":"thief","at":300,"count":1,"options":{"style":"direct"}},
@@ -46,22 +46,22 @@ func _initialize()->void:
   night.campaign=C.create(1)
   var rows:Array=night.raids.duplicate(true)
   var radio:int=night.radio_quota
-  var old_raccoons:=R.seed_state(seed_value)
+  var old_raccoons:=R.seed_state(seed_value,0,-1.,W.SHIFT_DURATION)
   var plan:=D.ensure(night)
   check(D.valid(plan) and plan.errors.is_empty(),"valid default plan")
   check(rows==night.raids and radio==night.radio_quota,"legacy budget identical")
-  check(plan==D.build(1,seed_value,1440.,rows.size(),{},rows),"deterministic generation")
+  check(plan==D.build(1,seed_value,W.SHIFT_DURATION,rows.size(),{},rows),"deterministic generation")
   check(R.attach(night)==old_raccoons,"legacy infestation identical")
   G.attach(night)
   check(night.thief_group.scout_plan.is_empty(),"no automatic decorative observer appointments")
   var possible:=0
   for row in rows:
-   if row[0]>240:possible+=1
+   if row[0]>165:possible+=1
   eligible+=int(possible>=2)
   for e in plan.events:
    if e.kind!="coordinator":continue
    rare+=1
-   check(e.at>=180 and e.at<=960 and e.options.reserved_visits.size()==2,"rare event within calibrated bounds")
+   check(e.at>=105 and e.at<=560 and e.options.reserved_visits.size()==2,"rare event within calibrated bounds")
    for id in e.options.reserved_visits:check(rows[id][0]>e.at+60,"existing future budget")
  check(rare>0 and rare<=120 and rare<eligible,"rare observed event rate")
  # An already saved shift retains its pending former appointment list,
@@ -91,7 +91,7 @@ func _initialize()->void:
  var r:=R.attach(n)
  check(r.start==720.0 and r.count==8 and r.actors[0].at==720.0,"exact configured infestation")
  check(n.campaign.phase=="awaiting" and n.campaign.required==1,"campaign unchanged")
- check(W._valid_plan(n.raids,1440.),"directed rows accepted by existing watch")
+ check(W._valid_plan(n.raids,W.SHIFT_DURATION),"directed rows accepted by existing watch")
  var profile:=fixture_profile("scout_day")
  var m:Dictionary=W.create_shift(0,44).night
  m.campaign=C.create(2)

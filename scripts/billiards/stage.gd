@@ -1,4 +1,6 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Presentation of true table positions only. This stage never advances or corrects the solver.
@@ -59,9 +61,7 @@ func _textures() -> void:
 func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
  var k:="%s/%s/%s/%s"%[c,finish,metal,rough]
  if not materials.has(k):
-  var m:=StandardMaterial3D.new()
-  m.albedo_color=Color(c)
-  m.metallic=metal;m.roughness=rough
+  var m:=MeshFactory.material(Color(c),rough,metal)
   if finish=="wood":m=NightJoinery.finish(&"lacquered_wood",Color(c).lightened(.42),rough)
   elif finish=="felt":
    m=preload("res://scripts/nightshift/art/minigames_ui/felt.gd").material().duplicate() as StandardMaterial3D
@@ -72,10 +72,7 @@ func _mat(c:String, finish:="", metal:=0., rough:=.72) -> StandardMaterial3D:
  return materials[k]
 
 func _mesh(parent:Node3D, shape:Mesh, pos:Vector3, mat:Material) -> MeshInstance3D:
- var node:=MeshInstance3D.new()
- node.mesh=shape;node.material_override=mat;node.position=pos
- parent.add_child(node)
- return node
+ return MeshFactory.mesh_instance(parent,shape,pos,mat)
 
 func _box(p:Vector3,s:Vector3,c:String,finish:="",parent:Node3D=null) -> MeshInstance3D:
  var m:=NightJoinery.block(s)
@@ -299,11 +296,9 @@ func aim_point(screen:Vector2)->Vector2:
  if not is_instance_valid(cam):return Vector2.INF
  var ray:=cam.project_ray_normal(screen)
  if ray.y>=-.00001:return Vector2.INF
- var o:=cam.project_ray_origin(screen)
- var t:=(CLOTH+BALL-o.y)/ray.y
- if t<=0.:return Vector2.INF
- var world:=o+ray*t
- return Vector2(world.x,world.z)
+ var hit:=Picking.ray_plane(cam.project_ray_origin(screen),ray,Transform3D.IDENTITY,CLOTH+BALL)
+ if hit.w<=0. or not is_finite(hit.w):return Vector2.INF
+ return Vector2(hit.x,hit.z)
 
 func cue_address(ball:Vector2,direction:Vector2,active:bool)->void:
  address=active

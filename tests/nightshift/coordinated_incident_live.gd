@@ -40,8 +40,8 @@ func mount()->void:
   t.get_parent().queue_free();await frames()
  var hand:=Night.create_shift(0,1234);n=hand.night
  n[Campaign.KEY]=Campaign.create(1)
- n.raids=[[600,13,9,1,1,20,-40],[900,13,9,2,2,10,-20],[1100,13,9,3,3,0,10]]
- n.radio={};n.chatter=[];n.raccoons=Raccoons.seed_state(n.seed,2,1300.)
+ n.raids=[[360,13,9,1,1,20,-40],[540,13,9,2,2,10,-20],[720,13,9,3,3,0,10]]
+ n.radio={};n.chatter=[];n.raccoons=Raccoons.seed_state(n.seed,2,800.)
  var profile:=Profiles.named("classic")
  profile.policies.observer.enabled=false
  profile.policies.coordinator.chance=0.

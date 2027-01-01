@@ -1,13 +1,14 @@
 extends RefCounted
 ## Canonical physical instances: state belongs to the item, never to the
 ## camera/room/host. Taking and placing move the same persistent record.
+const Item=preload("res://scripts/systems/physical_item.gd")
 const Registry=preload("res://scripts/intellectual/shared/registry.gd")
 const Values=preload("res://scripts/intellectual/shared/value_guard.gd")
 const VERSION=1
 const MAX_INSTANCES=256
 const MAX_STATE_BYTES=8*1024*1024
 static func fresh()->Dictionary:return {"version":VERSION,"serial":0,"instances":{},"stats":{}}
-static func _key(s:String)->bool:return not s.is_empty() and s.length()<=120 and not s.contains("\n")
+static func _key(s:String)->bool:return Item.valid_key(s)
 static func valid_state(state:Variant)->bool:
  return state is Dictionary and Values.valid(state) and var_to_bytes(state).size()<=MAX_STATE_BYTES
 static func _valid_record(r:Variant)->bool:
@@ -33,16 +34,13 @@ static func restore(raw:Variant)->Dictionary:
  if stats is Dictionary and Values.valid(stats):out.stats=stats.duplicate(true)
  return out
 static func at(store:Dictionary,location:String,anchor:String)->Dictionary:
- for r in store.get("instances",{}).values():
-  if r.location==location and r.anchor==anchor:return r
- return {}
+ return Item.at(store.get("instances",{}).values(),location,anchor)
 static func create(store:Dictionary,location:String,anchor:String,game:String,seed:int)->Dictionary:
  if not _key(location) or not _key(anchor) or Registry.row(game).is_empty() or store.instances.size()>=MAX_INSTANCES:return {}
  if not at(store,location,anchor).is_empty():return {}
- store.serial=int(store.get("serial",0))+1
- var id:="int.%d"%store.serial
- while store.instances.has(id):
-  store.serial+=1;id="int.%d"%store.serial
+ var identity:=Item.allocate_id("int",int(store.get("serial",0)),store.instances)
+ store.serial=identity.serial
+ var id:String=identity.id
  var record:={"id":id,"game":game,"variant":"","seed":seed,"location":location,"anchor":anchor,"state":null,"revision":0,"recorded":false,"elapsed":0.0,"moves":0}
  store.instances[id]=record
  return record
@@ -58,12 +56,7 @@ static func ensure_collection(store:Dictionary,location:="guard",seed:=1977)->vo
   if not r.is_empty():r.origin=location
 static func move(store:Dictionary,id:String,location:String,anchor:String)->bool:
  var r:Dictionary=store.instances.get(id,{})
- if r.is_empty() or not _key(location) or (location!="inventory" and not _key(anchor)):return false
- if location!="inventory":
-  var existing:=at(store,location,anchor)
-  if not existing.is_empty() and existing.id!=id:return false
- r.location=location;r.anchor="" if location=="inventory" else anchor;r.revision+=1
- return true
+ return Item.move(r,[] if location=="inventory" else store.instances.values(),location,anchor,true)
 static func held(store:Dictionary)->Array:
  return store.instances.values().filter(func(r):return r.location=="inventory")
 static func placed(store:Dictionary,location:String)->Array:

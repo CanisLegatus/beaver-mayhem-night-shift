@@ -1,4 +1,5 @@
 extends Control
+const AtomicVariant=preload("res://scripts/systems/atomic_variant_file.gd")
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
@@ -50,6 +51,10 @@ var save_path:=SAVE
 # its own namespace so an old independent backgammon match cannot reappear.
 var profile_id:=""
 var saving_allowed:=true
+# Normal profile objects are held intact while a disposable technical shift
+# uses an independent in-memory account. No technical session writes a save.
+var _technical_return:Dictionary={}
+var technical_day:=0
 var guard_manual:Control
 var pause_hud:Control
 var campaign_hud:Control
@@ -96,7 +101,7 @@ func _handle_back()->void:
  if mode=="apartment" and is_instance_valid(home_room) and home_room.has_method("has_open_newspaper") and bool(home_room.call("has_open_newspaper")):
   home_room.call("close_newspaper");return
  if mode in ["apartment","intro"]:
-  show_menu();save_local();return
+  _return_to_front();return
  if mode=="reading" and is_instance_valid(activity):activity.close_reader();return
  if mode=="library":_close_library();return
  if is_instance_valid(activity) and activity.has_method("cancel"):activity.cancel();return
@@ -119,6 +124,7 @@ func show_menu()->void:
  if is_instance_valid(activity):return
  _clear_pause_hud()
  _clear_campaign_hud()
+ _dispose(guard_manual);guard_manual=null
  _dispose(day_intro);day_intro=null
  current_request+=1
  if is_instance_valid(active_loader):end_loading(active_loader)
@@ -126,6 +132,8 @@ func show_menu()->void:
  if is_instance_valid(table):
   if mode=="shift":_capture_shift()
   _dispose(table);table=null
+ # All scratch scene exit callbacks run before reinstating normal data.
+ _restore_technical_profile()
  _clear_menu();mode="menu";sound.set_menu(true)
  menu=load("res://scripts/nightshift/front_menu.gd").new()
  menu.configure(not shift.is_empty(),"Кошелёк $%d · Смен %d · День %d"%[money,completed,campaign_day])
@@ -135,6 +143,7 @@ func show_menu()->void:
  menu.start_requested.connect(start_shift)
  menu.new_game_requested.connect(start_new_game)
  menu.continue_requested.connect(continue_shift)
+ menu.test_day_requested.connect(start_test_day)
  menu.quit_requested.connect(func():save_local();get_tree().quit())
  if menu.has_signal("game_requested"):menu.game_requested.connect(open_activity)
  if menu.has_signal("settings_changed"):menu.settings_changed.connect(_settings_changed)
@@ -154,6 +163,44 @@ func start_shift()->void:
  if not shift.is_empty():CampaignLoan.withdraw(shift.night,inventory,card_games)
  shift={};chapter_pending=false;apartment_fixtures={}
  save_local();_show_apartment("evening")
+func start_test_day(day:int)->void:
+ if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity) or is_instance_valid(active_loader):return
+ if technical_day!=0 or Campaign.day(day)!=day:return
+ _finish_save_worker()
+ # Preserve original object identity, including an unfinished real shift,
+ # card sessions and the personal inventory. Don't clone through untrusted
+ # save decoding or revoke the normal loan when starting the test.
+ _technical_return={"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,
+  "shift":shift,"guard_stock":guard_stock,"card_games":card_games,"inventory":inventory,
+  "jigota_charge":jigota_charge,"jigota_previous_maze":jigota_previous_maze,"apartment_fixtures":apartment_fixtures,
+  "manual_bookmark":manual_bookmark,"kitchen_sim":kitchen_sim,"chapter_pending":chapter_pending,
+  "profile_id":profile_id,"saving_allowed":saving_allowed,"save_elapsed":save_elapsed,
+  "safe_repeat_serial":safe_repeat_serial,"safe_digits":safe_digits}
+ technical_day=day;saving_allowed=false
+ money=250;serial=day-1;completed=0;campaign_day=day;shift={};chapter_pending=false
+ guard_stock=GuardSupply.fresh();card_games=CardStore.fresh();inventory=Inventory.new()
+ jigota_charge=Charge.new();jigota_charge.refill();jigota_previous_maze="";apartment_fixtures={}
+ manual_bookmark=0;kitchen_sim=null;save_elapsed=0.;safe_repeat_serial=0;safe_digits=""
+ profile_id=Crypto.new().generate_random_bytes(16).hex_encode()
+ # Testing enters the selected day at the same real first guard frame as
+ # the normal apartment departure, complete with briefing, loan and intro.
+ _begin_campaign_shift()
+
+func _restore_technical_profile()->void:
+ if _technical_return.is_empty():return
+ var prior:=_technical_return
+ money=prior.money;serial=prior.serial;completed=prior.completed;campaign_day=prior.campaign_day
+ shift=prior.shift;guard_stock=prior.guard_stock;card_games=prior.card_games;inventory=prior.inventory
+ jigota_charge=prior.jigota_charge;jigota_previous_maze=prior.jigota_previous_maze;apartment_fixtures=prior.apartment_fixtures
+ manual_bookmark=prior.manual_bookmark;kitchen_sim=prior.kitchen_sim;chapter_pending=prior.chapter_pending
+ profile_id=prior.profile_id;save_elapsed=prior.save_elapsed;safe_repeat_serial=prior.safe_repeat_serial;safe_digits=prior.safe_digits
+ saving_allowed=prior.saving_allowed;technical_day=0;_technical_return={}
+
+func _return_to_front()->void:
+ var discard_test:=technical_day!=0
+ show_menu()
+ if not discard_test:save_local()
+
 func _show_apartment(phase:String)->void:
  _clear_pause_hud();_clear_campaign_hud();_clear_menu()
  _dispose(day_intro);day_intro=null
@@ -198,6 +245,9 @@ func _show_apartment(phase:String)->void:
 
 func _depart_apartment()->void:
  if mode!="apartment" or not is_instance_valid(home_room):return
+ _begin_campaign_shift()
+
+func _begin_campaign_shift()->void:
  serial+=1
  var seed:=randi_range(1,0x7ffffffe)
  shift=Night.create_shift(posmod(seed,10000),seed)
@@ -452,7 +502,7 @@ func _install_shift_huds()->void:
 func _install_pause_hud(owner:Control,apartment_mode:=false)->void:
  _clear_pause_hud()
  pause_hud=load("res://scripts/nightshift/pause_hud.gd").new()
- pause_hud.setup(owner,apartment_mode)
+ pause_hud.setup(owner,apartment_mode,technical_day)
  pause_hud.pause_requested.connect(_pause_shift)
  pause_hud.resume_requested.connect(_resume_shift)
  pause_hud.menu_requested.connect(_pause_to_menu)
@@ -469,9 +519,7 @@ func _pause_shift()->void:
    table.head_look.pointer=-2
    table.head_look.fire_pointer=-2
    if is_instance_valid(table.head_look.walk):table.head_look.walk.reset_input()
-  if table.card_spatial_pointer!=-2:
-   if is_instance_valid(table.card_game_host) and table.card_game_host.has_method("spatial_book_cancel"):table.card_game_host.spatial_book_cancel()
-   table.card_spatial_pointer=-2;table.card_spatial_dragged=false
+  table.cancel_tabletop_input()
  elif mode=="apartment" and is_instance_valid(home_room):
   if not home_room.is_visible_in_tree() or home_room.get("exiting")==true:return
   owner=home_room
@@ -502,7 +550,7 @@ func _resume_shift()->void:
 func _pause_to_menu()->void:
  if not is_instance_valid(pause_hud) or not get_tree().paused:return
  _resume_shift()
- show_menu();save_local()
+ _return_to_front()
 
 func _clear_pause_hud()->void:
  if not is_instance_valid(pause_hud):return
@@ -525,12 +573,13 @@ func _guard_action(command:String)->void:
   "exit_shift":
    if n[GuardPayroll.KEY].checkout!="receipt" or not table.can_leave_shift():return
    if not is_instance_valid(table.head_look.walk) or not table.head_look.walk.has_crossed_exit():return
+   if technical_day!=0:_return_to_front();return
    _capture_shift();_clear_pause_hud();_clear_campaign_hud()
    CampaignLoan.withdraw(shift.night,inventory,card_games)
    shift={};chapter_pending=false;_dispose(table);table=null;save_local();_show_apartment("dawn")
   "back":
    if table.close_guard_overlay():return
-   _capture_shift();show_menu();save_local()
+   _capture_shift();_return_to_front()
   "manual":_open_guard_manual()
 func _checkout()->void:
  var n:Dictionary=shift.night;var ledger:Dictionary=n[GuardPayroll.KEY]
@@ -632,12 +681,7 @@ func snapshot()->Dictionary:
 # pure Variant snapshot; the worker owns only immutable data and path strings.
 # At explicit checkpoints join the worker before writing the newest version.
 static func _write_save(path:String,data:Dictionary,serial_no:int)->bool:
- var temporary:=path+".%d.tmp"%serial_no
- var file:=FileAccess.open(temporary,FileAccess.WRITE)
- if file==null:return false
- file.store_var(data);file.flush();file=null
- if DirAccess.rename_absolute(temporary,path)==OK:return true
- DirAccess.remove_absolute(temporary);return false
+ return AtomicVariant.write(path,data,path+".%d.tmp"%serial_no)
 func _finish_save_worker()->void:
  if save_worker==null:return
  if save_worker.is_started():
@@ -645,7 +689,7 @@ func _finish_save_worker()->void:
   if success!=true:push_warning("Night Shift autosave did not complete")
  save_worker=null
 func _autosave()->void:
- if not saving_allowed:return
+ if not saving_allowed or technical_day!=0:return
  if save_worker!=null and save_worker.is_alive():return
  _finish_save_worker()
  if mode=="shift":_capture_shift()
@@ -656,15 +700,12 @@ func _autosave()->void:
   save_worker=null;push_warning("Night Shift autosave worker could not start")
 func save_local()->void:
  _finish_save_worker()
- if not saving_allowed:return
+ if not saving_allowed or technical_day!=0:return
  if mode=="shift":_capture_shift()
  save_serial+=1
  if not _write_save(save_path,snapshot(),save_serial):push_warning("Night Shift local save failed")
 func restore_local()->void:
- if not FileAccess.file_exists(save_path):return
- var file:=FileAccess.open(save_path,FileAccess.READ)
- if file==null or file.get_length()>16*1024*1024:return
- var data:Variant=file.get_var(false)
+ var data:Variant=AtomicVariant.read(save_path,16*1024*1024)
  if not data is Dictionary or data.get("schema")!=1:return
  var saved_profile:=str(data.get("profile_id",""))
  profile_id=saved_profile if saved_profile.length()==32 and saved_profile.is_valid_hex_number(false) else ""

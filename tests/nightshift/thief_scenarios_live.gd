@@ -61,14 +61,14 @@ func mount(route:int,scout:bool)->void:
   t.get_parent().queue_free();await frames(2)
  var chosen:=-1
  for seed in range(5000):
-  var fake:Dictionary=Night.create_shift(0,seed).night;fake.raids=[[32,12,10,0,1,-60,30],[980,13,9,1,1,20,-40]]
+  var fake:Dictionary=Night.create_shift(0,seed).night;fake.raids=[[32,12,10,0,1,-60,30],[760,13,9,1,1,20,-40]]
   var pick:int=scouts[posmod(hash([seed,0,"scout-route"]),scouts.size())] if scout else Group.route_choice(fake,0,25,ids)
   if pick==route:chosen=seed;break
  ck(chosen>=0,"reachable scenario seed")
  var hand:=Night.create_shift(0,chosen);n=hand.night
  n[Campaign.KEY]=Campaign.create(1)
- n.raids=[[980,13,9,1,1,20,-40]] if scout else [[32,12,10,0,1,-60,30],[980,13,9,1,1,20,-40]]
- n.radio={};n.chatter=[];n.raccoons=Raccoons.seed_state(chosen,2,1300.)
+ n.raids=[[760,13,9,1,1,20,-40]] if scout else [[32,12,10,0,1,-60,30],[760,13,9,1,1,20,-40]]
+ n.radio={};n.chatter=[];n.raccoons=Raccoons.seed_state(chosen,2,800.)
  var host:=HostContext.new();root.add_child(host);host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  t=Table.new();host.add_child(t);t.supply_stock=Stock.fresh();t.supply_stock.satiety=65.
  t.durak_wallet.assign([func():return 100,func(_delta):return true]);t.setup(hand,func(_action):pass,false)

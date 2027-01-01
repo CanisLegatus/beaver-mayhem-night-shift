@@ -1,4 +1,5 @@
 extends RefCounted
+const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Deterministic watch-clock infestation. All routes, times and remaining stock
 ## are saved with the current shift; neither card redeals nor reopening UI reroll.
 const Watch=preload("res://scripts/jobs/guard_night.gd")
@@ -15,7 +16,7 @@ const SERVICE_CLEAR_TIME:=10.
 const FLOOR:=.04
 const ITEMS:=["food","tea","coffee","ammo"]
 const PORTALS:=["front","left","right","rear"]
-const MAX_TIME:=Watch.SHIFT_DURATION+300. # night plus maximum service lead
+const MAX_TIME:=ShiftPolicy.PREVIOUS_PAID+300. # night plus maximum service lead
 const FRONT_APPROACH:=Vector3(-1.97,FLOOR,-4.88)
 const REAR_APPROACH:=Vector3(0.,FLOOR,-.45)
 const WINDOW_LEFT:=Vector3(-.43,1.30,-4.43)
@@ -327,7 +328,7 @@ static func _panic_prepare(a:Dictionary,now:float)->void:
   _path(a,[],"inside");a.next=now
  else:_panic_escape(a)
 
-static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.)->Dictionary:
+static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.,span:=ShiftPolicy.PREVIOUS_PAID)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(["guard-raccoons-v1",seed_value])
  var has_event:=rng.randi_range(0,99)<EVENT_CHANCE
@@ -335,6 +336,7 @@ static func seed_state(seed_value:int,forced_count:=0,forced_start:=-1.)->Dictio
  var count:=rng.randi_range(15,25) if mass else rng.randi_range(2,8)
  if forced_count>0:count=clampi(forced_count,2,MAX_CAST);has_event=true
  var start:=float(rng.randi_range(65,480))
+ start=float(ShiftPolicy.default_event_time(start,span))
  if forced_start>=0.:start=forced_start
  var rows:Array=[]
  if has_event:
@@ -408,7 +410,7 @@ static func valid(v:Variant)->bool:
 
 static func attach(n:Dictionary)->Dictionary:
  if not valid(n.get("raccoons")):
-  n.raccoons=seed_state(int(n.seed))
+  n.raccoons=seed_state(int(n.seed),0,-1.,Watch.duration(n))
   if n.has("campaign"):
    Director.ensure(n)
    if Director.is_directed(n,"raccoons"):

@@ -5,6 +5,7 @@ const DurakTray=preload("res://scripts/jobs/guard_durak_tray.gd")
 const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Radial=preload("res://scripts/jobs/guard_radial_hud.gd")
 const Tea=preload("res://scripts/jobs/guard_tea.gd")
+const ContextTargets=preload("res://scripts/systems/context_target_resolver.gd")
 const FPS=preload("res://scripts/systems/first_person_input.gd")
 const DEAD_ZONE:=FPS.LOOK_DEAD_ZONE
 const SENSITIVITY:=FPS.SEATED_LOOK
@@ -248,6 +249,7 @@ func _draw_virtual_prop()->void:
  if t.tea.phase=="sip":return
  if t.salt.aimed:t.salt.leave();refresh();return
  if t._checkin_required() or t.night.finished or t._guard_asleep() or t.coffee_discard_view:return
+ t._leave_legacy_tabletop()
  if t.minigame_interactive():
   # Park the current board/hand first. World draw keeps real chair and gaze.
   t.leave_minigame_focus()
@@ -389,37 +391,33 @@ func _door_face_score(leaf:Node3D,eye:Vector3,aim:Vector3,limit_x:float,limit_y:
  if point.x<-.12 or point.x>limit_x+.12 or point.y<-.12 or point.y>limit_y+.12:return INF
  return .24+depth*.025
 
+func _pick_reachable(key:String,point:Vector3,moving:bool,foot:Vector3,eye:Vector3)->bool:
+ if moving:
+  # These keys only enter the map after their exact per-target reach check.
+  if key=="door":
+   if not walk.near_door():return false
+  elif key not in ["chair","gate","front_door","window_left","window_right"] and not key.begins_with("breaker_"):
+   var delta:=point-foot
+   if delta.x*delta.x+delta.z*delta.z>1.16*1.16 or (point-eye).length_squared()>1.9*1.9:return false
+ # The table stays selectable when Zhuchka sits behind it or is in the yard.
+ return not (key=="dog_cards" and walk and walk.outdoor)
+
+func _pick_door_error(key:String,eye:Vector3,aim:Vector3)->float:
+ if key=="front_door" and is_instance_valid(t.cozy.portals):
+  return _door_face_score(t.cozy.portals.front_door,eye,aim,.78,2.06)
+ if key=="door" and is_instance_valid(t.supply) and is_instance_valid(t.supply.props) and is_instance_valid(t.supply.props.door):
+  return _door_face_score(t.supply.props.door,eye,aim,.75,1.90)
+ return INF
+
 func _pick_prop()->String:
  var eye:Vector3=t.camera.global_position
  var aim:Vector3=-t.camera.global_basis.z
- var best:=""
- var best_score:=1.0
- var targets:=_targets(true)
  var moving:bool=is_instance_valid(walk) and walk.active
  var foot:Vector3=walk.body.position if moving else Vector3.ZERO
- for key:String in targets:
-  var row:Array=targets[key]
-  var toward:Vector3=row[0]-eye
-  if moving:
-   # These keys only enter the map after their exact per-target reach
-   # check in _targets. Do not query their props again for every candidate.
-   if key=="door":
-    if not walk.near_door():continue
-   elif key not in ["chair","gate","front_door","window_left","window_right"] and not key.begins_with("breaker_"):
-    var delta:Vector3=row[0]-foot
-    if delta.x*delta.x+delta.z*delta.z>1.16*1.16 or toward.length_squared()>1.9*1.9:continue
-  var projected:=toward.dot(aim)
-  if projected<=.05:continue
-  # The table stays selectable when Zhuchka sits behind it or is in the yard.
-  if key=="dog_cards" and walk and walk.outdoor:continue
-  var err:=toward.cross(aim).length()/float(row[1])
-  if key=="front_door" and is_instance_valid(t.cozy.portals):
-   err=minf(err,_door_face_score(t.cozy.portals.front_door,eye,aim,.78,2.06))
-  elif key=="door" and is_instance_valid(t.supply) and is_instance_valid(t.supply.props) and is_instance_valid(t.supply.props.door):
-   err=minf(err,_door_face_score(t.supply.props.door,eye,aim,.75,1.90))
-  if err<best_score:
-   best=key;best_score=err
- return best
+ # The booth filters interior/exterior geometry in _targets and uses its
+ # established reach checks. It has no additional blocker ray at this seam.
+ return ContextTargets.choose(_targets(true),eye,aim,ContextTargets.Ranking.ANGULAR_ERROR,
+  0.,.05,INF,INF,_pick_reachable.bind(moving,foot,eye),_pick_door_error.bind(eye,aim))
 
 # Campaign calls share the real rotary phone with the original supply and
 # checkout calls. Never create an independent tap target or accept a remote call.
@@ -484,6 +482,7 @@ func _activate()->void:
  if tool in ["newspaper","handover"]:
   t.open_desk_periodical(tool);return
  if tool=="table_solo":t.open_table_kit("solo");return
+ if tool!="desk":t._leave_legacy_tabletop()
  if tool=="dog_cards":t.open_table_kit("multi");return
  if tool=="chair":
   if is_instance_valid(walk):walk.sit()
@@ -610,6 +609,7 @@ func refresh()->void:
  var supply_focus:bool=is_instance_valid(t.supply) and t.supply.open_now()
  var modal:bool=t.has_method("guard_overlay_open") and t.guard_overlay_open()
  var game_focus:bool=t.minigame_interactive()
+ var legacy_focus:bool=t.legacy_kit_ready() and t.is_at_table() and not looking and not t.salt.aimed and t.state.get("dealt",false) and not t.state.done and not t.solo_parked()
  var blocked:bool=t.coffee_view or t.coffee_discard_view or t.diagnostic_view or supply_focus or game_cards or modal
  var battle:bool=t.salt.aimed
  var moving:bool=is_instance_valid(walk) and walk.active
@@ -628,7 +628,7 @@ func refresh()->void:
  # The shared close-up nearly fills the screen with the felt. Keep both
  # direct actions in the right gutter, clear of the rightmost card and
  # the footer. Glancing away restores the ordinary full radial layout.
- var solo_closeup:bool=active and game_focus and t.minigame_focused() and not battle
+ var solo_closeup:bool=active and not battle and (legacy_focus and not blocked or game_focus and t.minigame_focused())
  Radial.position_circle(primary,t.hud_rect(Rect2(887,414,68,68) if solo_closeup else Radial.BATTLE_ACTION if battle else Radial.ACTION,1.,1.))
  Radial.position_circle(t.salt.toggle,t.hud_rect(Rect2(897,326,58,58) if solo_closeup else Radial.RIFLE,1.,1.))
  var dog_rect:=Rect2(897,240,58,58) if solo_closeup else Radial.DOG
@@ -727,6 +727,13 @@ func refresh()->void:
   if ringing and tool=="phone":caption="Снять трубку"
   if tool not in CHECKOUT_CONTEXT and not (tool=="phone" and ringing) and not breaker:
    tool="";caption=null
+ # The seated contextual action can point at a deck, phone, door, etc.
+ # Reserve the second action for standing; while standing these props retain
+ # their normal secondary actions (including picking up a physical kit).
+ if can_look and not moving and not battle and is_instance_valid(walk) and not walk.standing():
+  if caption==null:
+   tool="stand";caption="Встать";alternate=null
+  elif tool!="stand":alternate="Встать"
  primary.visible=not blocked and caption!=null and t.tea.phase!="sip"
  secondary.visible=not blocked and alternate!=null and t.tea.phase!="sip"
  if primary.visible:
@@ -740,7 +747,7 @@ func refresh()->void:
   if action_caption.text!=line:action_caption.text=line
  # Give the physical solo table the same direct exit controls as old FreeCell.
  # The radial button is not a request to discard/redeal; the deal remains on felt.
- if active and game_focus and not battle:
+ if active and (game_focus or legacy_focus and not blocked) and not battle:
   var leave_caption:String="К смене" if t.minigame_was_standing() else "Встать"
   tool="stand";primary.text=leave_caption;primary.tooltip_text=leave_caption
   primary.visible=true;primary.disabled=t.view_in_motion or t.tea.phase=="sip"

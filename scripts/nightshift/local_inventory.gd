@@ -1,5 +1,6 @@
 extends RefCounted
 const Books=preload("res://scripts/books/catalog.gd")
+const Item=preload("res://scripts/systems/physical_item.gd")
 const Store=preload("res://scripts/intellectual/shared/store.gd")
 const NEWSPAPER_PREFIX="ns.newspaper."
 const HANDOVER_PREFIX="ns.handover."
@@ -10,21 +11,19 @@ var intellectual_selected:=""
 var reading:Dictionary={}
 var card_kits:Dictionary={}
 var game_serial:=0
-const MULTI_GAMES=["shogi","dai_shogi","xiangqi","sprouts","domino"]
-const CARD_SIZE={"cards":104,"cards52":52,"cards36":36,"cards32":32}
+const CARD_SIZE=Item.DECK_SIZES
 const Registry=preload("res://scripts/intellectual/shared/registry.gd")
 static func compatible(game:String,table:String)->bool:
- if CARD_SIZE.has(game):return table=="multi" or (table=="solo" and int(CARD_SIZE[game])>=52)
- if table not in ["solo","multi"] or Registry.row(game).is_empty():return false
- return (table=="multi")== (game in MULTI_GAMES)
+ if Item.guard_anchor(table).is_empty():return false
+ if CARD_SIZE.has(game):return Item.deck_compatible(game,table)
+ return Registry.guard_table(game)==table
 func grant_game_kit(game:String,loan:=false,location:String="inventory")->String:
  if location not in ["inventory","company"]:return ""
  if CARD_SIZE.has(game):
   if card_kits.size()>=(256 if loan else 254):return ""
-  game_serial+=1
-  var id:="deck.%d"%game_serial
-  while card_kits.has(id):
-   game_serial+=1;id="deck.%d"%game_serial
+  var identity:=Item.allocate_id("deck",game_serial,card_kits)
+  game_serial=identity.serial
+  var id:String=identity.id
   card_kits[id]={"id":id,"game":game,"location":location,"anchor":"loan" if location=="company" else "","loan":loan,"deck_size":CARD_SIZE[game],"sessions":{}}
   return id
  if intellectual_games.instances.size()>=(256 if loan else 254):return ""
@@ -34,16 +33,15 @@ func grant_game_kit(game:String,loan:=false,location:String="inventory")->String
  return String(record.id)
 func game_kit(id:String)->Dictionary:
  return card_kits.get(id,intellectual_games.instances.get(id,{}))
+func _all_game_kits()->Array:return card_kits.values()+intellectual_games.instances.values()
 func game_kit_ids(game:String="")->Array:
  var result:Array=[]
- for r:Dictionary in card_kits.values()+intellectual_games.instances.values():
+ for r:Dictionary in _all_game_kits():
   if not r.has("exercise_key") and (game.is_empty() or r.game==game):result.append(r.id)
  return result
 func game_kit_at(table:String)->Dictionary:
- var anchor:="workbench" if table=="solo" else "multi"
- for r:Dictionary in card_kits.values()+intellectual_games.instances.values():
-  if not r.has("exercise_key") and r.location=="guard" and r.anchor==anchor:return r
- return {}
+ var anchor:=Item.guard_anchor(table)
+ return {} if anchor.is_empty() else Item.at(_all_game_kits(),Item.GUARD_LOCATION,anchor,true)
 func carried_game_kits(table:String)->Array:
  var result:Array=[]
  for id in game_kit_ids():
@@ -52,18 +50,15 @@ func carried_game_kits(table:String)->Array:
  return result
 func place_game_kit(id:String,table:String)->bool:
  var r:=game_kit(id)
- if table not in ["solo","multi"] or r.is_empty() or r.location!="inventory" or r.has("exercise_key") or not compatible(r.game,table) or not game_kit_at(table).is_empty():return false
- var anchor:="workbench" if table=="solo" else "multi"
- if card_kits.has(id):r.location="guard";r.anchor=anchor;return true
- return Store.move(intellectual_games,id,"guard",anchor)
+ if Item.guard_anchor(table).is_empty() or r.is_empty() or r.location!="inventory" or r.has("exercise_key") or not compatible(r.game,table):return false
+ return Item.move(r,_all_game_kits(),Item.GUARD_LOCATION,Item.guard_anchor(table),not card_kits.has(id))
 func take_game_kit(id:String)->bool:
  var r:=game_kit(id)
- if r.is_empty() or r.location not in ["guard","company"]:return false
- if card_kits.has(id):r.location="inventory";r.anchor="";return true
- return Store.move(intellectual_games,id,"inventory","")
+ if r.is_empty() or r.location not in [Item.GUARD_LOCATION,"company"]:return false
+ return Item.move(r,[],"inventory","",not card_kits.has(id))
 func revoke_game_kit(id:String)->bool:
  var r:=game_kit(id)
- if r.is_empty() or not bool(r.get("loan",false)):return false
+ if r.is_empty() or not Item.is_loan(r):return false
  if card_kits.has(id):return card_kits.erase(id)
  if intellectual_selected==id:intellectual_selected=""
  return intellectual_games.instances.erase(id)

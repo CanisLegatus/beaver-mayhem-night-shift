@@ -1,4 +1,5 @@
 extends Control
+const PhysicalItem=preload("res://scripts/systems/physical_item.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 signal durak_requested
 ## One authenticated, settled transition per game; consumed by the campaign root.
@@ -142,26 +143,25 @@ var card_spatial_leaf:Node3D
 var card_spatial_mat_nodes:Array[MeshInstance3D]=[]
 var card_spatial_mat_restore:Dictionary={}
 var card_spatial_physical_extent:=Vector2.ZERO
-var card_spatial_book_down_ms:=0
 var card_spatial_hidden:Array[Node3D]=[]
 var card_spatial_kind:=""
 var card_spatial_restore:Dictionary={}
-var card_spatial_press:Dictionary={}
 var card_spatial_page:=""
 var card_spatial_lens:=56.0
 var card_spatial_table_pose:=Transform3D.IDENTITY
 var card_spatial_read_pose:=Transform3D.IDENTITY
 var card_spatial_offset:=0.0
-var card_spatial_focused:=true
-var card_spatial_departed:=false
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
+var tabletop=Tabletop.new()
+var card_spatial_focused:bool:
+ get:return not tabletop.glancing
+var card_spatial_glance:Transform3D:
+ get:return tabletop.glance
 var card_spatial_home:=Transform3D.IDENTITY
-var card_spatial_glance:=Transform3D.IDENTITY
 var card_spatial_free_lens:=56.0
-var card_spatial_pointer:=-2
-var card_spatial_dragged:=false
-var card_spatial_last:=Vector2.ZERO
-var card_spatial_anchor:=Vector2.ZERO
-var card_spatial_resume_delay:=0.0
+var card_spatial_card_drag:Dictionary={}
+var legacy_tabletop_active:=false
+var _legacy_drag_from:=Vector2i(-1,-1)
 var deal_animation_left:=0.0
 var deal_card_order:=-1
 var checkout_ring_repeat:=0.0
@@ -459,6 +459,7 @@ func _close_desk_periodical(_page:int)->void:
  if is_instance_valid(card_book_board) and card_book_board.has_method("save_local"):card_book_board.save_local()
 
 func _make_guard_overlay(kind:String,at:Rect2,tint:Color)->void:
+ _leave_legacy_tabletop()
  guard_overlay=Panel.new();guard_overlay.name="Guard"+kind.capitalize()
  guard_overlay.mouse_filter=MOUSE_FILTER_STOP
  var style:=StyleBoxFlat.new();style.bg_color=Color("#172944")
@@ -573,15 +574,12 @@ func _after_guard_shift(dt:float)->void:
   if is_instance_valid(supply.props):supply.props.animate_action("phone_hangup")
   _show_guard_receipt()
 
+const SceneMeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
 func _mat(c:String,roughness:=.88)->StandardMaterial3D:
- var m:=StandardMaterial3D.new();m.albedo_color=Color(c);m.roughness=roughness
- return m
+ return SceneMeshFactory.material(Color(c),roughness)
 
 func _box(parent:Node3D,pos:Vector3,dims:Vector3,mat:Material)->MeshInstance3D:
- var n:=MeshInstance3D.new()
- var mesh:=BoxMesh.new();mesh.size=dims;n.mesh=mesh
- n.position=pos;n.material_override=mat;parent.add_child(n)
- return n
+ return SceneMeshFactory.box(parent,pos,dims,mat)
 
 # Keep the world at the display's true aspect. Only HUD controls retain their
 # original logical size; attach them to an edge or the optical centre.
@@ -927,7 +925,7 @@ func _add_card(card:int,location:int,row:int,pos:Vector3,animate:bool,gap:=-1.0)
  n.set_meta("dealt",true);n.show()
  var picked:=location==selected.x and row>=selected.y
  if keeper_card_stock:
-  n.set_surface_override_material(1,PrintedCard._selected if picked else null)
+  PrintedCard.set_selected(n,picked)
  else:n.material_override=card_mats.selected if picked else card_mats.card
  if not keeper_card_stock:
   var rank_label:Label3D=n.get_meta("rank_plate")
@@ -940,7 +938,7 @@ func _add_card(card:int,location:int,row:int,pos:Vector3,animate:bool,gap:=-1.0)
   else:
    rank_label.pixel_size=rank_scale
    rank_label.position.z=-.53
- positions.append({"location":location,"row":row,"pos":pos})
+ positions.append({"location":location,"row":row,"pos":pos,"card":card})
 
 func _redraw_cards(animate:bool)->void:
  positions.clear()
@@ -980,26 +978,26 @@ func _set_notice(text:String,tint:Color=PAPER)->void:
  notice.text=text;notice.add_theme_color_override("font_color",tint)
 
 func _pick(screen_at:Vector2)->Vector2i:
- var uv:=screen_at/table_hit.size*Vector2(viewport.size)
+ var uv:=Tabletop.viewport_pixel(screen_at,table_hit.size,Vector2(viewport.size))
  var origin:=camera.project_ray_origin(uv)
  var ray:=camera.project_ray_normal(uv)
- if not night.is_empty():origin=(origin-BOARD_ORIGIN)/BOARD_SCALE
+ var board_frame:=Transform3D.IDENTITY if night.is_empty() else Transform3D(Basis.from_scale(Vector3.ONE*BOARD_SCALE),BOARD_ORIGIN)
  var row:=Vector2i(-1,-1)
- var top:float=-INF
- # Use the lifted surface of each actual card. Flattening the hit ray to the
- # felt made rank strips near the front of a deep cascade hit the next card.
+ var nearest:=INF
+ # Use the actual moving card geometry, with the printed mesh's real top,
+ # not its cached target position or the lower felt plane.
  for tile:Dictionary in positions:
-  var center:Vector3=tile.pos
-  var surface:=center.y+.012
-  if surface<top:continue
-  var hit:=origin+ray*((surface-origin.y)/ray.y)
-  if absf(center.x-hit.x)>CARD_W*.515 or absf(center.z-hit.z)>CARD_D*.5+.002:continue
-  top=surface;row=Vector2i(tile.location,tile.row)
+  var node:MeshInstance3D=card_nodes.get(int(tile.get("card",-1)))
+  var center:Vector3=node.position if is_instance_valid(node) else tile.pos
+  var frame:=board_frame*Transform3D(Basis.IDENTITY,center)
+  var hit:Vector4=Tabletop.ray_plane(origin,ray,frame,.005 if keeper_card_stock else .012,Vector2(CARD_W*1.03,CARD_D+.004),1e-7)
+  if hit.w<nearest:
+   nearest=hit.w;row=Vector2i(tile.location,tile.row)
  if row.x>=0:return row
- var resting:=origin+ray*((SURFACE-origin.y)/ray.y)
  for i in range(16):
-  var at:Vector3=anchors[i]
-  if absf(at.x-resting.x)<CARD_W*.58 and absf(at.z-resting.z)<CARD_D*.51:return Vector2i(i,-1)
+  var frame:=board_frame*Transform3D(Basis.IDENTITY,anchors[i])
+  var hit:Vector4=Tabletop.ray_plane(origin,ray,frame,0.,Vector2(CARD_W*1.16,CARD_D*1.02),1e-7)
+  if is_finite(hit.w):return Vector2i(i,-1)
  return row
 
 func _table_input(event:InputEvent)->void:
@@ -1008,6 +1006,10 @@ func _table_input(event:InputEvent)->void:
   intellectual_venue.input(event);table_hit.accept_event();return
  if is_instance_valid(card_game_host):
   _cards_spatial_input(event);table_hit.accept_event();return
+ if legacy_tabletop_active and not guard_overlay_open() and is_at_table() and not salt.aimed and not _guard_asleep() and not night.finished:
+  if not view_in_motion:tabletop.route(event,_legacy_pointer_press,_legacy_pointer_drag,_legacy_pointer_release,_legacy_pointer_cancel,true,_legacy_resume_hit)
+  else:tabletop.cancel()
+  table_hit.accept_event();return
  if is_instance_valid(head_look) and head_look.input(event):table_hit.accept_event();return
  if checkin_waiting():
   if event is InputEventScreenTouch and event.pressed or event is InputEventMouseButton and event.pressed:_checkin_required()
@@ -1111,6 +1113,7 @@ func set_dog_view(enabled:bool,animate:=true)->void:
  _switch_guard_view("dog" if enabled else "desk",animate)
 
 func _switch_guard_view(view:String,animate:bool)->void:
+ _leave_legacy_tabletop()
  _close_durak()
  if night.is_empty() or (_guard_asleep() and animate) or (night.finished and animate):return
  if view!="supply" and is_instance_valid(head_look) and head_look.retract_peek(_switch_guard_view.bind(view,animate)):return
@@ -1373,6 +1376,7 @@ func _choose_guard_deal(level:int)->bool:
  _redraw_cards(true)
  deal_card_order=-1
  _set_notice(["Обычный расклад · 4 свободные ячейки.","Сложный расклад · 3 свободные ячейки.","Экспертный расклад · стопки только по масти."][level],GOLD)
+ _start_legacy_tabletop(false)
  _refresh_watch()
  return true
 
@@ -2258,7 +2262,7 @@ func _deck_on_table(kind:String)->int:
  return int(_table_kit(kind).get("deck_size",0))
 func _card_slot(kind:String)->String:
  var kit:=_table_kit(kind)
- return "guard:kit:%s:%s"%[String(kit.id),kind] if _deck_on_table(kind)>0 and not kit.is_empty() else "guard:"+kind
+ return PhysicalItem.guard_slot(kind,String(kit.id) if _deck_on_table(kind)>0 and not kit.is_empty() else "")
 func legacy_kit_ready()->bool:
  if night.is_empty() or _inventory()==null:return true
  var kit:=_table_kit("solo")
@@ -2272,8 +2276,8 @@ func _migrate_table_kits()->void:
  if inventory==null:return
  # Only old saved live deals imply ownership. Fresh shifts start with
  # undealt state and no fixture deck; the company delivers the mission kit.
- for kind in ["solo","multi"]:
-  var old:String="guard:"+kind
+ for kind in PhysicalItem.GUARD_TABLES:
+  var old:=PhysicalItem.guard_slot(kind)
   var legacy_live:bool=(kind=="solo" and state.get("dealt",false) and String(night.get("legacy_kit_id","")).is_empty()) or (kind=="multi" and night.get("durak_stake",{}).get("verdict","")=="live" and String(night.get("durak_kit_id","")).is_empty())
   if not card_games.slots.has(old) and not legacy_live:continue
   var kit:=_table_kit(kind)
@@ -2317,8 +2321,11 @@ func open_table_kit(kind:String)->void:
    if kind=="solo" and legacy_kit_ready():
     if is_at_table():
      if state.done or not state.get("dealt",true):_new_deal()
-     else:_refresh_watch()
-    elif is_instance_valid(head_look.walk) and head_look.walk.can_sit():head_look.walk.sit()
+     else:_start_legacy_tabletop(true)
+    elif is_instance_valid(head_look.walk) and head_look.walk.active and head_look.walk.can_sit():
+     head_look.walk.sit()
+     camera_tween.finished.connect(func():
+      if not guard_overlay_open() and is_at_table() and (state.done or not state.get("dealt",true)):_new_deal(),CONNECT_ONE_SHOT)
     return
    if kind=="multi" and _legacy_durak_ready() and (_has_live_deal() or night.get("durak_stake",{}).get("verdict","")=="live"):open_durak_from_stand();return
    open_card_games(kind);return
@@ -2513,6 +2520,7 @@ func _restore_parked_solo()->void:
 
 func _resume_parked_solo_from_chair()->void:
  if solo_parked() and not _desk_occupied_by_intellectual():open_card_games("solo")
+ elif legacy_kit_ready() and state.get("dealt",false) and not state.done and not guard_overlay_open():_start_legacy_tabletop(false)
 
 func _mount_multi_leaf()->void:
  if is_instance_valid(card_parked_multi_leaf):
@@ -2591,7 +2599,7 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
  _shared_surface_for(kind)
  card_spatial_kind=kind
  card_spatial_page=""
- card_spatial_focused=true;card_spatial_departed=false;card_spatial_pointer=-2;card_spatial_resume_delay=0.
+ tabletop.cancel()
  card_spatial_restore={"pose":camera.transform,"fov":camera.fov,"h_offset":camera.h_offset,"wanted":head_look.wanted,"looking":head_look.looking,"peeking":head_look.peeking}
  var held:bool=kind=="library" and (dog_view or (is_instance_valid(head_look.walk) and head_look.walk.active))
  var was_walking:bool=is_instance_valid(head_look.walk) and head_look.walk.active
@@ -2632,7 +2640,6 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
  card_spatial_physical_extent=extent
  if not held:
   card_spatial_home=durak_transform if kind=="multi" else table_transform
-  card_spatial_glance=card_spatial_home
   card_spatial_free_lens=58.0 if kind=="multi" else 56.0
   # The same chair supports two eye poses: natural world gaze and a short
   # forward lean above the felt. A slight tilt preserves the physical
@@ -2651,17 +2658,12 @@ func _mount_cards_spatial(kind:String)->Array[Vector2]:
   _set_guard_lens("dog" if kind=="multi" else "desk")
   var lens:=51.0
   card_spatial_lens=lens
-  if is_instance_valid(camera_tween):camera_tween.kill()
-  view_in_motion=true
-  head_look.looking=false
-  head_look.peeking=false
-  camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-  camera_tween.tween_property(camera,"transform",goal,.34)
-  camera_tween.parallel().tween_property(camera,"fov",lens,.34)
-  camera_tween.parallel().tween_property(camera,"h_offset",0.,.34)
-  camera_tween.tween_callback(func():
-   view_in_motion=false;head_look.wanted=camera.transform;head_look._angles(camera.basis)
-   _refresh_watch())
+  configure_tabletop()
+  tabletop.begin(card_spatial_home,card_spatial_free_lens,goal,lens,_card_focus_changed)
+  tabletop.reframe(goal,lens,.34)
+ else:
+  configure_tabletop()
+  tabletop.begin(camera.transform,camera.fov,camera.transform,camera.fov,_card_focus_changed)
  return [extent,book_extent]
 
 # The two authored wool meshes originally extend 6mm over the desk's
@@ -2701,16 +2703,11 @@ func _release_cards_spatial(park_solo:=false,park_multi:=false)->void:
  for n:Node3D in [card_spatial_book,card_spatial_leaf]:
   if is_instance_valid(n):n.hide();n.queue_free()
  card_spatial_book=null;card_spatial_leaf=null
- card_spatial_press.clear();card_spatial_pointer=-2;card_spatial_dragged=false
- if is_instance_valid(camera_tween):camera_tween.kill()
- view_in_motion=false
- camera.transform=card_spatial_restore.pose if card_spatial_focused else card_spatial_glance
- camera.fov=float(card_spatial_restore.fov) if card_spatial_focused else card_spatial_free_lens
- camera.h_offset=float(card_spatial_restore.h_offset)
- head_look.wanted=card_spatial_restore.wanted if card_spatial_focused else card_spatial_glance
- head_look.looking=bool(card_spatial_restore.looking) or not card_spatial_focused
- head_look.peeking=bool(card_spatial_restore.peeking) and card_spatial_focused
- head_look._angles(camera.basis)
+ tabletop.cancel();card_spatial_card_drag.clear()
+ var exit_state:Dictionary=tabletop.end(card_spatial_restore.pose,float(card_spatial_restore.fov),float(card_spatial_restore.h_offset))
+ head_look.wanted=exit_state.pose if bool(exit_state.away) else card_spatial_restore.wanted
+ head_look.looking=bool(card_spatial_restore.looking) or bool(exit_state.away)
+ head_look.peeking=bool(card_spatial_restore.peeking) and not bool(exit_state.away)
  if bool(card_spatial_restore.held) and is_instance_valid(head_look.walk):
   var walker=head_look.walk
   walker.suspended=false;walker.active=true
@@ -2720,30 +2717,108 @@ func _release_cards_spatial(park_solo:=false,park_multi:=false)->void:
   cards.show();_redraw_cards(false)
  _sync_parked_solo()
 
-# Smooth head movement, with a different threshold to enter and leave. A
-# return is allowed only after the player really looked away, so small card
-# swipes cannot accidentally steal the camera or snap back on release.
+# Common camera/gesture adapter shared by every mounted physical tabletop.
+func configure_tabletop()->void:
+ tabletop.configure(camera,func():return table_hit.size,func():return viewport.size,head_look.look_sensitivity,_tabletop_pose_changed,_tabletop_camera_move,_tabletop_stop_motion)
+
+func _tabletop_pose_changed(pose:Transform3D)->void:
+ head_look.wanted=pose;head_look._angles(pose.basis)
+
+func _tabletop_stop_motion()->void:
+ if is_instance_valid(camera_tween):camera_tween.kill()
+ view_in_motion=false
+
+func _tabletop_camera_move(pose:Transform3D,lens:float,seconds:float)->void:
+ _tabletop_stop_motion()
+ view_in_motion=true
+ head_look.looking=false;head_look.peeking=false
+ camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ camera_tween.tween_property(camera,"transform",pose,seconds)
+ camera_tween.parallel().tween_property(camera,"fov",lens,seconds)
+ camera_tween.parallel().tween_property(camera,"h_offset",0.,seconds)
+ camera_tween.tween_callback(func():
+  view_in_motion=false;_tabletop_pose_changed(camera.transform);_refresh_watch())
+
+func cancel_tabletop_input()->void:
+ if is_instance_valid(desk_reader):desk_reader.cancel_gesture()
+ if legacy_tabletop_active or minigame_interactive():tabletop.cancel_and_realign()
+ else:tabletop.cancel()
+
+func _start_legacy_tabletop(animate:bool)->void:
+ if night.is_empty() or not legacy_kit_ready() or not state.get("dealt",false) or not is_at_table() or guard_overlay_open() or state.done:return
+ configure_tabletop()
+ legacy_tabletop_active=true
+ var lens:=_legacy_table_fov()
+ tabletop.begin(table_transform,56.,table_transform,lens,_legacy_focus_changed)
+ head_look.looking=false;head_look.peeking=false
+ if animate and (not camera.transform.is_equal_approx(table_transform) or not is_equal_approx(camera.fov,lens)):tabletop.reframe(table_transform,lens)
+ else:
+  camera.fov=lens
+  _tabletop_pose_changed(camera.transform)
+ _refresh_watch()
+
+# Fit the complete possible legacy card footprint to the actual display.
+# Keep the world chair pose, center and native card geometry; only widen
+# the lens if the outer columns would otherwise occlude the right HUD.
+func _legacy_table_fov()->float:
+ var aspect:=float(viewport.size.x)/maxf(1.,viewport.size.y)
+ var half_safe_x:=maxf(.60,1.-146./maxf(1.,table_hit.size.x))
+ var half_safe_y:=maxf(.68,1.-112./maxf(1.,table_hit.size.y))
+ var needed:=tan(deg_to_rad(56.*.5))
+ var inverse:=table_transform.affine_inverse()
+ for x:float in [-4.62,4.62]:
+  for z:float in [-2.72,2.95]:
+   var p:=inverse*board_world(Vector3(x,.95,z))
+   var depth:=maxf(.03,-p.z)
+   needed=maxf(needed,maxf(absf(p.x)/(depth*aspect*half_safe_x),absf(p.y)/(depth*half_safe_y)))
+ return rad_to_deg(atan(needed))*2.
+
+func _leave_legacy_tabletop()->void:
+ if not legacy_tabletop_active:return
+ tabletop.cancel();legacy_tabletop_active=false;_legacy_pointer_cancel()
+
+func _legacy_focus_changed(focused:bool)->void:
+ head_look.looking=not focused
+ _refresh_watch()
+
+func _legacy_at(px:Vector2)->Vector2:
+ return px/Vector2(viewport.size)*table_hit.size
+
+func _legacy_pointer_press(px:Vector2)->bool:
+ _legacy_drag_from=_pick(_legacy_at(px))
+ return _legacy_drag_from.x>=0
+
+func _legacy_resume_hit(px:Vector2)->bool:
+ var plane:=Transform3D(Basis.IDENTITY,board_world(Vector3(0,SURFACE,.13)))
+ return tabletop.plane_hit(px,plane,Vector2(9.30,5.74)*BOARD_SCALE)
+
+func _legacy_pointer_drag(px:Vector2,_delta:Vector2)->bool:
+ return not Rules.selection(state,_legacy_drag_from.x,_legacy_drag_from.y).is_empty() and _legacy_resume_hit(px)
+
+func _legacy_pointer_release(px:Vector2,delta:Vector2,_duration:int,_claimed:bool)->void:
+ if delta.length()>=tabletop.DEAD_ZONE:
+  if not Rules.selection(state,_legacy_drag_from.x,_legacy_drag_from.y).is_empty():selected=_legacy_drag_from
+  else:return
+ _activate(_pick(_legacy_at(px)));_legacy_pointer_cancel()
+
+func _legacy_pointer_cancel()->void:_legacy_drag_from=Vector2i(-1,-1)
+
+func _card_focus_changed(focused:bool)->void:
+ if is_instance_valid(card_game_host):card_game_host.set_spatial_look(focused)
+ _refresh_watch()
+
 func _cards_spatial_step(dt:float)->void:
  var page:=String(card_game_host.get("_page"))
  if not view_in_motion and card_spatial_page!=page:
   card_spatial_page=page
   if page=="book" and is_instance_valid(card_spatial_book):cozy.mark_room(card_spatial_book)
-  card_spatial_focused=true;card_spatial_departed=false
+  tabletop.cancel()
   card_game_host.set_spatial_look(true)
   if not bool(card_spatial_restore.get("held",false)) and card_spatial_kind!="" and not (card_spatial_kind=="library" and dog_view):
-   var lens:=card_spatial_lens
-   if page=="book":lens=card_spatial_free_lens
+   var lens:=card_spatial_free_lens if page=="book" else card_spatial_lens
    var goal:=card_spatial_read_pose if page=="book" else card_spatial_table_pose
-   if camera_tween:camera_tween.kill()
-   view_in_motion=true
-   camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-   camera_tween.tween_property(camera,"transform",goal,.27)
-   camera_tween.parallel().tween_property(camera,"fov",lens,.27)
-   camera_tween.parallel().tween_property(camera,"h_offset",0.,.27)
-   camera_tween.tween_callback(func():
-    view_in_motion=false
-    head_look.wanted=camera.transform;head_look._angles(camera.basis)
-    _refresh_watch())
+   tabletop.begin(card_spatial_home,card_spatial_free_lens,goal,lens,_card_focus_changed)
+   tabletop.reframe(goal,lens)
  if page=="book" and is_instance_valid(card_spatial_book):
   var held_book=card_game_host.get("_physical_book")
   if is_instance_valid(held_book):
@@ -2752,95 +2827,36 @@ func _cards_spatial_step(dt:float)->void:
    var book_target:=Vector3(0.,0.,-.50) if held_book.is_inspecting() else Vector3(0.,-.015,-.44)
    if card_spatial_book.position.distance_to(book_target)>.0001:
     card_spatial_book.position=card_spatial_book.position.lerp(book_target,1.-exp(-dt*15.))
- if page!="game" or view_in_motion or _guard_asleep():return
- card_spatial_resume_delay=maxf(0.,card_spatial_resume_delay-dt)
- if not card_spatial_focused:
-  var target:=card_spatial_glance
-  camera.transform= camera.transform.interpolate_with(target,1.-exp(-dt*13.))
-  camera.fov=lerpf(camera.fov,card_spatial_free_lens,1.-exp(-dt*12.))
-  camera.h_offset=lerpf(camera.h_offset,0.,1.-exp(-dt*12.))
-  var facing:=target.basis.z.dot(card_spatial_home.basis.z)
-  if facing<cos(deg_to_rad(38.)):card_spatial_departed=true
-  if card_spatial_departed and facing>cos(deg_to_rad(26.)) and card_spatial_pointer==-2 and card_spatial_resume_delay<=0.:
-   card_spatial_focused=true
-   card_spatial_departed=false
-   view_in_motion=true
-   camera_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-   camera_tween.tween_property(camera,"transform",card_spatial_table_pose,.30)
-   camera_tween.parallel().tween_property(camera,"fov",card_spatial_lens,.30)
-   camera_tween.tween_callback(func():
-    view_in_motion=false
-    if is_instance_valid(card_game_host):card_game_host.set_spatial_look(true)
-    head_look.wanted=camera.transform;head_look._angles(camera.basis)
-    _refresh_watch())
- elif card_spatial_pointer==-2 and not camera.transform.is_equal_approx(card_spatial_table_pose):
-  camera.transform=camera.transform.interpolate_with(card_spatial_table_pose,1.-exp(-dt*13.))
-
-func _cards_spatial_drag(delta:Vector2)->void:
- if card_spatial_focused:
-  card_spatial_focused=false;card_spatial_departed=false
-  card_game_host.set_spatial_look(false)
-  card_spatial_glance=card_spatial_home
-  head_look._angles(card_spatial_glance.basis)
-  _refresh_watch()
- # Reuse the legacy seated sensitivity and clamp, not another controller.
- var gain:float=head_look.look_sensitivity()
- head_look.yaw=wrapf(head_look.yaw-delta.x*gain,-PI,PI)
- head_look.pitch=clampf(head_look.pitch-delta.y*gain,-1.30,1.10)
- card_spatial_glance.basis=Basis(Vector3.UP,head_look.yaw)*Basis(Vector3.RIGHT,head_look.pitch)
- head_look.wanted=card_spatial_glance
- card_spatial_resume_delay=.08
-
 func _cards_spatial_input(event:InputEvent)->void:
- if view_in_motion or _guard_asleep():return
- var id:=-2
- var at:=Vector2.ZERO
- var press:=false
- var drag:=false
- if event is InputEventScreenTouch:
-  id=event.index;at=event.position;press=event.pressed
-  if event.canceled:
-   if id==card_spatial_pointer:
-    if card_spatial_page=="book" and card_game_host.has_method("spatial_book_cancel"):card_game_host.spatial_book_cancel()
-    card_spatial_pointer=-2;card_spatial_dragged=false
-   return
- elif event is InputEventScreenDrag:
-  id=event.index;at=event.position;drag=true
- elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
-  id=-1;at=event.position;press=event.pressed
- elif event is InputEventMouseMotion and card_spatial_pointer==-1:
-  id=-1;at=event.position;drag=true
- else:return
- if press:
-  if card_spatial_pointer!=-2:return
-  card_spatial_pointer=id;card_spatial_anchor=at;card_spatial_last=at;card_spatial_dragged=false
-  if card_spatial_page=="book":
-   card_spatial_book_down_ms=Time.get_ticks_msec()
-   card_game_host.spatial_book_press(at/table_hit.size*Vector2(viewport.size))
-  return
- if card_spatial_pointer!=id:return
- if drag:
-  if card_spatial_page not in ["game","book"]:return
-  if card_spatial_dragged or at.distance_to(card_spatial_anchor)>=14.:
-   var delta:=at-(card_spatial_last if card_spatial_dragged else card_spatial_anchor)
-   card_spatial_dragged=true
-   if card_spatial_page=="book":
-    if card_game_host.has_method("spatial_book_drag"):card_game_host.spatial_book_drag(delta)
-   else:_cards_spatial_drag(delta)
-  card_spatial_last=at
-  return
- var traveled:=at.distance_to(card_spatial_anchor)
- if card_spatial_page=="game" and not card_spatial_dragged and traveled>=14.:
-  _cards_spatial_drag(at-card_spatial_anchor);card_spatial_dragged=true
+ if view_in_motion or _guard_asleep():
+  tabletop.cancel();return
  if card_spatial_page=="book":
-  # Classify once in the reader, based on the physical hit at gesture start.
-  # Long tap, normal tap, orbit and page swipe are mutually exclusive.
-  card_game_host.spatial_book_release(at-card_spatial_anchor,Time.get_ticks_msec()-card_spatial_book_down_ms,at/table_hit.size*Vector2(viewport.size))
- elif not card_spatial_dragged and traveled<14. and card_spatial_focused:
-  # Same TextureRect-to-live-viewport projection as original FreeCell.
-  card_game_host.spatial_click(at/table_hit.size*Vector2(viewport.size))
- card_spatial_pointer=-2;card_spatial_dragged=false
- # A short look gesture never crossed the departure cone: resume when it
- # ends, without demanding an extra swipe from someone trying to play cards.
- if not card_spatial_focused and not card_spatial_departed:
-  card_spatial_departed=true
+  tabletop.route(event,func(px:Vector2)->bool:
+   card_game_host.spatial_book_press(px);return true,
+   func(_px:Vector2,delta:Vector2)->bool:
+    # Book gestures retain logical pixel units, not renderer resolution.
+    card_game_host.spatial_book_drag(delta/Vector2(viewport.size)*table_hit.size);return true,
+   func(px:Vector2,delta:Vector2,duration:int,_claimed:bool):card_game_host.spatial_book_release(delta,duration,px),
+   func():if is_instance_valid(card_game_host):card_game_host.spatial_book_cancel(),false)
+  return
+ if card_spatial_page!="game":return
+ tabletop.route(event,_card_pointer_press,_card_pointer_drag,_card_pointer_release,_card_pointer_cancel,true,card_spatial_surface.table_contains_screen)
+
+func _card_pointer_press(px:Vector2)->bool:
+ card_spatial_card_drag.clear()
+ if not is_instance_valid(card_game_host.panel) or card_game_host.panel._busy:return false
+ if card_spatial_kind=="solo":card_spatial_card_drag=card_spatial_surface.drag_source(px)
+ return not card_spatial_surface.hit_screen(px).is_empty()
+
+func _card_pointer_drag(px:Vector2,_delta:Vector2)->bool:
+ return not card_spatial_card_drag.is_empty() and card_spatial_surface.table_contains_screen(px)
+
+func _card_pointer_release(px:Vector2,delta:Vector2,_duration:int,_claimed:bool)->void:
+ if delta.length()>=tabletop.DEAD_ZONE:
+  if not card_spatial_card_drag.is_empty():
+   if not card_spatial_surface.drag_to(card_spatial_card_drag,px) and card_spatial_surface.table_contains_screen(px):
+    card_spatial_surface.select_drag_source(card_spatial_card_drag)
+ else:card_game_host.spatial_click(px)
+ card_spatial_card_drag.clear()
+
+func _card_pointer_cancel()->void:card_spatial_card_drag.clear()

@@ -1,4 +1,8 @@
 extends Control
+const AtomicVariant=preload("res://scripts/systems/atomic_variant_file.gd")
+const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
+const FullFrame=preload("res://scripts/systems/full_frame.gd")
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
 const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 signal closed
 const S=preload("res://scripts/backgammon/session.gd")
@@ -28,7 +32,9 @@ var delay:=0.0
 var save_enabled:=true
 var save_path:=SAVE
 var animation_serial:=0
+var tabletop:=Tabletop.new()
 var touch_last:=-10000
+var focus_present:=true
 var layout:HBoxContainer
 var pending_new:=false
 var active:=false
@@ -58,11 +64,17 @@ func _ready()->void:
  var backdrop:=ColorRect.new();backdrop.color=Color("#172422");backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(backdrop)
  layout=HBoxContainer.new();layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);layout.add_theme_constant_override("separation",0);add_child(layout)
  surface=TextureRect.new();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;surface.stretch_mode=TextureRect.STRETCH_SCALE;surface.size_flags_horizontal=Control.SIZE_EXPAND_FILL;surface.mouse_filter=Control.MOUSE_FILTER_STOP;layout.add_child(surface)
- sub=SubViewport.new();sub.own_world_3d=true;sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS;sub.size=Vector2i(720,540);sub.msaa_3d=Viewport.MSAA_2X;add_child(sub)
+ sub=SubViewport.new();sub.own_world_3d=true;sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS;sub.msaa_3d=Viewport.MSAA_2X;add_child(sub)
  stage=Stage.new();sub.add_child(stage);stage.build();surface.texture=sub.get_texture()
- surface.gui_input.connect(_board_input);surface.resized.connect(_resize_surface)
+ tabletop.configure_projection(func():return surface.size,func():return sub.size)
+ surface.gui_input.connect(_board_input);sub.size_changed.connect(_resize_surface)
+ SceneResolution.watch(surface,sub,false,Viewport.MSAA_2X)
  var side:=PanelContainer.new();side.custom_minimum_size=Vector2(214,0);side.add_theme_stylebox_override("panel",_style(Color("#202e2a"),Color("#5a6858")));layout.add_child(side)
- var column:=VBoxContainer.new();column.add_theme_constant_override("separation",7);side.add_child(column)
+ var panel_column:=VBoxContainer.new();panel_column.add_theme_constant_override("separation",7);side.add_child(panel_column)
+ # Keep the existing touch sizes at short phone aspect ratios. The actions
+ # may scroll, but leaving the physical table must always remain available.
+ var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;panel_column.add_child(scroll)
+ var column:=VBoxContainer.new();column.add_theme_constant_override("separation",7);column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(column)
  var title:=_label("КОРОТКИЕ НАРДЫ",21);column.add_child(title)
  status=_label("",16);status.custom_minimum_size.y=54;column.add_child(status)
  score=_label("",15);column.add_child(score)
@@ -73,29 +85,33 @@ func _ready()->void:
  var tip:=_label("Коснитесь своей шашки, затем подсвеченной цели.",13);column.add_child(tip)
  column.add_child(_button("Правила",_show_help))
  new_button=_button("Новая партия",_new_game);column.add_child(new_button)
- var spring:=Control.new();spring.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(spring)
- column.add_child(_button("В меню",_close))
+ panel_column.add_child(_button("В меню",_close))
+ FullFrame.mount_ui(self,[layout],false)
  audio=AudioStreamPlayer.new();audio.volume_db=-18.0;add_child(audio)
  active=true
  _refresh();_resize_surface.call_deferred()
 
 func _resize_surface()->void:
- if not is_instance_valid(surface) or surface.size.x<1 or surface.size.y<1:return
- # Render matching physical canvas scale on Android and desktop, not a 3D image mockup.
- var factor:=surface.get_global_transform_with_canvas().get_scale()
- sub.size=Vector2i(maxf(32,surface.size.x*factor.x),maxf(32,surface.size.y*factor.y))
+ if not is_instance_valid(stage) or not is_instance_valid(sub):return
+ # Shared native/adaptive renderer owns viewport pixels; camera only fits
+ # the actual rendered aspect after its size changes.
  stage.fit(Vector2(sub.size))
 func _board_input(event:InputEvent)->void:
- var point:Vector2
- if event is InputEventScreenTouch and event.pressed:
-  touch_last=Time.get_ticks_msec();point=event.position
- elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-  if Time.get_ticks_msec()-touch_last<300:return
-  point=event.position
- else:return
- if surface.size.x<=0 or surface.size.y<=0:return
- var idx:int=stage.pick_at(point/surface.size*Vector2(sub.size))
- _tap_point(idx);surface.accept_event()
+ if not active or not focus_present:
+  tabletop.cancel();return
+ if event is InputEventScreenTouch and event.pressed:touch_last=Time.get_ticks_msec()
+ if event is InputEventMouseButton and event.pressed and Time.get_ticks_msec()-touch_last<300:return
+ tabletop.route(event,func(px:Vector2)->bool:
+  if surface.size.x>0. and surface.size.y>0.:_tap_point(stage.pick_at(px))
+  return true,
+  func(_px:Vector2,_delta:Vector2)->bool:return true,
+  func(_px:Vector2,_delta:Vector2,_duration:int,_claimed:bool):pass,
+  func():pass,false)
+ if event is InputEventScreenTouch or event is InputEventScreenDrag or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION):surface.accept_event()
+
+func set_focused(value:bool)->void:
+ focus_present=value
+ if not value:tabletop.cancel()
 
 func _tap_point(idx:int)->void:
  if not active or session.victor!=0 or session.player!=R.HUMAN or delay>0 or legal.is_empty():return
@@ -193,19 +209,17 @@ func _show_help()->void:
  col.add_child(_button("Продолжить",_show_help))
 func _save()->void:
  if not save_enabled:return
- var f:=FileAccess.open(save_path+".tmp",FileAccess.WRITE)
- if f==null:return
- f.store_var(session.data());f.flush();f=null
- if DirAccess.rename_absolute(save_path+".tmp",save_path)!=OK:DirAccess.remove_absolute(save_path+".tmp")
+ AtomicVariant.write(save_path,session.data(),save_path+".tmp")
 func _restore()->void:
- if not save_enabled or not FileAccess.file_exists(save_path):return
- var f:=FileAccess.open(save_path,FileAccess.READ)
- if f!=null:session.restore(f.get_var(false))
+ if not save_enabled:return
+ session.restore(AtomicVariant.read(save_path))
 func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:tabletop.cancel()
  if what==NOTIFICATION_APPLICATION_PAUSED and active:_save()
 func _exit_tree()->void:
  if is_instance_valid(audio):audio.stop();audio.stream=null
 func _close()->void:
+ tabletop.cancel()
  if not active:return
  active=false;_save()
  if is_instance_valid(audio):audio.stop();audio.stream=null
@@ -217,4 +231,5 @@ func _unhandled_key_input(event:InputEvent)->void:
   get_viewport().set_input_as_handled()
 
 # Common public leisure-room lifecycle used by the standalone title host.
-func cancel()->void:_close()
+func cancel()->void:
+ tabletop.cancel();_close()

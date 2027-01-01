@@ -10,7 +10,7 @@ func ck(ok:bool,label:String)->void:
 func _initialize()->void:_test.call_deferred()
 func fixture(seed:int,scout:bool)->Dictionary:
  var n:Dictionary=Night.create_shift(0,seed).night;n.checkin.phase="active";n.campaign={}
- n.raids=[] if scout else [[32,12,10,0,1,-60,30],[980,13,9,1,1,20,-40]]
+ n.raids=[] if scout else [[32,12,10,0,1,-60,30],[760,13,9,1,1,20,-40]]
  n.radio={};Group.attach(n);n.thief_group.scout_plan=[32] if scout else []
  return n
 func step(n:Dictionary,yard:Node3D,cast:Node3D,dt:float,outdoors:=false)->void:

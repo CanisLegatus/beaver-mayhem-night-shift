@@ -1,4 +1,5 @@
 extends Node3D
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 ## Physical bench: chamfered components, brass sockets, wired nets and paper tape.
 ## Clicks/touches always become checked provider actions; this presentation
 ## neither owns the simulation clock nor calculates a CPU result.
@@ -683,11 +684,8 @@ func _choose_pin(pin:String,out:bool)->void:
  last_panel=""
 func _project(px:Vector2)->Vector2:
  if not is_instance_valid(camera):return Vector2(-1,-1)
- var from=to_local(camera.project_ray_origin(px));var other=to_local(camera.project_ray_origin(px)+camera.project_ray_normal(px)*20.)
- var delta=other-from
- if absf(delta.y)<.000001:return Vector2(-1,-1)
- var t=(.041-from.y)/delta.y
- return _uv(from+t*delta) if t>=0. else Vector2(-1,-1)
+ var point=Picking.plane_point(camera,px,global_transform,.041,Vector2(INF,INF),.000001/20.)
+ return _uv(point) if point!=null else Vector2(-1,-1)
 func _hit(p:Vector2)->Dictionary:
  for h in panel_hits:
   if h.rect.has_point(p):return h

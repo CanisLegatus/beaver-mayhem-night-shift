@@ -5,6 +5,7 @@ const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const FullFrame=preload("res://scripts/systems/full_frame.gd")
 signal closed
 const Rules=preload("res://scripts/twenty_one/rules.gd")
+const Terms=preload("res://scripts/chess/table_terms.gd")
 const Stage=preload("res://scripts/twenty_one/stage.gd")
 const Rift=preload("res://scripts/jigota/rift.gdshader")
 const GOLD=Color("#e8c58f")
@@ -272,9 +273,7 @@ func stand()->void:
 func _settle(value:String,reason:="")->void:
  if held<=0:return
  var amount:=held
- held=0
- if value=="win":game.money+=amount*2
- elif value in ["draw","void"]:game.money+=amount
+ Terms.settle_held(self,&"held",game,value)
  result=value;phase="done"
  var display:=""
  match value:

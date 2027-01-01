@@ -1,4 +1,5 @@
 extends Node3D
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 ## Physical handheld puzzle surface. Public state only, all modifications
 ## are requested from the exact rules provider. Drag outside model or on an
 ## unoccupied frame rotates the entire object, never changes the puzzle.
@@ -419,21 +420,18 @@ func show_view(v:Dictionary,animate:=false):
 func _pick(px:Vector2)->Dictionary:
 	if not is_instance_valid(camera):return {}
 	var near:=INF;var result={}
+	var origin:=camera.project_ray_origin(px);var ray:=camera.project_ray_normal(px)
 	for node:MeshInstance3D in parts.values():
-		var aabb:=node.get_aabb()
-		var local_from:=node.to_local(camera.project_ray_origin(px))
-		var local_dir:=node.global_basis.inverse()*camera.project_ray_normal(px)
-		var hit:Variant=aabb.intersects_ray(local_from,local_dir)
-		if hit==null:continue
-		var world:=node.to_global(hit);var distance:=camera.global_position.distance_squared_to(world)
+		var world=Picking.ray_aabb(origin,ray,node.global_transform,node.get_aabb())
+		if world==null:continue
+		var distance:=camera.global_position.distance_squared_to(world)
 		if distance>=near:continue
 		near=distance;result=node.get_meta("pick",{}).duplicate();result["point"]=holder.to_local(world)
 	return result
 func _hit_timer(px:Vector2)->bool:
 	if not is_instance_valid(_status_plate) or not is_instance_valid(camera):return false
-	var origin:=_status_plate.to_local(camera.project_ray_origin(px))
-	var direction:=_status_plate.global_basis.inverse()*camera.project_ray_normal(px)
-	return _status_plate.get_aabb().intersects_ray(origin,direction)!=null
+	return Picking.ray_aabb(camera.project_ray_origin(px),camera.project_ray_normal(px),_status_plate.global_transform,_status_plate.get_aabb())!=null
+
 func pointer_press(px:Vector2)->bool:
 	if not is_instance_valid(holder) or shown.is_empty():return false
 	pressed=true;press_px=px;last_px=px;_timer_pressed=_hit_timer(px);picked=_pick(px) if not _timer_pressed else {};orbit_only=picked.is_empty() and not _timer_pressed

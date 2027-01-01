@@ -22,7 +22,7 @@ func _initialize()->void:
   var visitors:=plan.size()+radio_people
   ck(Watch.valid(n),"new paid save valid")
   ck(visitors==budget.total and radio_people==budget.radio,"shared exact visitor budget")
-  ck(visitors>=[3,8,14,20][profile] and visitors<=[6,12,18,24][profile],"hidden intensity range")
+  ck(visitors>=[2,5,8,12][profile] and visitors<=[4,7,11,14][profile],"hidden intensity range")
   ck(plan==Watch.build_plan(seed_value,true),"seeded plan stable")
   counts[visitors]=int(counts.get(visitors,0))+1
   total_people+=visitors
@@ -54,8 +54,8 @@ func _initialize()->void:
   ck(guarded.finished and guarded.lost==mini(plan.size(),Watch.LOT) and Watch.valid(guarded,true),"presence delays but never discards scheduled visitors")
  for i in 4:
   ck(absf(float(profiles[i])/10000.-[.30,.50,.17,.03][i])<.025,"intensity frequency")
- ck(total_people/10000.>9. and total_people/10000.<11.,"mean visitors near ten, same per-minute intensity")
- ck(radio_count>=1000 and radio_count<=2300 and wave_sizes.size()==4,"rare radio events with all four sizes")
+ ck(total_people/10000.>5.2 and total_people/10000.<6.3,"mean visitors near six, same per-minute intensity")
+ ck(radio_count>=1000 and radio_count<=2300 and wave_sizes.size()==3,"rare radio events with all three sizes")
  ck(Chatter.EXCHANGES.size()==30,"thirty fictional exchanges")
  var dialog:Dictionary=Watch.create_shift(0,0).night
  dialog.chatter=[[100,0,false]]

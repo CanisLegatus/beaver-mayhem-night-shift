@@ -20,6 +20,12 @@ func touch(p:Vector2,pressed:bool,id:=5)->void:
  var ev:=InputEventScreenTouch.new()
  ev.position=p;ev.index=id;ev.pressed=pressed
  Input.parse_input_event(ev)
+func cancel_touch(p:Vector2,id:=5)->void:
+ touch(p,true,id);Input.flush_buffered_events()
+ var ev:=InputEventScreenTouch.new()
+ ev.position=p;ev.index=id;ev.pressed=false;ev.canceled=true
+ Input.parse_input_event(ev);Input.flush_buffered_events()
+ await wait_frames(2)
 func gesture(from:Vector2,to:Vector2,id:=5)->void:
  touch(from,true,id);Input.flush_buffered_events()
  if from.is_equal_approx(to):
@@ -74,6 +80,8 @@ func _test()->void:
  var book=r.book
  var closed:=cover_point(book,r.camera,r.get_global_rect())
  await snap("01-lore-closed-20x9")
+ await cancel_touch(closed)
+ if not ck(book.is_inspecting() and not book.is_transitioning() and r._book_gesture.pointer==-2,"canceled real touch never opens lore reader"):return
  await gesture(closed,closed);await create_timer(.9).timeout
  if not ck(book.is_fullscreen() and not book.is_inspecting(),"real closed cover tap opens lore fullscreen"):return
  if not ck(book._fullscreen.surface.size.is_equal_approx(root.get_visible_rect().size),"fullscreen overlay fills useful canvas"):return
@@ -81,6 +89,9 @@ func _test()->void:
  var projected_w:float=ext.x/(book._fullscreen.camera.size*float(root.size.x)/root.size.y)
  if not ck(projected_h>.88 and projected_w>.79,"20:9 readable spread fills both axes"):return
  await snap("02-lore-open-20x9")
+ var cancel_page:int=book.page_index
+ await cancel_touch(Vector2(root.size)*Vector2(.76,.49))
+ if not ck(book.page_index==cancel_page and not book.is_transitioning() and book._fullscreen._book_gesture.pointer==-2,"canceled real fullscreen touch never turns page"):return
  if not await spread_turn(book,"03-lore-20x9"):return
  var mark_key:String=book._mark_key(book.page_index-book.page_index%2+1)
  await gesture(page_point(book,.96,.976),page_point(book,.96,.976));await wait_frames()
@@ -158,7 +169,13 @@ func _test()->void:
  var borrow=host._physical_book
  if not ck(is_instance_valid(borrow) and not game.book_owned("freecell"),"unowned physical manual available for long hold"):return
  var borrow_at:=cover_point(borrow,table.camera,table.table_hit.get_global_rect())
- touch(borrow_at,true,7);Input.flush_buffered_events();await create_timer(.85).timeout
+ touch(borrow_at,true,7);Input.flush_buffered_events()
+ # Input ownership intentionally measures monotonic wall time, not simulation
+ # delta. --fixed-fps can advance a .85s SceneTree timer in ~114 real ms;
+ # keep delivering ordinary frames while the physical finger remains held.
+ var hold_until:=Time.get_ticks_msec()+850
+ while Time.get_ticks_msec()<hold_until:await process_frame
+ if not ck(table.tabletop.pointer==7 and Time.get_ticks_msec()-table.tabletop.started>=850,"actual monotonic hold duration and same pointer"):return
  touch(borrow_at,false,7);Input.flush_buffered_events();await create_timer(.7).timeout
  if not ck(game.book_owned("freecell") and host._page=="game" and not is_instance_valid(host._physical_book) and not root.has_meta("nightshift_book_fullscreen") and host.session.data.state==before.state,"actual long hold takes book and restores the same party"):return
  game.show_menu();await wait_frames(8)

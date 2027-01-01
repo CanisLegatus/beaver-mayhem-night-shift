@@ -8,6 +8,7 @@ static var _cache: Dictionary = {}
 static var _print: StandardMaterial3D
 static var _edge: StandardMaterial3D
 static var _selected: StandardMaterial3D
+static var _selection_mesh: ArrayMesh
 var card_id: int = -1
 var display_id: int = -1
 var down: bool = true
@@ -22,6 +23,7 @@ static func make(id: int, display: int, face_down: bool) -> Node3D:
 static func warm() -> void:
 	# Call in the host preloading phase; no first-use mesh building during the shift.
 	_init_materials()
+	_selection_ring()
 	for i in range(53):
 		_mesh(i)
 
@@ -40,8 +42,42 @@ func bind(id: int, display: int, face_down: bool) -> void:
 func highlight(value:bool) -> void:
 	is_highlighted=value
 	if is_instance_valid(_face):
-		# Subtle dark gold bevel only; never hide a printed face.
-		_face.set_surface_override_material(1,_selected if value else null)
+		set_selected(_face,value)
+
+## A warm gold printed-edge ribbon lies flush on the face, rather than only
+## coloring the sub-pixel bevel. It never covers the corner rank or suit.
+## Pooled and prewarmed; the ring has no shadow and is visible in darkness.
+static func set_selected(face:MeshInstance3D,value:bool)->void:
+	face.set_surface_override_material(1,_selected if value else null)
+	var ribbon:=face.get_node_or_null("SelectionRibbon") as MeshInstance3D
+	if not is_instance_valid(ribbon):
+		if not value:return
+		ribbon=MeshInstance3D.new()
+		ribbon.name="SelectionRibbon"
+		ribbon.mesh=_selection_ring()
+		ribbon.layers=face.layers
+		ribbon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		face.add_child(ribbon)
+	ribbon.visible=value
+
+static func _selection_ring()->ArrayMesh:
+	if _selection_mesh!=null:return _selection_mesh
+	_init_materials()
+	var mat:=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=Color("#ffce64")
+	var outer:=_ring(.001,.006)
+	var inner:=_ring(.027,.006)
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in outer.size():
+		var j:=(i+1)%outer.size()
+		_triangle(st,outer[i],outer[j],inner[j],Vector3.UP)
+		_triangle(st,outer[i],inner[j],inner[i],Vector3.UP)
+	st.index()
+	_selection_mesh=st.commit()
+	_selection_mesh.surface_set_material(0,mat)
+	return _selection_mesh
 
 static func _init_materials() -> void:
 	if _print != null: return

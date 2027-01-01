@@ -6,19 +6,15 @@ signal engine_ready(identity:String)
 signal answered(tag:String,action:Dictionary,diagnostic:Dictionary)
 signal failed(tag:String,reason:String)
 const AndroidNativeEngine=preload("res://scripts/systems/android_native_engine.gd")
-const MAX_READ:=32768
+const NativePipe=preload("res://scripts/systems/native_engine_pipe.gd")
 const START_TIMEOUT:=16000
 const MAX_BUFFER:=65536
 const SUPPORTED=["shogi","xiangqi"]
 var _game:=""
 var _flavor:=""
 var _identity:=""
-var _pid:=-1
-var _io:FileAccess
-var _stderr:FileAccess
-var _buffer:=PackedByteArray()
+var _transport:=NativePipe.new()
 var _errors:=""
-var _deadline:=0
 var _phase:="closed"
 var _pending:Dictionary={}
 var _parsed:Dictionary={}
@@ -130,16 +126,15 @@ func _start(game:String,net_path:String)->bool:
 		if binary.is_empty():binary=_binary("fairy_stockfish")
 		if _flavor=="fairy_stockfish":_net=""
 	if binary.is_empty():return false
-	var child:=OS.execute_with_pipe(binary,[],false)
-	if child.is_empty():return false
-	_pid=int(child.pid);_io=child.stdio;_stderr=child.stderr
-	_game=game;_phase="hello";_deadline=Time.get_ticks_msec()+START_TIMEOUT
+	if not _transport.launch(binary):return false
+	_game=game;_phase="hello";_transport.arm_timeout(START_TIMEOUT)
 	set_process(true)
-	return _send("usi" if game=="shogi" else "uci")
+	if _send("usi" if game=="shogi" else "uci"):return true
+	stop()
+	return false
 
 func _send(command:String)->bool:
-	if _io==null:return false
-	return _io.store_buffer((command+"\n").to_utf8_buffer())
+	return _transport.send(command)
 
 func _configure()->void:
 	var commands:Array[String]=[]
@@ -152,7 +147,7 @@ func _configure()->void:
 		commands.append("setoption name Use NNUE value false")
 	elif _flavor=="pikafish":commands.append("setoption name EvalFile value "+_net)
 	commands.append("isready")
-	_phase="ready";_deadline=Time.get_ticks_msec()+START_TIMEOUT
+	_phase="ready";_transport.arm_timeout(START_TIMEOUT)
 	if not _send("\n".join(commands)):_fail("Ошибка конфигурации")
 
 func _search()->void:
@@ -161,29 +156,21 @@ func _search()->void:
 	var position:="position sfen "+sfen(v) if _game=="shogi" else "position fen "+fen(v)
 	# Known history can be encoded in future requests from startpos; current
 	# snapshot is exact and own adjudicator controls all repetition endings.
-	_phase="search";_deadline=Time.get_ticks_msec()+int(_pending.time)+7000
+	_phase="search";_transport.arm_timeout(int(_pending.time)+7000)
 	_parsed={}
 	if not _send(position+"\ngo movetime "+str(_pending.time)):_fail("Ошибка запуска поиска")
 
-func _read(stream:FileAccess)->PackedByteArray:
-	if stream==null:return PackedByteArray()
-	var n:=mini(MAX_READ,stream.get_length())
-	return stream.get_buffer(n) if n>0 else PackedByteArray()
-
 func _process(_delta:float)->void:
-	if _pid<0:return
-	_errors=(_errors+_read(_stderr).get_string_from_utf8()).right(1024)
-	_buffer.append_array(_read(_io))
-	var i:=0
-	while i<_buffer.size():
-		if _buffer[i]!=10:i+=1;continue
-		var line:=_buffer.slice(0,i).get_string_from_utf8().strip_edges()
-		_buffer=_buffer.slice(i+1);i=0
+	if _transport.pid<0:return
+	_errors=(_errors+_transport.read_stderr().get_string_from_utf8()).right(1024)
+	var received:=_transport.receive()
+	var source_revision:=_transport.revision
+	for line in (_transport.take_lines() if received else []):
 		_line(line)
-		if _pid<0:return
-	if _buffer.size()>MAX_BUFFER:_fail("Слишком длинный ответ движка")
-	elif not OS.is_process_running(_pid):_fail("Движок завершился: "+_errors)
-	elif _deadline>0 and Time.get_ticks_msec()>=_deadline:_fail("Движок не ответил вовремя")
+		if source_revision!=_transport.revision:return
+	if _transport.pending.size()>MAX_BUFFER:_fail("Слишком длинный ответ движка")
+	elif not _transport.alive():_fail("Движок завершился: "+_errors)
+	elif _transport.expired():_fail("Движок не ответил вовремя")
 
 func _line(line:String)->void:
 	if line.begins_with("id name "):_identity=line.substr(8)
@@ -192,7 +179,11 @@ func _line(line:String)->void:
 		if cut>12:_option_names[line.substr(12,cut-12)]=true
 	if _phase=="hello" and line in ["usiok","uciok"]:_configure();return
 	if _phase=="ready" and line=="readyok":
-		_phase="idle";_deadline=0;engine_ready.emit(_identity);_search();return
+		_phase="idle";_transport.clear_timeout()
+		var source_revision:=_transport.revision
+		engine_ready.emit(_identity)
+		if source_revision==_transport.revision:_search()
+		return
 	if _phase!="search":return
 	if line.begins_with("info "):
 		var words:=line.split(" ",false)
@@ -214,7 +205,7 @@ func _line(line:String)->void:
 			for candidate in v.actions:
 				if candidate.id=="declare_impasse":action=candidate;break
 		if action.is_empty():_fail("Неподтверждённый локальными правилами ход: "+words[1]);return
-		_pending.clear();_phase="idle";_deadline=0
+		_pending.clear();_phase="idle";_transport.clear_timeout()
 		_parsed["engine"]=_identity
 		answered.emit(tag,action,_parsed.duplicate(true))
 
@@ -224,11 +215,7 @@ func _fail(reason:String)->void:
 
 func stop()->void:
 	set_process(false)
-	if _pid>0 and OS.is_process_running(_pid):OS.kill(_pid)
-	_pid=-1
-	if _io!=null:_io.close()
-	if _stderr!=null:_stderr.close()
-	_io=null;_stderr=null;_buffer.clear();_pending.clear();_option_names.clear()
-	_deadline=0;_phase="closed";_game="";_errors="";_identity=""
+	_transport.stop();_pending.clear();_option_names.clear()
+	_phase="closed";_game="";_errors="";_identity=""
 
 func _exit_tree()->void:stop()

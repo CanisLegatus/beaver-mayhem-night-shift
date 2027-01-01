@@ -11,10 +11,8 @@ var camera:Camera3D
 var stage:Node3D
 var host_window:Window
 var extent:=Vector2.ONE
-var _pointer:=-2
-var _start:=Vector2.ZERO
-var _distance:=0.
-var _region:="outside"
+const BookGesture=preload("res://scripts/systems/book_gesture.gd")
+var _book_gesture:=BookGesture.new(BookGesture.Profile.FULLSCREEN)
 var _token:=0
 
 func setup(owner_book:Node3D,orbit:Node3D,dim:Vector2)->void:
@@ -62,46 +60,34 @@ func _fit()->void:
 func screen_from_local(p:Vector2)->Vector2:
  return p*Vector2(view.size)/Vector2(maxf(input_surface.size.x,1.),maxf(input_surface.size.y,1.))
 
-func _press(id:int,p:Vector2)->void:
- if _pointer!=-2 or not is_instance_valid(book) or book.is_transitioning():return
- _pointer=id;_start=p;_distance=0.;_region=book.fullscreen_hit(screen_from_local(p))
-func _drag(id:int,p:Vector2)->void:
- if id==_pointer:_distance=maxf(_distance,p.distance_to(_start))
-func _release(id:int,p:Vector2)->void:
- if id!=_pointer:return
- _pointer=-2
- if not is_instance_valid(book) or book.is_transitioning():return
- var d:=p-_start
- var threshold:=maxf(24.,input_surface.size.y*.08)
- if d.y>=threshold and d.y>absf(d.x)*1.25 and _region in ["outside","lower_edge"]:
-  book.close_to_inspection()
- elif absf(d.x)>=threshold and absf(d.x)>absf(d.y)*1.15 and _region!="outside":
-  if d.x<0.:book.next_page()
-  else:book.prev_page()
- elif maxf(_distance,d.length())<maxf(8.,input_surface.size.y*.012) and _region!="outside":
-  book.choose_fullscreen(screen_from_local(p))
-
+func _press(p:Vector2)->bool:
+ return _book_gesture.begin(book.fullscreen_hit(screen_from_local(p)),false)
+func _drag(delta:Vector2)->void:
+ _book_gesture.motion(delta,false)
+func _release(p:Vector2,d:Vector2)->void:
+ if not is_instance_valid(book):_book_gesture.cancel();return
+ match _book_gesture.finish(d,0,false,book.is_transitioning(),true,input_surface.size.y):
+  "close":book.close_to_inspection()
+  "next":book.next_page()
+  "prev":book.prev_page()
+  "tap":book.choose_fullscreen(screen_from_local(p))
+func cancel_gesture()->void:
+ _book_gesture.cancel()
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:cancel_gesture()
 func _gesture(event:InputEvent)->void:
- if event is InputEventScreenTouch:
-  if event.canceled:
-   if _pointer==event.index:_pointer=-2
-  elif event.pressed:_press(event.index,event.position)
-  else:_release(event.index,event.position)
- elif event is InputEventScreenDrag:_drag(event.index,event.position)
- elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
-  if event.pressed:_press(-1,event.position)
-  else:_release(-1,event.position)
- elif event is InputEventMouseMotion and event.device!=InputEvent.DEVICE_ID_EMULATION:_drag(-1,event.position)
- elif event is InputEventKey and event.pressed and not event.echo and is_instance_valid(book):
+ if get_tree().paused:cancel_gesture();return
+ if _book_gesture.route(event,func():return is_instance_valid(book) and not book.is_transitioning(),_press,_drag,_release,cancel_gesture,input_surface.accept_event):return
+ if event is InputEventKey and event.pressed and not event.echo and is_instance_valid(book):
+  cancel_gesture()
   match event.keycode:
    KEY_LEFT,KEY_PAGEUP:book.prev_page()
    KEY_RIGHT,KEY_PAGEDOWN:book.next_page()
    KEY_ESCAPE,KEY_ENTER:book.close_to_inspection()
    _:return
- else:return
- input_surface.accept_event()
-
+  input_surface.accept_event()
 func discard()->void:
+ cancel_gesture()
  if is_instance_valid(host_window) and host_window.get_meta("nightshift_book_fullscreen",0)==_token:host_window.remove_meta("nightshift_book_fullscreen")
  hide()
  queue_free()

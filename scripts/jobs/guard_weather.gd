@@ -1,4 +1,5 @@
 extends Node3D
+const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Entire weather state is a projection of the durable shift seed and clock.
 ## One batched streak draw, at most eight depth-tested puddles and one
 ## shadowless local lightning light. Nothing in the city scene is updated.
@@ -94,7 +95,7 @@ static func forecast(seed_value:int,duration:float=Watch.DURATION)->Dictionary:
  if mood<38:return {"kind":"clear","start":0.0,"end":0.0,"strikes":[]}
  # Preserve the forecast distribution and number of possible strikes across
  # the same civil evening when shifting the wall-clock shift from 12 to 16 min.
- var stretch:=duration/720.
+ var stretch:=ShiftPolicy.weather_ratio(duration)
  var start:=rng.randf_range(38.,308.)*stretch
  var end:=minf(699.*stretch,start+rng.randf_range(154.,330.)*stretch)
  var kind:="rain" if mood<73 else "storm"

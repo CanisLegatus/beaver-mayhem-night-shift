@@ -1,4 +1,5 @@
 extends Control
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
 const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
@@ -57,7 +58,8 @@ var player:=1
 var held:=0
 var asked:=0
 var move_token:=""
-var pointer:=Vector2.INF
+var tabletop:=Tabletop.new()
+var focus_present:=true
 var camera_pan:=Vector2.ZERO
 
 func setup(owner,start:Vector2)->void:
@@ -70,6 +72,7 @@ func _ready()->void:
  sub=SubViewport.new();sub.own_world_3d=true;sub.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  add_child(sub)
  stage=Stage.new();sub.add_child(stage);stage.setup()
+ tabletop.configure_projection(func():return size,func():return sub.size)
  surface=TextureRect.new();surface.texture=sub.get_texture();surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  surface.mouse_filter=Control.MOUSE_FILTER_IGNORE;surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(surface);SceneResolution.watch(surface,sub,false,Viewport.MSAA_2X);surface.hide()
@@ -79,44 +82,6 @@ func _ready()->void:
  curtain=ColorRect.new();curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);curtain.mouse_filter=Control.MOUSE_FILTER_IGNORE
  var field:=ShaderMaterial.new();field.shader=Rift;curtain.material=field;add_child(curtain)
  game.sound.play_sfx("page")
-
-func _style(bg:Color,edge:Color)->StyleBoxFlat:
- var sty:=StyleBoxFlat.new()
- sty.bg_color=bg
- sty.border_color=edge
- sty.set_border_width_all(1)
- sty.set_corner_radius_all(7)
- return sty
-
-func _plate(parent:Node,box:Rect2,bg:=Color("#181612f0"))->Panel:
- var block:=Panel.new()
- block.position=box.position
- block.size=box.size
- block.mouse_filter=Control.MOUSE_FILTER_IGNORE
- block.add_theme_stylebox_override("panel",MenuStyle.box(bg,MenuStyle.EDGE))
- parent.add_child(block)
- return block
-
-func _label(parent:Node,value:String,box:Rect2,px:int,hue:=MILK)->Label:
- var label:=Label.new()
- label.text=value
- label.position=box.position;label.size=box.size
- label.add_theme_font_override("font",MenuStyle.TITLE if px>=24 else MenuStyle.TEXT)
- label.add_theme_font_size_override("font_size",px)
- label.add_theme_color_override("font_color",hue)
- label.mouse_filter=Control.MOUSE_FILTER_IGNORE
- parent.add_child(label)
- return label
-
-func _button(parent:Node,value:String,box:Rect2,callback:Callable)->Button:
- var button:=Button.new()
- button.text=value
- button.position=box.position;button.size=box.size
- button.focus_mode=Control.FOCUS_NONE
- MenuStyle.action(button,value.begins_with("Начать") or value=="Новая партия")
- button.pressed.connect(callback)
- parent.add_child(button)
- return button
 
 func _option(parent:Node,x:float,y:float,width:float,entries:PackedStringArray,default_index:int)->OptionButton:
  var option:=OptionButton.new()
@@ -130,52 +95,40 @@ func _option(parent:Node,x:float,y:float,width:float,entries:PackedStringArray,d
  parent.add_child(option)
  return option
 
-func _number(parent:Node,box:Rect2,minimum:int,maximum:int,increment:int)->SpinBox:
- var picker:=SpinBox.new()
- picker.position=box.position
- picker.custom_minimum_size=box.size
- picker.min_value=minimum
- picker.max_value=maximum
- picker.step=increment
- picker.get_line_edit().context_menu_enabled=false
- parent.add_child(picker)
- return picker
-
-
 func _make_ui()->void:
- menu=_plate(self,Rect2(24,24,356,488))
- _label(menu,"ГО  /  ДОМ БОБРА",Rect2(20,13,310,40),27,GOLD)
- _label(menu,"Китайские правила · Коми 7,5 · Без форы",Rect2(20,53,320,27),14)
- _label(menu,"Доска",Rect2(20,88,130,24),16)
- _label(menu,"Камни",Rect2(184,88,130,24),16)
+ menu=MenuStyle.board_plate(self,Rect2(24,24,356,488))
+ MenuStyle.board_label(menu,"ГО  /  ДОМ БОБРА",Rect2(20,13,310,40),27,GOLD)
+ MenuStyle.board_label(menu,"Китайские правила · Коми 7,5 · Без форы",Rect2(20,53,320,27),14)
+ MenuStyle.board_label(menu,"Доска",Rect2(20,88,130,24),16)
+ MenuStyle.board_label(menu,"Камни",Rect2(184,88,130,24),16)
  board_choice=_option(menu,20,114,145,["9 × 9","13 × 13","19 × 19"],0)
  side_choice=_option(menu,184,114,145,["Чёрные","Белые","Случайно"],0)
- _label(menu,"Уровень",Rect2(20,166,162,24),16)
- _label(menu,"Время на ход",Rect2(184,166,140,24),16)
+ MenuStyle.board_label(menu,"Уровень",Rect2(20,166,162,24),16)
+ MenuStyle.board_label(menu,"Время на ход",Rect2(184,166,140,24),16)
  var ranks:=PackedStringArray()
  for rank:String in Bridge.RANKS:ranks.append("KataGo Max" if rank=="engine" else rank)
  rank_choice=_option(menu,20,192,155,ranks,0)
  budget_choice=_option(menu,184,192,145,["0,5 сек","1 сек","2 сек"],1)
- _label(menu,"Ставка · игровые $",Rect2(20,242,305,26),16)
- stake=_number(menu,Rect2(20,269,308,48),1,999999,1)
+ MenuStyle.board_label(menu,"Ставка · игровые $",Rect2(20,242,305,26),16)
+ stake=MenuStyle.board_number(menu,Rect2(20,269,308,48),1,999999,1)
  stake.value_changed.connect(func(_v):_refresh_terms())
- balance=_label(menu,"",Rect2(20,319,325,41),15)
+ balance=MenuStyle.board_label(menu,"",Rect2(20,319,325,41),15)
  balance.autowrap_mode=TextServer.AUTOWRAP_WORD
- start_button=_button(menu,"Начать партию",Rect2(20,361,308,48),start_match)
- feedback=_label(menu,"",Rect2(20,414,205,64),13)
+ start_button=MenuStyle.board_button(menu,"Начать партию",Rect2(20,361,308,48),start_match)
+ feedback=MenuStyle.board_label(menu,"",Rect2(20,414,205,64),13)
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- _button(menu,"Встать",Rect2(241,429,87,48),cancel)
+ MenuStyle.board_button(menu,"Встать",Rect2(241,429,87,48),cancel)
  menu.hide()
  board_choice.item_selected.connect(func(i):stage.rebuild([9,13,19][i],true))
  rank_choice.item_selected.connect(func(_i):stake.value=_minimum();_refresh_terms())
  hud=Control.new();hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);hud.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(hud);hud.hide()
- live_header=_plate(hud,Rect2(23,17,740,40))
- status=_label(live_header,"",Rect2(12,1,717,38),18)
- pass_button=_button(hud,"Пас",Rect2(24,467,109,48),func():play_go(Vector2i(-1,-1)))
- leave_button=_button(hud,"Встать / сдаться",Rect2(146,467,164,48),cancel)
- replay_button=_button(hud,"Новая партия",Rect2(323,467,141,48),_again)
+ live_header=MenuStyle.board_plate(hud,Rect2(23,17,740,40))
+ status=MenuStyle.board_label(live_header,"",Rect2(12,1,717,38),18)
+ pass_button=MenuStyle.board_button(hud,"Пас",Rect2(24,467,109,48),func():play_go(Vector2i(-1,-1)))
+ leave_button=MenuStyle.board_button(hud,"Встать / сдаться",Rect2(146,467,164,48),cancel)
+ replay_button=MenuStyle.board_button(hud,"Новая партия",Rect2(323,467,141,48),_again)
  replay_button.hide()
- history_button=_button(hud,"История",Rect2(477,467,122,48),_open_review)
+ history_button=MenuStyle.board_button(hud,"История",Rect2(477,467,122,48),_open_review)
  _make_review()
  height_rail=_rail(855,"ВИД")
  zoom=_rail(914,"ЗУМ")
@@ -185,15 +138,15 @@ func _make_ui()->void:
  stake.value=_minimum();_refresh_terms()
 
 func _make_review()->void:
- review_panel=_plate(hud,Rect2(24,460,735,62))
- review_header=_plate(hud,Rect2(23,17,740,54))
- review_status=_label(review_header,"",Rect2(13,0,710,29),17,GOLD)
- review_notice=_label(review_header,"",Rect2(13,28,710,21),13,MILK)
- review_back=_button(review_panel,"‹  Ход",Rect2(13,6,101,48),func():_review_step(-1))
- review_next=_button(review_panel,"Ход  ›",Rect2(122,6,101,48),func():_review_step(1))
- _button(review_panel,"К началу",Rect2(232,6,108,48),func():_show_review(0))
- _button(review_panel,"Записать SGF",Rect2(349,6,156,48),_export_review)
- _button(review_panel,"Вернуться к партии",Rect2(514,6,207,48),_close_review)
+ review_panel=MenuStyle.board_plate(hud,Rect2(24,460,735,62))
+ review_header=MenuStyle.board_plate(hud,Rect2(23,17,740,54))
+ review_status=MenuStyle.board_label(review_header,"",Rect2(13,0,710,29),17,GOLD)
+ review_notice=MenuStyle.board_label(review_header,"",Rect2(13,28,710,21),13,MILK)
+ review_back=MenuStyle.board_button(review_panel,"‹  Ход",Rect2(13,6,101,48),func():_review_step(-1))
+ review_next=MenuStyle.board_button(review_panel,"Ход  ›",Rect2(122,6,101,48),func():_review_step(1))
+ MenuStyle.board_button(review_panel,"К началу",Rect2(232,6,108,48),func():_show_review(0))
+ MenuStyle.board_button(review_panel,"Записать SGF",Rect2(349,6,156,48),_export_review)
+ MenuStyle.board_button(review_panel,"Вернуться к партии",Rect2(514,6,207,48),_close_review)
  review_panel.hide();review_header.hide()
 
 func _open_review()->void:
@@ -249,8 +202,8 @@ func _export_review()->void:
  else:review_notice.text="Не удалось записать SGF."
 
 func _rail(x:float,title:String)->VSlider:
- _plate(hud,Rect2(x-14,123,54,286))
- _label(hud,title,Rect2(x-8,131,48,25),11)
+ MenuStyle.board_plate(hud,Rect2(x-14,123,54,286))
+ MenuStyle.board_label(hud,title,Rect2(x-8,131,48,25),11)
  var rail:=VSlider.new();rail.position=Vector2(x-11,164);rail.size=Vector2(48,225)
  rail.min_value=0;rail.max_value=1;rail.step=.01
  rail.value_changed.connect(func(_v):_update_camera())
@@ -395,29 +348,30 @@ func play_go(point:Vector2i)->void:
  _command("play","play %s %s"%[_color(player),move_token])
 
 func _gui_input(event:InputEvent)->void:
- if not phase in ["turn","result"]:return
- var down:=false
- var up:=false
- var p:=Vector2.ZERO
- if event is InputEventScreenTouch and event.index==0:
-  if event.canceled:pointer=Vector2.INF;accept_event();return
-  down=event.pressed;up=not event.pressed;p=event.position
- elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
-  down=event.pressed;up=not event.pressed;p=event.position
- if down:pointer=p;accept_event()
- if up:
-  var distance:=pointer.distance_to(p)
-  if distance<16 and review_index<0 and phase=="turn":
-   var point:=stage.pick(p*Vector2(sub.size)/size)
-   if board.inside(point):play_go(point)
-  elif distance>=16 and distance<INF:
-   camera_pan=(camera_pan+(pointer-p)*.0037).clamp(Vector2(-.65,-.65),Vector2(.65,.65))
-   _update_camera()
-  pointer=Vector2.INF;accept_event()
+ if not phase in ["turn","result"] or not focus_present:
+  tabletop.cancel();return
+ tabletop.route(event,func(_px:Vector2)->bool:return true,
+  func(_px:Vector2,_delta:Vector2)->bool:return true,
+  func(px:Vector2,delta:Vector2,_duration:int,_claimed:bool):
+   if delta.length()<16. and review_index<0 and phase=="turn":
+    var point:=stage.pick(px)
+    if board.inside(point):play_go(point)
+   elif delta.length()>=16.:
+    camera_pan=(camera_pan-delta*.0037).clamp(Vector2(-.65,-.65),Vector2(.65,.65))
+    _update_camera(),
+  func():pass,false)
+ if event is InputEventScreenTouch or event is InputEventScreenDrag or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION):accept_event()
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:tabletop.cancel()
+
+func set_focused(value:bool)->void:
+ focus_present=value
+ if not value:tabletop.cancel()
 
 func _settle(outcome:String)->void:
- game.money+=Terms.payout(held,outcome)
- held=0;asked=0
+ Terms.settle_held(self,&"held",game,outcome)
+ asked=0
 
 func _end_opening_loading()->void:
  if is_instance_valid(_opening_loader) and is_instance_valid(game):
@@ -454,6 +408,7 @@ func _void(reason:String)->void:
  _refresh_terms()
 
 func cancel()->void:
+ tabletop.cancel()
  if review_index>=0:
   _close_review()
   return

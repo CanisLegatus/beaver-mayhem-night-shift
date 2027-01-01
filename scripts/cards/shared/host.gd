@@ -1,4 +1,5 @@
 extends Control
+const PhysicalItem=preload("res://scripts/systems/physical_item.gd")
 ## Reusable host. Owner provides a durable campaign dictionary and optional
 ## in-game wallet callables. No direct references to guard scene or game mode.
 const Session=preload("res://scripts/cards/shared/session.gd")
@@ -50,7 +51,7 @@ var fish_revision:=-1
 var fish_seat:=-1
 var fish_attempted:=-1
 func setup(data:Dictionary,location_id:String,kind:String,wallet_calls:Array=[],use_legacy_freecell:=false,use_legacy_durak:=false)->void:
- store=data;location=location_id;table_kind=kind;slot=location+":"+kind;wallet=wallet_calls
+ store=data;location=location_id;table_kind=kind;slot=PhysicalItem.session_slot(location,kind);wallet=wallet_calls
  legacy_freecell=use_legacy_freecell;legacy_durak=use_legacy_durak
 var _surface:Node3D
 var _book_anchor:Node3D
@@ -61,16 +62,8 @@ var _book_take:Callable
 var _book_owned:Callable
 var _read_progress:Callable
 var _write_progress:Callable
-const BOOK_TAP_SLOP:=16.
-const BOOK_SWIPE:=64.
-const BOOK_HOLD_MS:=600
-var _book_press_active:=false
-var _book_press_hit:=false
-var _book_press_lower:=false
-var _book_press_inspect:=false
-var _book_travel:=0.
-var _book_delta:=Vector2.ZERO
-var _book_drag_sent:=false
+const BookGesture=preload("res://scripts/systems/book_gesture.gd")
+var _book_gesture:=BookGesture.new(BookGesture.Profile.CARD)
 func set_book_take(callback:Callable,owned:Callable=Callable(),read_progress:Callable=Callable(),write_progress:Callable=Callable())->void:
  _book_take=callback;_book_owned=owned;_read_progress=read_progress;_write_progress=write_progress
  _refresh_book_progress()
@@ -84,54 +77,33 @@ func _save_book_progress()->void:
 func _book_active()->bool:
  return _page=="book" and is_instance_valid(_physical_book) and is_visible_in_tree()
 func spatial_book_press(viewport_px:Vector2)->bool:
- if not _book_active():return false
- _book_press_active=true
- var region:String=_physical_book.book_hit(viewport_px)
- _book_press_hit=region!="outside"
- _book_press_lower=region!="body"
- _book_press_inspect=bool(_physical_book.is_inspecting())
- _book_delta=Vector2.ZERO;_book_travel=0.;_book_drag_sent=false
- # Outside taps do nothing; outside down-swipes are deliberate put-away.
- return true
+ if not _book_active() or _physical_book.is_transitioning():return false
+ return _book_gesture.begin(_physical_book.book_hit(viewport_px),_physical_book.is_inspecting())
 func spatial_book_drag(delta:Vector2)->bool:
- if not _book_active() or not _book_press_active:return false
- _book_travel+=delta.length();_book_delta+=delta
- if _book_press_inspect and _book_press_hit and _book_travel>=BOOK_TAP_SLOP:
-  # Lower-edge down-swipe belongs to the dismiss gesture; the center of the
-  # closed cover always supports unconstrained pitch/yaw orbit.
-  if _book_press_lower and _book_delta.y>absf(_book_delta.x)*1.5:return true
-  _physical_book.inspect_drag(delta if _book_drag_sent else _book_delta)
-  _book_drag_sent=true
+ if not _book_active() or not _book_gesture.active:return false
+ var orbit:=_book_gesture.motion(delta,_physical_book.is_inspecting())
+ if not orbit.is_zero_approx():_physical_book.inspect_drag(orbit)
  return true
 func spatial_book_cancel()->void:
- _book_press_active=false
- if _book_active() and _book_drag_sent and _physical_book.has_method("inspect_release"):_physical_book.inspect_release()
- _book_drag_sent=false
+ if is_instance_valid(_physical_book) and _book_gesture.needs_inspect_release(_physical_book.is_inspecting()):_physical_book.inspect_release()
+ _book_gesture.cancel()
 func spatial_book_release(total:Vector2=Vector2.ZERO,duration_ms:int=0,viewport_px:Vector2=Vector2(-1,-1))->bool:
- if not _book_active() or not _book_press_active:return false
- var hit:=_book_press_hit;var lower:=_book_press_lower;var was_inspecting:=_book_press_inspect
- var travelled:=maxf(_book_travel,total.length());_book_press_active=false
- if _book_drag_sent and _physical_book.has_method("inspect_release"):_physical_book.inspect_release()
- if _physical_book.is_transitioning():return true
- var down:=total.y>BOOK_SWIPE and total.y>absf(total.x)*1.5
- if down and lower:
-  if was_inspecting:_return_book()
-  else:_physical_book.close_to_inspection()
-  return true
- if travelled>=BOOK_TAP_SLOP:
-  if not was_inspecting and hit and absf(total.x)>BOOK_SWIPE and absf(total.x)>absf(total.y)*1.45:_physical_book.swipe_book(total)
-  return true
- if not hit or not _physical_book.hit_book(viewport_px):return true
- if was_inspecting and duration_ms>=BOOK_HOLD_MS:
-  var id:String=_physical_book.book_id
-  if _book_take.is_valid() and not (_book_owned.is_valid() and bool(_book_owned.call(id))) and bool(_book_take.call(id)):
-   changed.emit();_return_book()
-  return true
- _physical_book.choose_screen(viewport_px)
+ if not _book_active() or not _book_gesture.active:return false
+ if _book_gesture.needs_inspect_release(_physical_book.is_inspecting()):_physical_book.inspect_release()
+ match _book_gesture.finish(total,duration_ms,_physical_book.is_inspecting(),_physical_book.is_transitioning(),_physical_book.hit_book(viewport_px)):
+  "dismiss":_return_book()
+  "close":_physical_book.close_to_inspection()
+  "next","prev":_physical_book.swipe_book(total)
+  "take":
+   var id:String=_physical_book.book_id
+   if _book_take.is_valid() and not (_book_owned.is_valid() and bool(_book_owned.call(id))) and bool(_book_take.call(id)):
+    changed.emit();_return_book()
+  "tap":_physical_book.choose_screen(viewport_px)
  return true
 func _unhandled_key_input(event:InputEvent)->void:
  if not _book_active() or not event is InputEventKey or not event.pressed or event.echo:return
  if _physical_book.is_transitioning():return
+ if event.keycode in [KEY_ESCAPE,KEY_DOWN,KEY_ENTER,KEY_KP_ENTER,KEY_LEFT,KEY_RIGHT]:spatial_book_cancel()
  match event.keycode:
   KEY_ESCAPE,KEY_DOWN:
    if _physical_book.is_inspecting():_return_book()
@@ -164,11 +136,12 @@ func spatial_click(viewport_px:Vector2)->bool:
   return bool(_surface.choose_screen(viewport_px))
  return false
 func _physical_cleanup()->void:
+ spatial_book_cancel()
  if is_instance_valid(_surface):_surface.clear();_surface.hide()
  if is_instance_valid(_physical_book):
   if _physical_book.get_parent()!=null:_physical_book.get_parent().remove_child(_physical_book)
   _physical_book.queue_free()
- _physical_book=null;_book_press_active=false
+ _physical_book=null
 func _spatial_dock()->void:
  if _page=="game" and is_instance_valid(_surface) and is_instance_valid(panel):
   panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

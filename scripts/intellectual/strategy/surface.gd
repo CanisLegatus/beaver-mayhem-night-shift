@@ -1,4 +1,6 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 ## Board and pieces use world coordinates. Display-only boards never own rules.
 signal action_requested(action:Dictionary)
@@ -77,10 +79,10 @@ func _pos(i:int)->Vector3:
 	return Vector3((float(i%_w)-float(_w-1)*.5)*_step,.001,(float(i/_w)-float(_h-1)*.5)*_step)
 func _mat(c:Color)->StandardMaterial3D:
 	if _materials.has(c): return _materials[c]
-	var m:=StandardMaterial3D.new();m.albedo_color=c;m.roughness=.86;m.cull_mode=BaseMaterial3D.CULL_DISABLED;_materials[c]=m;return m
+	var m:=MeshFactory.material(c,.86);m.cull_mode=BaseMaterial3D.CULL_DISABLED;_materials[c]=m;return m
 func _block(parent:Node3D,p:Vector3,s:Vector3,c:Color)->MeshInstance3D:
 	var mesh:=NightJoinery.block(s)
-	var node:=MeshInstance3D.new();node.mesh=mesh;node.material_override=_mat(c);parent.add_child(node);node.position=p;return node
+	return MeshFactory.mesh_instance(parent,mesh,p,_mat(c))
 func _line(parent:Node3D,a:Vector3,b:Vector3,c:Color)->void:
 	# Printed/engraved ink sits on board surface rather than thick floating rails.
 	var v:=b-a
@@ -227,11 +229,8 @@ func _update_marks()->void:
 				_block(_marks,_pos(dst)+Vector3(0,.002,0),Vector3(_step*.35,.002,_step*.35),Color("#6f9c68"));shown[dst]=true
 func _point(px:Vector2)->Vector3:
 	if not is_instance_valid(_cam):return Vector3(INF,INF,INF)
-	var origin:=to_local(_cam.project_ray_origin(px))
-	var dir:=global_basis.inverse()*_cam.project_ray_normal(px)
-	if absf(dir.y)<.00001:return Vector3(INF,INF,INF)
-	var t:=-origin.y/dir.y
-	return origin+dir*t if t>=0 else Vector3(INF,INF,INF)
+	var point=Picking.plane_point(_cam,px,global_transform)
+	return point if point!=null else Vector3.INF
 func pointer_press(px:Vector2)->bool:
 	_pressed=px;return is_finite(_point(px).x)
 func pointer_drag(_px:Vector2,_delta:Vector2)->bool:return false

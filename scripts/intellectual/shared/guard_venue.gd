@@ -1,6 +1,7 @@
 extends Node
 ## Thin adapter over the actual guard-booth viewport, walking rig and inventory.
 ## No secondary room, no global pause or clock reset.
+const Item=preload("res://scripts/systems/physical_item.gd")
 const Store=preload("res://scripts/intellectual/shared/store.gd")
 const Registry=preload("res://scripts/intellectual/shared/registry.gd")
 const Host=preload("res://scripts/intellectual/shared/host.gd")
@@ -27,18 +28,11 @@ var fov_before:=56.
 var walking_before:=false
 var look_before:=false
 var focus_pose:Transform3D
-var glance_pose:Transform3D
+var glance_pose:Transform3D:
+ get:return t.tabletop.glance if is_instance_valid(t) else pos_before
 var focus_fov:=56.
-var pointer:=-2
-var last:=Vector2.ZERO
-var start:=Vector2.ZERO
-var started:=0
-var board_hit:=false
-var glancing:=false
-var _glance_departed:=false
-var _glance_started:=false
-var _glance_yaw:=0.
-var _glance_pitch:=0.
+var glancing:bool:
+ get:return is_instance_valid(t) and t.tabletop.glancing
 var command_bar:HBoxContainer
 var _command_scroll:ScrollContainer
 var _hint_button:Button
@@ -48,14 +42,15 @@ var _auto_button:Button
 var book_reader:Node3D
 var book_anchor:Node3D
 var book_only:=false
-var book_gesture_origin:="outside"
+const BookGesture=preload("res://scripts/systems/book_gesture.gd")
+var _book_gesture:=BookGesture.new(BookGesture.Profile.GUARD)
 var book_controls:Array[Control]=[]
 func setup(table,store:Dictionary)->void:
  t=table;data=store
  _restore_parked.call_deferred("solo")
  _restore_parked.call_deferred("multi")
 func _restore_parked(kind:String="solo")->void:
- var r:=Store.at(data,"guard","workbench" if kind=="solo" else "multi")
+ var r:=Store.at(data,Item.GUARD_LOCATION,Item.guard_anchor(kind))
  if r.is_empty() or r.has("exercise_key") or is_instance_valid(host) and host.instance_id==r.id:return
  if kind=="solo" and is_instance_valid(parked_host) or kind=="multi" and is_instance_valid(multi_host):return
  var row:=Registry.row(r.game)
@@ -100,7 +95,7 @@ func select_slot(_key:String)->bool:return false
 func return_to_cabinet()->bool:return false
 func open_kit(id:String,kind:String)->bool:
  var r:=_record(id)
- if r.is_empty() or r.has("exercise_key") or r.location!="guard" or r.anchor!=("workbench" if kind=="solo" else "multi"):return false
+ if r.is_empty() or r.has("exercise_key") or r.location!=Item.GUARD_LOCATION or r.anchor!=Item.guard_anchor(kind):return false
  held_id=id;active_table=kind
  return open_carried()
 
@@ -110,7 +105,7 @@ func open_carried()->bool:
  var row:=Registry.row(r.game)
  var is_held:bool=row.placement=="held"
  if not is_held:
-  if r.location!="guard" or r.anchor!=("workbench" if active_table=="solo" else "multi"):return false
+  if r.location!=Item.GUARD_LOCATION or r.anchor!=Item.guard_anchor(active_table):return false
  pos_before=t.camera.transform;fov_before=t.camera.fov;look_before=t.head_look.looking
  walking_before=is_instance_valid(t.head_look.walk) and t.head_look.walk.active
  if walking_before:t.head_look.walk.suspend()
@@ -132,8 +127,9 @@ func open_carried()->bool:
   var height:=maxf(.60,size.y*.60/tan(deg_to_rad(focus_fov*.5)))
   var eye:=aim+Vector3(0,height,.23)
   focus_pose=Transform3D(Basis.looking_at(aim-eye,Vector3.UP),eye)
-  _camera_focus(focus_pose,focus_fov)
- glance_pose=pos_before;glancing=false;_glance_departed=false
+ t.configure_tabletop()
+ t.tabletop.begin(pos_before,fov_before,focus_pose,focus_fov,_focus_changed)
+ if not is_held:_camera_focus(focus_pose,focus_fov)
  if r.game=="domino" and r.get("state")==null and not r.has("initial_options"):r.initial_options={"zhuchka":true}
  var prior:Node=parked_host if active_table=="solo" else multi_host
  if is_instance_valid(prior) and prior.instance_id==held_id:
@@ -200,14 +196,12 @@ func _reframe_table()->void:
  focus_pose=Transform3D(basis,center+direction*distance)
  _camera_focus(focus_pose,focus_fov)
 func _camera_focus(pose:Transform3D,lens:float)->void:
- if t.camera_tween:t.camera_tween.kill()
- t.view_in_motion=true
- t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
- t.camera_tween.tween_property(t.camera,"transform",pose,.27)
- t.camera_tween.parallel().tween_property(t.camera,"fov",lens,.27)
- t.camera_tween.tween_callback(func():
-  t.view_in_motion=false;t.head_look.wanted=pose;t.head_look._angles(t.camera.basis)
-  t._refresh_watch())
+ t.tabletop.reframe(pose,lens)
+func _focus_changed(value:bool)->void:
+ if is_instance_valid(host):host.set_focus(value)
+ if is_instance_valid(anchor) and anchor.get_parent()==t.camera:anchor.visible=value
+ if is_instance_valid(t.guard_overlay):t.guard_overlay.visible=value
+ t._refresh_watch()
 func _update_solver_controls()->void:
  pass # No player-accessible solver actions.
 func _button(label:String,rect:Rect2,callback:Callable)->Button:
@@ -279,6 +273,7 @@ func _reader(game:String,standalone:bool)->bool:
  var script=load("res://scripts/cards/spatial/book_3d.gd")
  if script==null:return false
  book_only=standalone
+ t.configure_tabletop()
  book_anchor=Node3D.new();book_anchor.name="GuardIntellectualBookAnchor";t.camera.add_child(book_anchor)
  book_anchor.transform=Transform3D(Basis(Vector3.RIGHT,PI*.5),Vector3(0,0,-.70))
  book_reader=script.new();book_anchor.add_child(book_reader)
@@ -301,7 +296,8 @@ func _save_book()->void:
 func _dismiss_book()->void:
  _save_book()
  if is_instance_valid(book_anchor):book_anchor.queue_free()
- book_anchor=null;book_reader=null;pointer=-2;book_gesture_origin="outside"
+ t.tabletop.cancel();_book_cancel()
+ book_anchor=null;book_reader=null
  if is_instance_valid(anchor):anchor.show()
  for n in book_controls:
   if is_instance_valid(n):n.show()
@@ -326,82 +322,44 @@ func _exercise(ex:Dictionary)->void:
  t._set_notice("Для упражнения нужен свой комплект: "+String(Registry.row(game).get("title","игра")),t.AQUA)
 
 func input(e:InputEvent)->void:
- if (not is_instance_valid(host) and not is_instance_valid(book_reader)) or t._guard_asleep() or t.view_in_motion:return
- var id:=-2;var at:=Vector2.ZERO;var press:=false;var drag:=false
- if e is InputEventScreenTouch:
-  id=e.index;at=e.position;press=e.pressed
-  if e.canceled:pointer=-2;return
- elif e is InputEventScreenDrag:id=e.index;at=e.position;drag=true
- elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION:id=-1;at=e.position;press=e.pressed
- elif e is InputEventMouseMotion and pointer==-1:id=-1;at=e.position;drag=true
- else:return
- var p:Vector2=at/t.table_hit.size*Vector2(t.viewport.size)
+ if (not is_instance_valid(host) and not is_instance_valid(book_reader)) or t._guard_asleep() or t.view_in_motion:
+  t.tabletop.cancel();return
  if is_instance_valid(book_reader):
   if book_reader.is_transitioning():return
-  if press:
-   if pointer!=-2:return
-   pointer=id;start=at;last=at;started=Time.get_ticks_msec();book_gesture_origin=book_reader.book_hit(p)
-  elif pointer==id and drag:
-   if book_gesture_origin=="body" and book_reader.is_inspecting():book_reader.inspect_drag(at-last)
-   last=at
-  elif pointer==id:
-   var delta:=at-start
-   if book_reader.is_inspecting():book_reader.inspect_release()
-   if book_gesture_origin in ["lower_edge","outside"] and delta.y>45. and delta.y>absf(delta.x)*1.25:
-    if book_reader.is_inspecting():_dismiss_book()
-    else:book_reader.close_to_inspection()
-   elif book_gesture_origin!="outside" and not book_reader.is_inspecting() and absf(delta.x)>40. and absf(delta.x)>absf(delta.y):book_reader.swipe_book(delta)
-   elif book_gesture_origin!="outside" and delta.length()<12.:book_reader.choose_screen(p)
-   pointer=-2
-  return
- if press:
-  if pointer!=-2:return
-  pointer=id;start=at;last=at;started=Time.get_ticks_msec();_glance_started=glancing
-  # The same exterior gesture works for both tabletop and held objects.
-  # Inside the real object, the surface still owns its natural manipulation.
-  var glance_edge:bool=at.x<24. or at.x>float(t.table_hit.size.x)-24. or at.y>float(t.table_hit.size.y)-18.
-  board_hit=not glancing and not glance_edge and host.pointer_press(p)
- elif pointer==id and drag:
-  var d:=at-last
-  if board_hit:host.pointer_drag(p,d/t.table_hit.size*Vector2(t.viewport.size))
-  elif glancing or start.distance_to(at)>14.:
-   if not glancing:
-    glancing=true;_glance_departed=false;host.set_focus(false);t.camera.transform=glance_pose;t.camera.fov=fov_before;t.head_look._angles(t.camera.basis)
-    # Lower a held puzzle out of view, leave tabletop pieces physically
-    # where they are, and remove only the game controls while looking away.
-    if is_instance_valid(anchor) and anchor.get_parent()==t.camera:anchor.hide()
-    if is_instance_valid(t.guard_overlay):t.guard_overlay.hide()
-    _glance_yaw=t.head_look.yaw;_glance_pitch=t.head_look.pitch
-    t._refresh_watch()
-   t.head_look.yaw=wrapf(t.head_look.yaw-d.x*t.head_look.look_sensitivity(),-PI,PI)
-   t.head_look.pitch=clampf(t.head_look.pitch-d.y*t.head_look.look_sensitivity(),-1.30,1.10)
-   glance_pose.basis=Basis(Vector3.UP,t.head_look.yaw)*Basis(Vector3.RIGHT,t.head_look.pitch)
-   t.camera.transform=glance_pose;t.head_look.wanted=glance_pose
-   if _gaze_delta()>deg_to_rad(20.):_glance_departed=true
-  last=at
- elif pointer==id:
-  if board_hit:host.pointer_release(p,Time.get_ticks_msec()-started)
-  elif glancing and _gaze_delta()<deg_to_rad(14.):
-   glancing=false;_glance_departed=false
-   if is_instance_valid(anchor):anchor.show()
-   if is_instance_valid(t.guard_overlay):t.guard_overlay.show()
-   host.set_focus(true);_camera_focus(focus_pose,focus_fov)
-   # Preserve the physical seated pose; return to one original gaze only.
-   glance_pose=pos_before
-   t._refresh_watch()
-  pointer=-2;board_hit=false
-func _gaze_delta()->float:
- return maxf(absf(wrapf(float(t.head_look.yaw)-_glance_yaw,-PI,PI)),absf(float(t.head_look.pitch)-_glance_pitch))
+  t.tabletop.route(e,_book_press,_book_drag,_book_release,_book_cancel,false)
+ else:
+  t.tabletop.route(e,func(px:Vector2)->bool:return host.pointer_press(px),
+   func(px:Vector2,delta:Vector2)->bool:host.pointer_drag(px,delta);return true,
+   func(px:Vector2,_delta:Vector2,duration:int,claimed:bool):if claimed:host.pointer_release(px,duration),
+   _cancel_game_pointer,true,_resume_board_hit)
+func _resume_board_hit(px:Vector2)->bool:
+ return is_instance_valid(anchor) and anchor.get_parent()==t.space and is_instance_valid(host) and t.tabletop.plane_hit(px,anchor.global_transform,host.extent)
+func _cancel_game_pointer()->void:
+ if is_instance_valid(host) and is_instance_valid(host.surface) and host.surface.has_method("set_focus"):
+  host.surface.set_focus(false);host.surface.set_focus(host.focused)
+func _book_press(px:Vector2)->bool:
+ return _book_gesture.begin(book_reader.book_hit(px),book_reader.is_inspecting())
+func _book_drag(_px:Vector2,delta:Vector2)->bool:
+ var orbit:=_book_gesture.motion(delta/Vector2(t.viewport.size)*t.table_hit.size,book_reader.is_inspecting())
+ if not orbit.is_zero_approx():book_reader.inspect_drag(orbit)
+ return true
+func _book_release(px:Vector2,delta:Vector2,_duration:int,_claimed:bool)->void:
+ if _book_gesture.needs_inspect_release(book_reader.is_inspecting()):book_reader.inspect_release()
+ match _book_gesture.finish(delta,_duration,book_reader.is_inspecting(),book_reader.is_transitioning(),book_reader.hit_book(px)):
+  "dismiss":_dismiss_book()
+  "close":book_reader.close_to_inspection()
+  "next","prev":book_reader.swipe_book(delta)
+  "tap":book_reader.choose_screen(px)
+func _book_cancel()->void:
+ if is_instance_valid(book_reader) and _book_gesture.needs_inspect_release(book_reader.is_inspecting()):book_reader.inspect_release()
+ _book_gesture.cancel()
 func close()->void:
- if is_instance_valid(book_reader) and book_reader.is_inspecting():book_reader.inspect_release()
- pointer=-2;book_gesture_origin="outside"
+ t.tabletop.cancel();_book_cancel()
  _save_book()
  if is_instance_valid(book_anchor):book_anchor.queue_free()
  book_anchor=null;book_reader=null;book_controls.clear()
  if book_only:book_only=false;return
  if not is_instance_valid(host):return
- if t.camera_tween:t.camera_tween.kill()
- t.view_in_motion=false
  if is_instance_valid(host) and is_instance_valid(anchor) and anchor.get_parent()==t.camera:
   anchor.reparent(t.space,false);anchor.transform=Transform3D(Basis.IDENTITY,Vector3(0,.808,-3.865));anchor.show()
   _hide_old_cards()
@@ -414,8 +372,8 @@ func close()->void:
   if is_instance_valid(anchor):anchor.queue_free()
   _restore_old_cards()
  host=null;anchor=null
- t.camera.transform=glance_pose if glancing else pos_before;t.camera.fov=fov_before
- t.head_look.wanted=t.camera.transform;t.head_look.looking=look_before or glancing;t.head_look._angles(t.camera.basis)
+ var exit_state:Dictionary=t.tabletop.end(pos_before,fov_before)
+ t.head_look.wanted=exit_state.pose;t.head_look.looking=look_before or bool(exit_state.away)
  if walking_before and is_instance_valid(t.head_look.walk):
   # Held objects never moved the body; resume at exactly the same standing
   # position and current eye rotation instead of tweening to the old gaze.
@@ -424,4 +382,4 @@ func close()->void:
   walker.suspended=false;walker.active=true
   t.head_look.looking=true;t.head_look.peeking=false
   t.head_look.wanted=t.camera.transform
- glancing=false;pointer=-2;command_bar=null;_command_scroll=null
+ command_bar=null;_command_scroll=null

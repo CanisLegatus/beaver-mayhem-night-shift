@@ -34,6 +34,22 @@ func swipe(dx:float)->void:
   root.push_input(drag,true);await process_frame
  var release:=InputEventScreenTouch.new();release.index=8;release.position=start+Vector2(dx,0.);release.pressed=false
  root.push_input(release,true);await process_frame
+# Same common input pointer for Fifteen and solitaire. Pause via a second
+# finger during a small gaze; releasing the interrupted finger must not act.
+func pause_during_glance(g,t)->bool:
+ var start:=Vector2(12.,255.)
+ var press:=InputEventScreenTouch.new();press.index=9;press.position=start;press.pressed=true
+ root.push_input(press,true);await process_frame
+ var drag:=InputEventScreenDrag.new();drag.index=9;drag.position=start+Vector2(24,0);drag.relative=Vector2(24,0)
+ root.push_input(drag,true);await process_frame
+ if not ck(t.tabletop.pointer==9 and t.tabletop.glancing,"common pointer owns short gaze before pause"):return false
+ await tap(g.pause_hud.pause_button)
+ if not ck(paused and t.tabletop.pointer==t.tabletop.NONE,"actual pause cancels common pointer"):return false
+ await tap(g.pause_hud.resume_button)
+ if not ck(not paused and await wait_for(func():return not t.tabletop.glancing and not t.view_in_motion),"resume settles same tabletop"):return false
+ var release:=InputEventScreenTouch.new();release.index=9;release.position=start+Vector2(24,0);release.pressed=false
+ root.push_input(release,true);await process_frame
+ return ck(t.tabletop.pointer==t.tabletop.NONE and not t.tabletop.glancing,"stale release after pause cannot own board")
 func aim(t,target:Vector3,pos:Vector3)->void:
  var head=t.head_look;var walk=head.walk
  walk._reset_motion(pos);walk.active=true;walk.suspended=false;walk._set_outdoor(false)
@@ -99,6 +115,8 @@ func _test()->void:
  await swipe(-150.)
  if not ck(await wait_for(func():return not venue.glancing and puzzle.focused and not t.view_in_motion),"actual gaze returns to same Fifteen"):return
  if not ck(puzzle.record.state==puzzle_state,"gaze did not move puzzle"):return
+ if not await pause_during_glance(g,t):return
+ if not ck(puzzle.record.state==puzzle_state,"pause preserves Fifteen state"):return
  # Genuine dog dispatch from the live game.
  if not ck(not t.dogs_button.disabled,"dog ready in active puzzle"):return
  await tap(t.dogs_button)
@@ -158,6 +176,8 @@ func _test()->void:
  if not ck(not t.card_spatial_focused and not t.card_game_host.panel.visible,"actual solitaire swipe looks away"):return
  await swipe(-150.)
  if not ck(await wait_for(func():return t.card_spatial_focused and t.card_game_host.panel.visible and not t.view_in_motion),"actual solitaire gaze returns"):return
+ if not await pause_during_glance(g,t):return
+ if not ck(t.card_game_host.session.data.state==solo_state,"pause preserves solitaire state"):return
  print("solo rifle before: rect=",t.salt.toggle.get_global_rect()," visible=",t.salt.toggle.is_visible_in_tree()," disabled=",t.salt.toggle.disabled," motion=",t.view_in_motion," head=",head.pointer," page=",t.card_game_host._page)
  await tap(t.salt.toggle)
  print("solo rifle after: aimed=",t.salt.aimed," parked=",t.solo_parked()," overlay=",t.guard_overlay_open()," card_kind=",t.card_spatial_kind," motion=",t.view_in_motion)

@@ -42,3 +42,54 @@ static func label(parent:Control,caption:String,at:Rect2,px:int,tone:Color=PAPER
  l.add_theme_font_size_override("font_size",px)
  l.add_theme_color_override("font_color",tone)
  parent.add_child(l);return l
+
+# Physical board-room controls retain their original style, margins,
+# alignment and hit behavior; these are not the transactional screen widgets.
+static func board_style(bg:Color,edge:Color)->StyleBoxFlat:
+ var sty:=StyleBoxFlat.new()
+ sty.bg_color=bg
+ sty.border_color=edge
+ sty.set_border_width_all(1)
+ sty.set_corner_radius_all(7)
+ return sty
+
+static func board_plate(parent:Node,box:Rect2,bg:=Color("#181612f0"))->Panel:
+ var block:=Panel.new()
+ block.position=box.position
+ block.size=box.size
+ block.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ block.add_theme_stylebox_override("panel",box(bg,EDGE))
+ parent.add_child(block)
+ return block
+
+static func board_label(parent:Node,value:String,box:Rect2,px:int,hue:=Color("#f4e9d7"))->Label:
+ var label:=Label.new()
+ label.text=value
+ label.position=box.position;label.size=box.size
+ label.add_theme_font_override("font",TITLE if px>=24 else TEXT)
+ label.add_theme_font_size_override("font_size",px)
+ label.add_theme_color_override("font_color",hue)
+ label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ parent.add_child(label)
+ return label
+
+static func board_button(parent:Node,value:String,box:Rect2,callback:Callable)->Button:
+ var button:=Button.new()
+ button.text=value
+ button.position=box.position;button.size=box.size
+ button.focus_mode=Control.FOCUS_NONE
+ action(button,value.begins_with("Начать") or value=="Новая партия")
+ button.pressed.connect(callback)
+ parent.add_child(button)
+ return button
+
+static func board_number(parent:Node,box:Rect2,minimum:int,maximum:int,increment:int)->SpinBox:
+ var picker:=SpinBox.new()
+ picker.position=box.position
+ picker.custom_minimum_size=box.size
+ picker.min_value=minimum
+ picker.max_value=maximum
+ picker.step=increment
+ picker.get_line_edit().context_menu_enabled=false
+ parent.add_child(picker)
+ return picker

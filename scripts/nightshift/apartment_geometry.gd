@@ -1,6 +1,10 @@
 extends Node3D
 ## Authored modular bedroom set. True 3D shell, bevelled joinery, woven forms,
 ## batched static surfaces and separate collision proxies/interactive door.
+const Motion=preload("res://scripts/systems/hinge_motion.gd")
+var door_tweens:Dictionary={}
+const OneShots=preload("res://scripts/systems/positional_one_shots.gd")
+var foley=OneShots.new()
 const ExteriorArt=preload("res://scripts/nightshift/apartment_exterior_art.gd")
 const BASE="res://assets/nightshift/art/materials/"
 const LAYER=1<<25
@@ -43,6 +47,8 @@ var rng=RandomNumberGenerator.new()
 var low_quality=false
 
 func setup(low:bool, phase:String)->void:
+ # Preallocate all overlapping room foley before the first interaction.
+ foley.setup(self,16,"ApartmentFoley")
  low_quality=low
  rng.seed=71134
  _materials()
@@ -1444,8 +1450,7 @@ func toggle_light(id:String)->bool:
  var rocker:Node3D=info.rocker
  var r:Vector3=info.closed_rotation
  rocker.rotation=r+Vector3(.10 if light_is_on(id) else -.12,0,.10 if light_is_on(id) else -.12)
- var p=AudioStreamPlayer3D.new();p.bus=&"SFX";p.stream=switch_on if light_is_on(id) else switch_off;p.volume_db=-26.
- p.position=info.anchor;add_child(p);p.play();p.finished.connect(p.queue_free)
+ foley.play_at(switch_on if light_is_on(id) else switch_off,self,info.anchor,&"SFX",-26.)
  set_time(current_hour,true)
  return true
 
@@ -1468,15 +1473,12 @@ func toggle_interior_door(id:String,player:Vector3)->bool:
   if planar.dot(Vector2(closed_dir.x,closed_dir.z))>-.16 and planar.dot(Vector2(open_dir.x,open_dir.z))>-.16:return false
  var next_open:=not bool(info.open)
  info.open=next_open;info.moving=true
- var p=AudioStreamPlayer3D.new();p.bus=&"SFX";p.stream=door_stream if next_open else close_stream;p.volume_db=-17.
- d.add_child(p);p.play();p.finished.connect(p.queue_free)
- var tw=d.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
- tw.tween_property(d,"rotation:y",float(info.opened if next_open else info.closed),.44)
- tw.tween_callback(func():
+ foley.play_at(door_stream if next_open else close_stream,d,Vector3.ZERO,&"SFX",-17.)
+ var arrival:=func():
   info.moving=false
   if not next_open:
-   var latch=AudioStreamPlayer3D.new();latch.bus=&"SFX";latch.stream=latch_stream;latch.volume_db=-17.
-   d.add_child(latch);latch.play();latch.finished.connect(latch.queue_free))
+   foley.play_at(latch_stream,d,Vector3.ZERO,&"SFX",-17.)
+ Motion.travel(door_tweens,id,d,d,^"rotation:y",float(info.opened if next_open else info.closed),.44,Tween.TRANS_CUBIC,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_PHYSICS,arrival)
  return true
 
 func door_id_from_collider(collider:Object)->String:
@@ -1502,8 +1504,8 @@ func restore_layout(state:Dictionary)->void:
   for id in interior_doors:
    if doors.get(id) is bool:
     var info:Dictionary=interior_doors[id]
-    info.open=bool(doors[id])
-    info.pivot.rotation.y=float(info.opened if info.open else info.closed)
+    info.open=bool(doors[id]);info.moving=false
+    Motion.snap(door_tweens,id,info.pivot,^"rotation:y",float(info.opened if info.open else info.closed))
  if lights is Dictionary:
   for id in light_states:
    if lights.get(id) is bool:light_states[id]=lights[id]

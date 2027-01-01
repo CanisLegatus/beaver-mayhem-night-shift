@@ -14,10 +14,12 @@ var resume_button:Button
 var menu_button:Button
 var watch:Control
 var apartment_mode:=false
+var test_day:=0
+var test_badge:Label
 var pause_touch_id:=-1
 
-func setup(owner:Control,room_mode:=false)->void:
- watch=owner;apartment_mode=room_mode
+func setup(owner:Control,room_mode:=false,technical_day:=0)->void:
+ watch=owner;apartment_mode=room_mode;test_day=technical_day
 
 func _ready()->void:
  process_mode=Node.PROCESS_MODE_ALWAYS
@@ -35,6 +37,14 @@ func _ready()->void:
  pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
  pause_button.offset_left=-50.;pause_button.offset_right=-6.
  pause_button.offset_top=4.;pause_button.offset_bottom=48.
+ if test_day>0:
+  test_badge=Label.new();test_badge.name="TechnicalTestBadge";test_badge.text="ТЕСТ · ДЕНЬ %d"%test_day
+  test_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  test_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;test_badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+  test_badge.add_theme_font_override("font",HEAVY);test_badge.add_theme_font_size_override("font_size",14)
+  test_badge.add_theme_color_override("font_color",GOLD);test_badge.add_theme_color_override("font_outline_color",Color("#172944"));test_badge.add_theme_constant_override("outline_size",4)
+  add_child(test_badge);test_badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+  test_badge.offset_left=-245.;test_badge.offset_right=-57.;test_badge.offset_top=7.;test_badge.offset_bottom=40.
  shade=ColorRect.new();shade.name="PausedOverlay";shade.color=Color(0.035,0.055,0.085,.57)
  shade.mouse_filter=Control.MOUSE_FILTER_STOP
  add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -47,11 +57,11 @@ func _ready()->void:
  var title:=Label.new();title.text="ПАУЗА";title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  title.add_theme_font_override("font",HEAVY);title.add_theme_font_size_override("font_size",29)
  title.add_theme_color_override("font_color",GOLD);content.add_child(title)
- var note:=Label.new();note.text="Время и движение остановлены." if apartment_mode else "Время смены остановлено.";note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ var note:=Label.new();note.text="Тестовая смена. Прогресс не сохраняется." if test_day>0 else ("Время и движение остановлены." if apartment_mode else "Время смены остановлено.");note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  note.add_theme_font_override("font",TEXT);note.add_theme_font_size_override("font_size",16)
  note.add_theme_color_override("font_color",PAPER);content.add_child(note)
  resume_button=_button("ResumeShift","Продолжить" if apartment_mode else "Продолжить смену",19,resume_requested.emit);content.add_child(resume_button)
- menu_button=_button("SaveAndMenu","Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
+ menu_button=_button("SaveAndMenu","Выйти из теста" if test_day>0 else "Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
  set_paused(false)
 
 func _request_pause()->void:
@@ -82,6 +92,7 @@ func _available()->bool:
 func _process(_dt:float)->void:
  var available:=_available()
  if pause_button.visible!=available and not shade.visible:pause_button.visible=available
+ if is_instance_valid(test_badge):test_badge.visible=available and not shade.visible
 
 # Godot's raw touch input is dispatched before Control GUI input. The same
 # pause icon must win over the FPS look handler in either scene, and only

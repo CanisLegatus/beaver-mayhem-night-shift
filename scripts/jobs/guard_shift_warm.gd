@@ -2,10 +2,13 @@ extends ColorRect
 ## Render the actual already-mounted rig, meshes and material variants before
 ## accepting gameplay. No second SubViewport, no mock shift and no audio cues.
 var table
+const AudioWarm=preload("res://scripts/systems/audio_predecode.gd")
+const FPS=preload("res://scripts/systems/first_person_input.gd")
 const Watch=preload("res://scripts/jobs/guard_night.gd")
 const Style=preload("res://scripts/systems/service_menu_style.gd")
-const LoadingArt=preload("res://assets/jobs/guard/guard-loading-r30.webp")
-const LoadingMotion=preload("res://scripts/jobs/guard_loading_art_r30.gdshader")
+const LoadingPresenter=preload("res://scripts/systems/loading_presenter.gd")
+const RenderWarm=preload("res://scripts/systems/scene_render_warmup.gd")
+const LoadingArt=LoadingPresenter.ART
 signal pass_completed(completed:int,total:int)
 # Emitted only after the actual final camera/viewport restoration pass.
 signal warming_finished
@@ -28,6 +31,9 @@ func start(target:Control,exercise_without_graphics:=false,hold_after:=false)->v
  if DisplayServer.get_name()=="headless" and not exercise_without_graphics:
   # The queued node survives until the end of this frame. It must not swallow
   # the first real touch when no render warming is required.
+  var audio=_audio_plan()
+  while not audio.step():pass
+  _audio_report(audio)
   restored=true
   hide()
   if hold_after_completion:table.process_mode=Node.PROCESS_MODE_DISABLED
@@ -44,15 +50,7 @@ func start(target:Control,exercise_without_graphics:=false,hold_after:=false)->v
  z_index=100
  # Fit the supplied panoramic composition across the whole logical screen.
  # The footer extends beneath the art, without cropping characters/props.
- art=TextureRect.new()
- art.name="GuardLoadingArt"
- art.texture=LoadingArt
- art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- art.stretch_mode=TextureRect.STRETCH_SCALE
- art.mouse_filter=Control.MOUSE_FILTER_IGNORE
- var motion:=ShaderMaterial.new()
- motion.shader=LoadingMotion
- art.material=motion
+ art=LoadingPresenter.art_widget("GuardLoadingArt",TextureRect.STRETCH_SCALE)
  add_child(art)
  tag=Style.label(self,"B E A V E R   M A Y H E M",Rect2(),18,Color("#f1a042"),true)
  tag.name="GameTitle"
@@ -64,16 +62,7 @@ func start(target:Control,exercise_without_graphics:=false,hold_after:=false)->v
  percent=Style.label(self,"0%",Rect2(),23,Color("#fff0d1"),true)
  percent.name="CompletedPercent"
  percent.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- bar=ProgressBar.new()
- bar.name="CompletedPasses"
- bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
- var track:=StyleBoxFlat.new()
- track.bg_color=Color("#413936");track.set_corner_radius_all(4)
- var fill:=StyleBoxFlat.new()
- fill.bg_color=Color("#f6ac36");fill.set_corner_radius_all(4)
- bar.add_theme_stylebox_override("background",track)
- bar.add_theme_stylebox_override("fill",fill)
- bar.show_percentage=false
+ bar=LoadingPresenter.progress_widget("CompletedPasses",Color("#413936"),Color("#f6ac36"),4)
  planned_passes=_count_passes()
  bar.max_value=planned_passes
  add_child(bar)
@@ -154,14 +143,41 @@ func _undo_visuals()->void:
 
 func _render_frame()->void:
  # post_draw, not just process_frame: actually submit the active camera pass.
- await get_tree().process_frame
- if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+ await RenderWarm.await_frame(get_tree())
  completed_passes+=1
  bar.value=completed_passes
- percent.text="%d%%" % floori(100.*float(completed_passes)/float(planned_passes))
+ percent.text=LoadingPresenter.percent(completed_passes,planned_passes)
  pass_completed.emit(completed_passes,planned_passes)
 
+# Decode only the already-mounted, cached scene recordings. Speech/radio,
+# ambient mix and all specialised draw variants remain under their owners.
+func _audio_plan():
+ var warm:=AudioWarm.new()
+ warm.collect_players(table)
+ warm.collect(FPS.FOOT_BANKS)
+ warm.collect_component(table.sound,["recordings","mixed_clips","dog_voice_recordings"])
+ warm.collect_component(table.raid_cast)
+ warm.collect_component(table.salt)
+ if is_instance_valid(table.raccoons):
+  warm.collect_component(table.raccoons,["vocal_bank","agitated_bank"])
+  warm.collect_component(table.raccoons.team)
+ if is_instance_valid(table.supply):warm.collect_component(table.supply.props,["sound_cache"])
+ if is_instance_valid(table.tea):warm.collect_component(table.tea.foley,["boil_loops","pour_loops"])
+ if is_instance_valid(table.cozy):warm.collect_component(table.cozy.dog)
+ return warm
+
+func _audio_report(warm)->void:
+ table.set_meta("guard_audio_predecode",{"streams":warm.total,"decoded":warm.decoded,"completed":warm.completed})
+
+func _warm_audio()->void:
+ var warm=_audio_plan()
+ while not warm.step():
+  _status(0,"Записи звуков: %d / %d"%[warm.completed,warm.total])
+  await get_tree().process_frame
+ _audio_report(warm)
+
 func _warm()->void:
+ await _warm_audio()
  var saved:Transform3D=table.camera.transform
  var lens:float=table.camera.fov
  var update:int=table.viewport.render_target_update_mode

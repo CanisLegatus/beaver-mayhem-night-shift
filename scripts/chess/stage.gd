@@ -1,4 +1,6 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 ## Local 3D presentation; authoritative moves and positions arrive as UCI + FEN.
@@ -52,15 +54,10 @@ var ivory:StandardMaterial3D
 var obsidian:StandardMaterial3D
 
 func _material(hex_color:String, roughness:=.6, metal:=0.0)->StandardMaterial3D:
- var m:=StandardMaterial3D.new()
- m.albedo_color=Color(hex_color);m.roughness=roughness;m.metallic=metal
- return m
+ return MeshFactory.material(Color(hex_color),roughness,metal)
 
 func _mesh(parent:Node3D, model:Mesh, p:Vector3, mat:Material)->MeshInstance3D:
- var n:=MeshInstance3D.new()
- n.mesh=model;n.material_override=mat
- parent.add_child(n);n.position=p
- return n
+ return MeshFactory.mesh_instance(parent,model,p,mat)
 
 func _box(parent:Node3D,p:Vector3,dim:Vector3,mat:Material)->MeshInstance3D:
  var box:=NightJoinery.block(dim)
@@ -266,9 +263,7 @@ func _point(square:String)->Vector3:
 
 func square_at(viewport_pixel:Vector2)->String:
  if not is_instance_valid(camera):return ""
- var ray:=camera.project_ray_normal(viewport_pixel)
- var start:=camera.project_ray_origin(viewport_pixel)
- var point=Plane(Vector3.UP,TOP+.035).intersects_ray(start,ray)
+ var point=Picking.plane_point(camera,viewport_pixel,Transform3D.IDENTITY,TOP+.035)
  if point==null:return ""
  var p:Vector3=point
  var f:=floori(p.x/UNIT+4.0)

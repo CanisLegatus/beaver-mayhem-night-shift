@@ -1,4 +1,5 @@
 extends Control
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
 const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
@@ -71,9 +72,7 @@ var focus_present:=true
 var current_fen:=START
 var seen:Dictionary={}
 var base_fen:="" # empty in ordinary play; an optional FEN permits deterministic integration checks
-var pass_pointer:=false
-var pointer_started:=Vector2.ZERO
-var pointer_id:=-1
+var tabletop:=Tabletop.new()
 var history_panel:Panel
 var history_scroll:ScrollContainer
 var history_list:VBoxContainer
@@ -103,6 +102,7 @@ func _ready()->void:
  sub.add_child(stage)
  stage.setup("white")
  stage.set_board(START)
+ tabletop.configure_projection(func():return size,func():return sub.size)
  surface=TextureRect.new()
  surface.texture=sub.get_texture()
  surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -123,44 +123,6 @@ func _ready()->void:
  game.sound.play_sfx("page")
  _transition(0.0)
 
-func _style(bg:Color,edge:Color)->StyleBoxFlat:
- var sty:=StyleBoxFlat.new()
- sty.bg_color=bg
- sty.border_color=edge
- sty.set_border_width_all(1)
- sty.set_corner_radius_all(7)
- return sty
-
-func _plate(parent:Node,box:Rect2,bg:=Color("#181612f0"))->Panel:
- var block:=Panel.new()
- block.position=box.position
- block.size=box.size
- block.mouse_filter=Control.MOUSE_FILTER_IGNORE
- block.add_theme_stylebox_override("panel",MenuStyle.box(bg,MenuStyle.EDGE))
- parent.add_child(block)
- return block
-
-func _label(parent:Node,value:String,box:Rect2,px:int,hue:=MILK)->Label:
- var label:=Label.new()
- label.text=value
- label.position=box.position;label.size=box.size
- label.add_theme_font_override("font",MenuStyle.TITLE if px>=24 else MenuStyle.TEXT)
- label.add_theme_font_size_override("font_size",px)
- label.add_theme_color_override("font_color",hue)
- label.mouse_filter=Control.MOUSE_FILTER_IGNORE
- parent.add_child(label)
- return label
-
-func _button(parent:Node,value:String,box:Rect2,callback:Callable)->Button:
- var button:=Button.new()
- button.text=value
- button.position=box.position;button.size=box.size
- button.focus_mode=Control.FOCUS_NONE
- MenuStyle.action(button,value.begins_with("Начать") or value=="Новая партия")
- button.pressed.connect(callback)
- parent.add_child(button)
- return button
-
 func _option(parent:Node,x:float,y:float,width:float,entries:PackedStringArray,default_index:int)->OptionButton:
  var option:=OptionButton.new()
  option.position=Vector2(x,y)
@@ -176,25 +138,25 @@ func _make_ui()->void:
  menu=Control.new()
  menu.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(menu)
- var card:=_plate(menu,Rect2(24,43,338,464))
- _label(card,"ШАХМАТЫ",Rect2(22,16,288,38),29,GOLD)
- _label(card,game.home_room.chess_room_title()+"  /  STOCKFISH 19",Rect2(24,55,285,20),13,MINT)
- _label(card,"ЦВЕТ",Rect2(24,89,120,21),12,LOW)
- _label(card,"ELO СОПЕРНИКА",Rect2(157,89,148,21),12,LOW)
+ var card:=MenuStyle.board_plate(menu,Rect2(24,43,338,464))
+ MenuStyle.board_label(card,"ШАХМАТЫ",Rect2(22,16,288,38),29,GOLD)
+ MenuStyle.board_label(card,game.home_room.chess_room_title()+"  /  STOCKFISH 19",Rect2(24,55,285,20),13,MINT)
+ MenuStyle.board_label(card,"ЦВЕТ",Rect2(24,89,120,21),12,LOW)
+ MenuStyle.board_label(card,"ELO СОПЕРНИКА",Rect2(157,89,148,21),12,LOW)
  side=_option(card,24,112,118,["Белые","Чёрные","Случайно"],0)
- elo_picker=_number(card,Rect2(157,112,157,48),Terms.ELO_MIN,Terms.ELO_MAX,Terms.ELO_STEP)
- _label(card,"РАСЧЁТ НА ХОД",Rect2(24,160,140,21),12,LOW)
- _label(card,"ЧАСЫ",Rect2(157,160,148,21),12,LOW)
+ elo_picker=MenuStyle.board_number(card,Rect2(157,112,157,48),Terms.ELO_MIN,Terms.ELO_MAX,Terms.ELO_STEP)
+ MenuStyle.board_label(card,"РАСЧЁТ НА ХОД",Rect2(24,160,140,21),12,LOW)
+ MenuStyle.board_label(card,"ЧАСЫ",Rect2(157,160,148,21),12,LOW)
  budget=_option(card,24,183,118,["0,25 с","0,75 с","2 с","5 с"],1)
  time_control=_option(card,157,183,157,["Без часов","5 минут","10 минут"],0)
- _label(card,"СТАВКА  /  $",Rect2(24,231,124,23),12,GOLD)
- stake_picker=_number(card,Rect2(24,255,118,48),1,100,1)
- minimum_label=_label(card,"",Rect2(157,239,158,24),14,GOLD)
- wallet_label=_label(card,"",Rect2(157,263,158,24),14,MINT)
- feedback=_label(card,"",Rect2(24,307,290,37),13,MINT)
+ MenuStyle.board_label(card,"СТАВКА  /  $",Rect2(24,231,124,23),12,GOLD)
+ stake_picker=MenuStyle.board_number(card,Rect2(24,255,118,48),1,100,1)
+ minimum_label=MenuStyle.board_label(card,"",Rect2(157,239,158,24),14,GOLD)
+ wallet_label=MenuStyle.board_label(card,"",Rect2(157,263,158,24),14,MINT)
+ feedback=MenuStyle.board_label(card,"",Rect2(24,307,290,37),13,MINT)
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- start_button=_button(card,"Начать партию",Rect2(24,348,290,48),start_match)
- _button(card,"Вернуться в дом",Rect2(24,403,290,48),cancel)
+ start_button=MenuStyle.board_button(card,"Начать партию",Rect2(24,348,290,48),start_match)
+ MenuStyle.board_button(card,"Вернуться в дом",Rect2(24,403,290,48),cancel)
  elo_picker.value_changed.connect(_elo_changed)
  stake_picker.value_changed.connect(func(_value:float):_sync_stake_button())
  _elo_changed(elo_picker.value)
@@ -202,14 +164,14 @@ func _make_ui()->void:
  hud=Control.new()
  hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
  add_child(hud)
- var strip:=_plate(hud,Rect2(22,16,240,125),Color("#181612e5"))
- engine_label=_label(strip,"STOCKFISH",Rect2(12,7,199,22),13,GOLD)
- state_label=_label(strip,"",Rect2(12,27,199,25),16,MILK)
- white_clock=_label(strip,"БЕЛЫЕ    —",Rect2(12,59,103,27),13,MILK)
- black_clock=_label(strip,"ЧЁРНЫЕ    —",Rect2(112,59,106,27),13,MINT)
- concede=_button(hud,"Сдаться",Rect2(805,127,134,48),_concede)
- pot_label=_label(strip,"",Rect2(12,86,216,25),13,GOLD)
- _button(hud,"В дом",Rect2(805,183,134,48),cancel)
+ var strip:=MenuStyle.board_plate(hud,Rect2(22,16,240,125),Color("#181612e5"))
+ engine_label=MenuStyle.board_label(strip,"STOCKFISH",Rect2(12,7,199,22),13,GOLD)
+ state_label=MenuStyle.board_label(strip,"",Rect2(12,27,199,25),16,MILK)
+ white_clock=MenuStyle.board_label(strip,"БЕЛЫЕ    —",Rect2(12,59,103,27),13,MILK)
+ black_clock=MenuStyle.board_label(strip,"ЧЁРНЫЕ    —",Rect2(112,59,106,27),13,MINT)
+ concede=MenuStyle.board_button(hud,"Сдаться",Rect2(805,127,134,48),_concede)
+ pot_label=MenuStyle.board_label(strip,"",Rect2(12,86,216,25),13,GOLD)
+ MenuStyle.board_button(hud,"В дом",Rect2(805,183,134,48),cancel)
  exit_prompt=ConfirmationDialog.new()
  exit_prompt.title="Выйти из партии?"
  exit_prompt.dialog_text="Ставка не вернётся, если уйти до конца партии."
@@ -220,44 +182,44 @@ func _make_ui()->void:
  add_child(exit_prompt)
  _make_camera_rail()
  _build_history()
- _button(hud,"Развернуть",Rect2(805,72,134,48),_flip_board)
- promotion=_plate(hud,Rect2(254,151,452,210))
+ MenuStyle.board_button(hud,"Развернуть",Rect2(805,72,134,48),_flip_board)
+ promotion=MenuStyle.board_plate(hud,Rect2(254,151,452,210))
  promotion.mouse_filter=Control.MOUSE_FILTER_STOP
- _label(promotion,"ПРЕВРАЩЕНИЕ ПЕШКИ",Rect2(24,13,402,30),20,GOLD)
+ MenuStyle.board_label(promotion,"ПРЕВРАЩЕНИЕ ПЕШКИ",Rect2(24,13,402,30),20,GOLD)
  for entry in [["Ферзь","q"],["Ладья","r"],["Слон","b"],["Конь","n"]]:
   var i:=["q","r","b","n"].find(entry[1])
-  _button(promotion,entry[0],Rect2(19+i*106,62,98,54),_promote.bind(entry[1]))
- _button(promotion,"Отмена",Rect2(150,137,152,48),_cancel_promotion)
+  MenuStyle.board_button(promotion,entry[0],Rect2(19+i*106,62,98,54),_promote.bind(entry[1]))
+ MenuStyle.board_button(promotion,"Отмена",Rect2(150,137,152,48),_cancel_promotion)
  promotion.hide()
- end_card=_plate(hud,Rect2(328,170,304,168))
+ end_card=MenuStyle.board_plate(hud,Rect2(328,170,304,168))
  end_card.mouse_filter=Control.MOUSE_FILTER_STOP
- end_text=_label(end_card,"",Rect2(16,12,270,77),20,GOLD)
+ end_text=MenuStyle.board_label(end_card,"",Rect2(16,12,270,77),20,GOLD)
  end_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  end_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
- _button(end_card,"Новая партия",Rect2(24,104,256,48),_back_to_menu)
+ MenuStyle.board_button(end_card,"Новая партия",Rect2(24,104,256,48),_back_to_menu)
  end_card.hide()
  hud.hide()
 
 func _build_history()->void:
- history_toggle=_button(hud,"Журнал",Rect2(22,150,116,48),_toggle_history)
- history_panel=_plate(hud,Rect2(22,207,235,315),Color("#151614f4"))
+ history_toggle=MenuStyle.board_button(hud,"Журнал",Rect2(22,150,116,48),_toggle_history)
+ history_panel=MenuStyle.board_plate(hud,Rect2(22,207,235,315),Color("#151614f4"))
  history_panel.mouse_filter=Control.MOUSE_FILTER_STOP
- history_label=_label(history_panel,"",Rect2(11,5,212,37),14,GOLD)
+ history_label=MenuStyle.board_label(history_panel,"",Rect2(11,5,212,37),14,GOLD)
  history_scroll=ScrollContainer.new()
  history_scroll.position=Vector2(9,43);history_scroll.size=Vector2(217,150)
  history_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  history_panel.add_child(history_scroll)
  history_list=VBoxContainer.new();history_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  history_scroll.add_child(history_list)
- history_buttons.start=_button(history_panel,"|‹",Rect2(8,202,50,48),_review.bind(0))
- history_buttons.prev=_button(history_panel,"‹",Rect2(63,202,50,48),_step_review.bind(-1))
- history_buttons.next=_button(history_panel,"›",Rect2(118,202,50,48),_step_review.bind(1))
- history_buttons.live=_button(history_panel,"›|",Rect2(173,202,50,48),_review.bind(-1))
+ history_buttons.start=MenuStyle.board_button(history_panel,"|‹",Rect2(8,202,50,48),_review.bind(0))
+ history_buttons.prev=MenuStyle.board_button(history_panel,"‹",Rect2(63,202,50,48),_step_review.bind(-1))
+ history_buttons.next=MenuStyle.board_button(history_panel,"›",Rect2(118,202,50,48),_step_review.bind(1))
+ history_buttons.live=MenuStyle.board_button(history_panel,"›|",Rect2(173,202,50,48),_review.bind(-1))
  history_buttons.start.tooltip_text="Начальная позиция"
  history_buttons.prev.tooltip_text="Предыдущий полуход"
  history_buttons.next.tooltip_text="Следующий полуход"
  history_buttons.live.tooltip_text="Вернуться в партию"
- export_button=_button(history_panel,"Копировать PGN",Rect2(8,257,215,48),_export_pgn)
+ export_button=MenuStyle.board_button(history_panel,"Копировать PGN",Rect2(8,257,215,48),_export_pgn)
  history_panel.hide()
 
 func _toggle_history()->void:
@@ -280,7 +242,7 @@ func _refresh_history(reset:=false)->void:
   var i:=history_list.get_child_count()
   var line:Dictionary=record.rows[i]
   var prefix:=str(line.number)+(". " if line.color=="w" else "… ")
-  var row:=_button(history_list,prefix+str(line.san),Rect2(0,0,180,48),_review.bind(i+1))
+  var row:=MenuStyle.board_button(history_list,prefix+str(line.san),Rect2(0,0,180,48),_review.bind(i+1))
   row.custom_minimum_size.y=48;row.alignment=HORIZONTAL_ALIGNMENT_LEFT
  _refresh_review_ui()
  if history_panel.visible and replay_index<0:
@@ -342,17 +304,6 @@ func _unhandled_key_input(event:InputEvent)->void:
   _:return
  get_viewport().set_input_as_handled()
 
-func _number(parent:Node,box:Rect2,minimum:int,maximum:int,increment:int)->SpinBox:
- var picker:=SpinBox.new()
- picker.position=box.position
- picker.custom_minimum_size=box.size
- picker.min_value=minimum
- picker.max_value=maximum
- picker.step=increment
- picker.get_line_edit().context_menu_enabled=false
- parent.add_child(picker)
- return picker
-
 func _elo_changed(value:float)->void:
  configured_elo=clampi(int(value),Terms.ELO_MIN,Terms.ELO_MAX)
  stage.set_opponent(Terms.opponent_index(configured_elo))
@@ -387,9 +338,9 @@ func _knob(color:Color)->ImageTexture:
  return ImageTexture.create_from_image(image)
 
 func _make_camera_rail()->void:
- var rail_box:=_plate(hud,Rect2(860,241,80,281),Color("#181612e5"))
- var a:=_label(rail_box,"Сверху",Rect2(0,10,80,22),13,GOLD)
- var b:=_label(rail_box,"За столом",Rect2(0,248,80,22),13,MINT)
+ var rail_box:=MenuStyle.board_plate(hud,Rect2(860,241,80,281),Color("#181612e5"))
+ var a:=MenuStyle.board_label(rail_box,"Сверху",Rect2(0,10,80,22),13,GOLD)
+ var b:=MenuStyle.board_label(rail_box,"За столом",Rect2(0,248,80,22),13,MINT)
  a.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  b.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  camera_rail=VSlider.new()
@@ -400,10 +351,10 @@ func _make_camera_rail()->void:
  camera_rail.step=.01
  camera_rail.tooltip_text="Высота камеры"
  camera_rail.scrollable=false
- var groove:=_style(Color("#342e24"),Color("#826a49"))
+ var groove:=MenuStyle.board_style(Color("#342e24"),Color("#826a49"))
  groove.content_margin_left=3.0
  groove.content_margin_right=3.0
- var filled:=_style(Color("#b8975e"),Color("#cba967"))
+ var filled:=MenuStyle.board_style(Color("#b8975e"),Color("#cba967"))
  camera_rail.add_theme_stylebox_override("slider",groove)
  camera_rail.add_theme_stylebox_override("grabber_area",filled)
  camera_rail.add_theme_stylebox_override("grabber_area_highlight",filled)
@@ -607,9 +558,7 @@ func _concede()->void:
  if phase=="game" and held_stake>0:_end("Ты сдал партию","loss")
 
 func _settle(result:String)->int:
- var payout:=Terms.payout(held_stake,result)
- game.money+=payout
- held_stake=0
+ var payout:=Terms.settle_held(self,&"held_stake",game,result)
  pending_stake=0
  return payout
 
@@ -679,27 +628,27 @@ func _process(dt:float)->void:
  black_clock.modulate.a=1.0 if active=="b" else .62
 
 func _gui_input(event:InputEvent)->void:
- if not surface.visible or phase!="game" or exit_prompt.visible or replay_index>=0:return
- if event is InputEventMouse:
-  if event.device==InputEvent.DEVICE_ID_EMULATION:return
-  if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-   select_square(stage.square_at(event.position*Vector2(sub.size)/size))
-   accept_event()
- elif event is InputEventScreenTouch:
-  if event.pressed and pointer_id<0:
-   pointer_started=event.position
-   pointer_id=event.index;pass_pointer=true
-  elif pass_pointer and pointer_id==event.index:
-   pointer_id=-1;pass_pointer=false
-   if not event.canceled and pointer_started.distance_to(event.position)<18.0:
-    select_square(stage.square_at(event.position*Vector2(sub.size)/size))
-  accept_event()
+ if not surface.visible or phase!="game" or exit_prompt.visible or replay_index>=0 or not focus_present:
+  tabletop.cancel();return
+ var desktop:bool=event is InputEventMouseButton
+ tabletop.route(event,func(px:Vector2)->bool:
+  if desktop:select_square(stage.square_at(px))
+  return true,
+  func(_px:Vector2,_delta:Vector2)->bool:return true,
+  func(px:Vector2,delta:Vector2,_duration:int,_claimed:bool):
+   if event is InputEventScreenTouch and delta.length()<18.:select_square(stage.square_at(px)),
+  func():pass,false)
+ if event is InputEventScreenTouch or event is InputEventScreenDrag or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION):accept_event()
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:tabletop.cancel()
 
 func set_focused(value:bool)->void:
  focus_present=value
- if not value:pass_pointer=false;pointer_id=-1
+ if not value:tabletop.cancel()
 
 func cancel()->void:
+ tabletop.cancel()
  if phase=="closed":return
  if is_instance_valid(history_panel) and history_panel.visible:
   _toggle_history();return

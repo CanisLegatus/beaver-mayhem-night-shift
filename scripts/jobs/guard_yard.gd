@@ -63,9 +63,9 @@ const HEAP_FLOOR:=.061
 const PAVING_FLOOR:=.0395
 const FRONT_HEAP_SETBACK:=.15
 
+const SceneMeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
 func _mat(c:String,roughness:=.88)->StandardMaterial3D:
- var m:=StandardMaterial3D.new();m.albedo_color=Color(c);m.roughness=roughness
- return m
+ return SceneMeshFactory.material(Color(c),roughness)
 
 func textured(file:String,tint:String,frequency:=1.0,roughness:=.88)->StandardMaterial3D:
  var m:=_mat(tint,roughness)
@@ -85,9 +85,7 @@ func _batch(poses:Array[Transform3D],m:Material)->void:
  var inst:=MultiMeshInstance3D.new();inst.multimesh=batch;inst.material_override=m;add_child(inst)
 
 func _box(p:Node3D,at:Vector3,size:Vector3,m:Material)->MeshInstance3D:
- var n:=MeshInstance3D.new()
- var shape:=BoxMesh.new();shape.size=size;n.mesh=shape
- n.position=at;n.material_override=m;p.add_child(n);return n
+ return SceneMeshFactory.box(p,at,size,m)
 
 func _sack_yaw(id:int)->float:return 0.0 if id<3 else PI
 

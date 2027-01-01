@@ -2,6 +2,7 @@ extends RefCounted
 ## One company-issued physical kit belongs to one watch, not to the player's
 ## permanent collection. Its record and any laid-out card party carry the
 ## exact same kit ID through save/restore; cleanup never searches by game name.
+const Item=preload("res://scripts/systems/physical_item.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
 const KEY:="loan"
 
@@ -21,7 +22,7 @@ static func record(n:Dictionary,inventory)->Dictionary:
  var id:=loan_id(n)
  if id.is_empty() or inventory==null or not inventory.has_method("game_kit"):return {}
  var kit:Variant=inventory.game_kit(id)
- if not kit is Dictionary or kit.is_empty() or not bool(kit.get("loan",false)):return {}
+ if not kit is Dictionary or kit.is_empty() or not Item.is_loan(kit):return {}
  if String(kit.get("game",""))!=game_for(n):return {}
  return kit
 
@@ -77,7 +78,7 @@ static func _erase_card_slots(card_games:Dictionary,id:String)->void:
  var slots:Variant=card_games.get("slots",{})
  if not slots is Dictionary:return
  # No broad guard:solo, guard:multi, reading or statistics deletion.
- for kind:String in ["solo","multi"]:slots.erase("guard:kit:%s:%s"%[id,kind])
+ for kind:String in Item.GUARD_TABLES:slots.erase(Item.guard_slot(kind,id))
 
 static func _ensure_safe(n:Dictionary)->void:
  var state:=Campaign.current(n)

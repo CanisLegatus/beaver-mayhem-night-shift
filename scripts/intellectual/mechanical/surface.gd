@@ -1,4 +1,5 @@
 extends Node3D
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 ## Shared physical puzzle table. All moves go through provider and are committed
 ## by action_requested; this node owns only gesture and presentation state.
 signal action_requested(action:Dictionary)
@@ -694,29 +695,23 @@ func _update_soma():
 			_soma_meshes[i][k].position=pos;_soma_picks[i][k].position=node.position+pos
 	for layer in 3:
 		_moving_parts["layer:%d"%layer].scale=Vector3.ONE*(1.12 if layer==_selected_layer else 1.)
-func _ray(px:Vector2)->Array:
-	if not is_instance_valid(camera):return []
-	var a=to_local(camera.project_ray_origin(px));var b=to_local(camera.project_ray_origin(px)+camera.project_ray_normal(px)*20.)
-	return [a,b]
 func _hit(px:Vector2)->Dictionary:
-	var ray=_ray(px)
-	if ray.is_empty():return {}
+	if not is_instance_valid(camera):return {}
+	var origin:=camera.project_ray_origin(px);var direction:=camera.project_ray_normal(px)
 	var near=INF;var out={}
 	for id in _moving_parts:
 		var node=_moving_parts[id]
 		if not node.visible or not node.has_meta("box"):continue
-		var start=node.to_local(to_global(ray[0]));var end=node.to_local(to_global(ray[1]));var box:AABB=node.get_meta("box")
-		var intersection=box.intersects_segment(start,end)
-		if intersection==null:continue
-		var at=node.to_global(intersection);var dist=at.distance_to(camera.project_ray_origin(px))
+		var at=Picking.ray_aabb(origin,direction,node.global_transform,node.get_meta("box"),20.)
+		if at==null:continue
+		var dist=at.distance_to(origin)
 		if dist<near:near=dist;out={"id":str(node.get_meta("pick",id)),"node":node}
 	return out
 func _floor(px:Vector2,y:float=.02)->Vector3:
-	var r=_ray(px)
-	if r.is_empty():return Vector3.INF
-	var d=r[1]-r[0]
-	if absf(d.y)<.00001:return Vector3.INF
-	return r[0]+d*((y-r[0].y)/d.y)
+	# The original free-drag plane is deliberately unbounded, including
+	# continuation of a dragged piece after a ray leaves the work surface.
+	var result=Picking.plane_point(camera,px,global_transform,y,Vector2(INF,INF),.00001/20.,false)
+	return result if result!=null else Vector3.INF
 func pointer_press(px:Vector2)->bool:
 	if game=="fifteen":return _fifteen_press(px)
 	for id in _tweens.keys():

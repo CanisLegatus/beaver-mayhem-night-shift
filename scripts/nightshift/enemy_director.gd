@@ -1,4 +1,5 @@
 extends RefCounted
+const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Pure, deterministic per-watch event director. Game-specific spawning lives in
 ## the existing guard actors; this class only owns a versioned schedule.
 const Profiles=preload("res://scripts/nightshift/enemy_director_profiles.gd")
@@ -58,7 +59,7 @@ static func _event_ok(e:Variant,span:float)->bool:
  if not _options_ok(String(e.kind),e.get("options",{})):return false
  return true
 
-static func validate_profile(raw:Variant,span:float=1440.)->Array[String]:
+static func validate_profile(raw:Variant,span:float=ShiftPolicy.CURRENT)->Array[String]:
  var errors:Array[String]=[]
  if not _number(span) or span<120. or span>86400.:errors.append("invalid shift span")
  if not raw is Dictionary or not raw.get("id") is String or not raw.get("policies") is Dictionary or not raw.get("timeline") is Array:
@@ -124,8 +125,8 @@ static func _build_streams(result:Dictionary)->void:
   streams[event.kind].append(i)
  result.streams=streams;result.cursor=cursor;result.fired=[]
 
-static func build(day:int,seed_value:int,shift_seconds:float=1440.,thief_slots:int=0,override:Dictionary={},raid_rows:Array=[])->Dictionary:
- var prof:=Profiles.for_day(day) if override.is_empty() else override.duplicate(true)
+static func build(day:int,seed_value:int,shift_seconds:float=ShiftPolicy.CURRENT,thief_slots:int=0,override:Dictionary={},raid_rows:Array=[])->Dictionary:
+ var prof:=Profiles.for_day(day,shift_seconds) if override.is_empty() else override.duplicate(true)
  var result:Dictionary={"version":VERSION,"day":day,"seed":seed_value,"span":shift_seconds,"profile":str(prof.get("id","invalid")),
   "events":[],"modes":{},"errors":validate_profile(prof,shift_seconds)}
  for kind:String in KINDS:result.modes[kind]="legacy"
@@ -222,7 +223,7 @@ static func ensure(night:Dictionary,override:Dictionary={})->Dictionary:
  if night.has(KEY):return night[KEY] if valid(night[KEY]) else {}
  if not night.has("campaign") or not night.has("checkin"):return {}
  var day:int=int(night.campaign.get("day",1))
- var span:float=float(night.checkin.get("duration",1440.))
+ var span:float=float(night.checkin.get("duration",ShiftPolicy.CURRENT))
  var seed_value:int=int(night.get("seed",0))
  # Never insert a new event into an already-running old save.
  if float(night.get("seconds",0.))>0.:

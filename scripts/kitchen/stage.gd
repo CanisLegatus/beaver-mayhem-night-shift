@@ -15,6 +15,8 @@ var pour_stream:Array[MeshInstance3D]=[]
 var impact_clock:Dictionary={}
 var props:Dictionary={}
 var anchors:Dictionary={}
+const Motion=preload("res://scripts/systems/hinge_motion.gd")
+var storage_tweens:Dictionary={}
 var doors:Dictionary={}
 var opened:Dictionary={}
 var materials:Dictionary={}
@@ -658,9 +660,10 @@ func toggle_storage(id:String)->void:
  var door:Node3D=doors[id]
  var now:bool=not bool(opened.get(id,false))
  opened[id]=now
- var t:=create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
- if door.get_meta("slide"):t.tween_property(door,"position:z",float(door.get_meta("closed_z"))+(.29 if now else 0.),.22)
- else:t.tween_property(door,"rotation:y",-1.56 if now else 0.,.26)
+ if door.get_meta("slide"):
+  Motion.travel(storage_tweens,id,self,door,^"position:z",float(door.get_meta("closed_z"))+(.29 if now else 0.),.22,Tween.TRANS_CUBIC,Tween.EASE_OUT)
+ else:
+  Motion.travel(storage_tweens,id,self,door,^"rotation:y",-1.56 if now else 0.,.26,Tween.TRANS_CUBIC,Tween.EASE_OUT)
 
 func faucet_hold(obj:RigidBody3D)->Vector3:
  var lip:=position_of("faucet_lip")

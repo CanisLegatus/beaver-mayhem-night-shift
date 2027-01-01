@@ -1,4 +1,6 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 signal action_requested(action:Dictionary)
 const D=preload("res://scripts/intellectual/robot_domino/domino.gd")
@@ -68,7 +70,7 @@ func setup(g:String,v:String,e:Vector2,c:Camera3D)->void:
 func _mat(c:Color,metal:float=0.)->StandardMaterial3D:
 	var key=str(c)+str(metal)
 	if _mats.has(key):return _mats[key]
-	var m=StandardMaterial3D.new();m.albedo_color=c;m.metallic=metal;m.roughness=.47 if metal>0 else .79
+	var m=MeshFactory.material(c,.47 if metal>0 else .79,metal)
 	if metal>0.15:
 		if _micro==null:
 			var noise:=FastNoiseLite.new();noise.seed=84;noise.frequency=.29
@@ -76,7 +78,7 @@ func _mat(c:Color,metal:float=0.)->StandardMaterial3D:
 		m.normal_enabled=true;m.normal_texture=_micro;m.normal_scale=.16
 	_mats[key]=m;return m
 func _mesh(parent:Node3D,m:Mesh,pos:Vector3,c:Color,metal:float=0.)->MeshInstance3D:
-	var obj=MeshInstance3D.new();obj.mesh=m;obj.material_override=_mat(c,metal);parent.add_child(obj);obj.position=pos;return obj
+	return MeshFactory.mesh_instance(parent,m,pos,_mat(c,metal))
 func _box(parent:Node3D,size:Vector3,pos:Vector3,c:Color,metal:float=0.)->MeshInstance3D:
 	var m=NightJoinery.block(size);return _mesh(parent,m,pos,c,metal)
 func _cyl(parent:Node3D,r:float,h:float,pos:Vector3,c:Color)->MeshInstance3D:
@@ -371,22 +373,13 @@ func _robot(o:Dictionary,animate:bool):
 			_command({"program":"Загрузить","run":"ПУСК","pause":"ПАУЗА","step":"ТАКТ","reset":"СБРОС"}[a.type],Vector3(-extent.x*.38+j*extent.x*.117,.006,extent.y*.47),a,extent.x*.052);j+=1
 		elif a.type=="switch":_command("S"+str(a.index)+" "+str(o.io["SWITCH"+str(a.index)]),Vector3(-extent.x*.38+float(a.index)*extent.x*.117,.006,-extent.y*.48),a,extent.x*.052)
 func _plane(px:Vector2)->Variant:
-	if not is_instance_valid(camera):return null
-	var a=to_local(camera.project_ray_origin(px));var b=to_local(camera.project_ray_origin(px)+camera.project_ray_normal(px)*100.)
-	var d=b-a
-	if absf(d.y)<.00001:return null
-	var t=-a.y/d.y
-	return a+d*t if t>=0 else null
+	return Picking.plane_point(camera,px,global_transform,0.,Vector2(INF,INF),.00001/100.)
 func _console_point(px:Vector2)->Variant:
 	if not is_instance_valid(console_screen):return null
-	var a=console_screen.to_local(camera.project_ray_origin(px));var b=console_screen.to_local(camera.project_ray_origin(px)+camera.project_ray_normal(px)*100.)
-	var d=b-a
-	if absf(d.y)<.00001:return null
-	var t=-a.y/d.y
-	if t<0:return null
-	var p=a+d*t;var dim=console_screen.mesh.size
-	if absf(p.x)>dim.x*.5 or absf(p.z)>dim.y*.5:return null
-	return Vector2((p.x/dim.x+.5)*monitor.size.x,(p.z/dim.y+.5)*monitor.size.y)
+	var dim:Vector2=console_screen.mesh.size
+	var p=Picking.plane_point(camera,px,console_screen.global_transform,0.,dim,.00001/100.)
+	if p==null:return null
+	return Picking.viewport_pixel(Vector2(p.x+dim.x*.5,p.z+dim.y*.5),dim,Vector2(monitor.size))
 func pointer_press(px:Vector2)->bool:
 	press=px;pressed=true
 	if game=="programmable_robot":

@@ -1,12 +1,14 @@
 extends RefCounted
+const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Active-play clock, independent from card undo and the real-world clock.
 ## Each completed deal contributes to the single physical checkout.
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const Director=preload("res://scripts/nightshift/enemy_director.gd")
-const DURATION=960.0 # legacy 16-minute watches and quarry
-const SHIFT_DURATION:=1440.0 # new paid guard shifts
-const LEGACY_DURATION=720.0
+const DURATION=ShiftPolicy.LEGACY_STANDARD # compatibility alias
+const SHIFT_DURATION:=ShiftPolicy.CURRENT
+const PAID_24_DURATION:=ShiftPolicy.PREVIOUS_PAID
+const LEGACY_DURATION=ShiftPolicy.LEGACY_SHORT
 const SHIFT_MINUTES=13*60
 const START=20*60
 # New ordinary guard watches keep civil/astronomical time in lockstep but
@@ -39,24 +41,25 @@ const RADIO_GAP_BONUS:=35
 # random chance; suspending a shift or starting another card deal cannot reroll it.
 const OPEN_GRACE:=32
 const MIN_SPACING:=38 # max approach (18) + carry (13) + flee (3), then at least 4s quiet
-const LAST_START:=int(SHIFT_DURATION)-38
 const FIRST_RAID_MIN:=120 # 2 active minutes: time to settle into the shift
 const FIRST_RAID_MAX:=240 # no more empty first twelve minutes by design
 # Paid shifts draw a hidden intensity once, including all radio visitors.
 # The separate radio event is allocated out of this same headcount.
-static func shift_budget(seed_value:int)->Dictionary:
+static func shift_budget(seed_value:int,span:float=SHIFT_DURATION)->Dictionary:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash("guard/raids/mood/v5:%d"%seed_value)
  var mood:=rng.randi_range(0,99)
  var profile:=0 if mood<30 else 1 if mood<80 else 2 if mood<97 else 3
- var total:=rng.randi_range([3,8,14,20][profile],[6,12,18,24][profile])
+ var old_total:=rng.randi_range([3,8,14,20][profile],[6,12,18,24][profile])
+ var scale:=ShiftPolicy.paid_ratio(span)
+ var total:=maxi(2,roundi(old_total*scale))
  var quota:=0
  if rng.randi_range(0,99)<[0,18,40,75][profile]:
-  quota=[1,2,3,5][rng.randi_range(0,2 if profile==1 else 3)]
+  quota=maxi(1,roundi([1,2,3,5][rng.randi_range(0,2 if profile==1 else 3)]*scale))
   if quota>total-2:quota=mini(3,total-2)
  return {"profile":profile,"total":total,"radio":quota}
 
-static func build_plan(seed_value:int,busy:=false)->Array:
+static func build_plan(seed_value:int,busy:=false,span:float=SHIFT_DURATION)->Array:
  var rng:=RandomNumberGenerator.new()
  rng.seed=hash(("guard/raids/v5:%d" if busy else "guard/raids/v3:%d")%seed_value)
  var mood:=rng.randi_range(0,99)
@@ -66,18 +69,18 @@ static func build_plan(seed_value:int,busy:=false)->Array:
  if mood>=37 and mood<73:count=rng.randi_range(2,3)
  elif mood>=73:count=rng.randi_range(4,LOT)
  var reserve:=false
- var budget:=shift_budget(seed_value) if busy else {}
+ var budget:=shift_budget(seed_value,span) if busy else {}
  if busy:
   count=int(budget.total)-int(budget.radio)
   reserve=int(budget.radio)>0
  var first:=rng.randi_range(FIRST_RAID_MIN,FIRST_RAID_MAX)
  if busy:
   var profile:int=budget.profile
-  first=rng.randi_range([90,75,60,45][profile],[210,160,120,80][profile])
+  first=maxi(OPEN_GRACE,ShiftPolicy.scaled_paid_seconds(rng.randi_range([90,75,60,45][profile],[210,160,120,80][profile]),span))
  var radio_gap:=rng.randi_range(1,count-1) if reserve else -1
  var rolls:Array[int]=[0]
  var raids:Array=[]
- var deadline:=LAST_START if busy else int(DURATION)-38
+ var deadline:=int(span)-38 if busy else int(DURATION)-38
  var slack:=deadline-first-MIN_SPACING*(count-1)-(RADIO_GAP_BONUS if reserve else 0)
  # A minority of heavy shifts cluster after the first visit, preserving
  # clear time for each actor. Radio attacks still own their parallel slots.
@@ -98,9 +101,7 @@ static func create(seed_value:int)->Dictionary:
   "outside":false,"stage":"quiet","progress":0.0,"last":"","finished":false,"started":0.0}
 
 static func duration(n:Dictionary)->float:
- var gate:Variant=n.get("checkin",{})
- var span:Variant=gate.get("duration",n.get("span",DURATION)) if gate is Dictionary else DURATION
- return float(span) if span in [LEGACY_DURATION,DURATION,SHIFT_DURATION] else DURATION
+ return ShiftPolicy.duration(n)
 
 static func create_shift(variant:int,seed_value:int)->Dictionary:
  var state:=Rules.undealt(variant)
@@ -214,7 +215,7 @@ static func interrupted_phase(n:Dictionary)->Dictionary:
  return phase
 
 static func _valid_plan(plan:Variant,span:float)->bool:
- if not plan is Array or plan.size()>(MAX_VISITS if span==SHIFT_DURATION else 20):return false
+ if not plan is Array or plan.size()>(MAX_VISITS if span in [SHIFT_DURATION,PAID_24_DURATION] else 20):return false
  var prev:=OPEN_GRACE-MIN_SPACING
  for row in plan:
   if not row is Array or row.size()!=7:return false
@@ -583,7 +584,7 @@ static func _valid_coordinated_incident(n:Dictionary)->bool:
 
 static func valid(n:Variant,allow_end:=false)->bool:
  if not n is Dictionary or n.get("schema") not in [1,2]:return false
- if n.has("span") and (n.has("checkin") or n.span not in [DURATION,LEGACY_DURATION,SHIFT_DURATION]):return false
+ if n.has("span") and (n.has("checkin") or not ShiftPolicy.accepts(n.span)):return false
  if n.schema==2 and not _valid_plan(n.get("raids"),duration(n)):return false
  for key in ["index","lost","seed"]:
   if not n.get(key) is int:return false
@@ -594,7 +595,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.seconds>end_time or n.started>n.seconds or n.dogs>COOLDOWN or n.progress>1:return false
  if n.has("checkin"):
   var gate:Variant=n.checkin
-  if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or gate.get("duration") not in [SHIFT_DURATION,DURATION,LEGACY_DURATION] or gate.get("cost")!=0:return false
+  if not gate is Dictionary or gate.get("phase") not in ["waiting","active","finished"] or not ShiftPolicy.accepts(gate.get("duration")) or gate.get("cost")!=0:return false
   if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
   if gate.phase=="finished" and not n.finished:return false
  if n.has("enemy_director") and not Director.valid(n.enemy_director):return false

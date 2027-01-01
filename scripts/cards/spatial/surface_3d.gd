@@ -1,4 +1,5 @@
 extends Node3D
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 ## Physical card table. Its local X/Z plane is positioned by the host;
 ## all hit-testing is performed in mesh-local coordinates without physics bodies.
 const Layout=preload("res://scripts/cards/spatial/layout_3d.gd")
@@ -20,6 +21,7 @@ var _epoch:=0
 var _slot_mark:MeshInstance3D
 var _slot_mesh:ImmediateMesh
 var _slot_stamp:=""
+var _foundation_ink:Array[Label3D]=[]
 
 func setup(extent:Vector2,camera:Camera3D)->void:
 	_extent=Vector2(maxf(extent.x,.1),maxf(extent.y,.1))
@@ -50,6 +52,7 @@ func clear()->void:
 	_zones.clear()
 	_slot_stamp=""
 	if is_instance_valid(_slot_mesh):_slot_mesh.clear_surfaces()
+	for ink in _foundation_ink:ink.hide()
 	selected_zone=""
 	selected_card=-2
 
@@ -207,17 +210,32 @@ func choose_zone(id:String,card:int)->void:
 		if String(action.get("to","")).is_empty() or kind in ["draw","deal","recycle","take","play","discard","attack","transfer","defend"] or String(action.get("id","")).begins_with("play:"):
 			action_requested.emit(action);return
 	if selected_zone==id and selected_card==card:
-		selected_zone=""
-		selected_card=-2
-	else:
-		selected_zone=id
-		selected_card=card
+		_set_selection("",-2)
+	elif not source.is_empty():
+		_set_selection(id,card)
+	# An incorrect destination must not replace the chosen source with
+	# a card or an empty slot that has no legal source action.
+
+func select_drag_source(source:Dictionary)->void:
+	if not source.is_empty():_set_selection(source.zone,source.card)
+
+func _set_selection(zone_id:String,card_id:int)->void:
+	selected_zone=zone_id
+	selected_card=card_id
+	# Highlight the selected run in tableau fans; not the legal destinations.
+	var picked:Array=[]
+	for zone:Dictionary in _view.get("zones",[]):
+		if String(zone.id)!=selected_zone:continue
+		var idx:int=zone.cards.find(selected_card)
+		if idx>=0:
+			picked=zone.cards.slice(idx) if String(zone.get("layout",""))=="fan" else [selected_card]
+		break
 	for node:Node3D in _active.values():
-		node.highlight(node.get_meta("zone","")==selected_zone and int(node.get_meta("id",-2))==selected_card)
+		node.highlight(node.get_meta("zone","")==selected_zone and int(node.get_meta("id",-2)) in picked)
 	selection_changed.emit(selected_zone,selected_card)
 
-func choose_screen(screen:Vector2)->bool:
-	if not is_instance_valid(_camera) or not _camera.is_inside_tree() or not is_visible_in_tree() or _view.is_empty():return false
+func hit_screen(screen:Vector2)->Dictionary:
+	if not is_instance_valid(_camera) or not _camera.is_inside_tree() or not is_visible_in_tree() or _view.is_empty():return {}
 	var origin:=_camera.project_ray_origin(screen)
 	var direction:=_camera.project_ray_normal(screen)
 	var best:=INF
@@ -225,35 +243,54 @@ func choose_screen(screen:Vector2)->bool:
 	# Test actual moving card transforms, not cached target positions.
 	for node:Node3D in _active.values():
 		if not node.is_visible_in_tree():continue
-		var local_origin:=node.to_local(origin)
-		var local_dir:=node.global_transform.basis.inverse()*direction
-		if absf(local_dir.y)<1e-7:continue
-		var d:=-local_origin.y/local_dir.y
-		var at:=local_origin+d*local_dir
-		if d>=0. and d<best and absf(at.x)<=.5 and absf(at.z)<=.7:
-			best=d
+		var hit:=Picking.ray_plane(origin,direction,node.global_transform,.005,Vector2(1.,1.4),1e-7)
+		if hit.w<best:
+			best=hit.w
 			found=node
 	if is_instance_valid(found):
 		var card:int=int(found.get_meta("id",-2))
 		if bool(found.get_meta("down",false)):card=-1
-		choose_zone(String(found.get_meta("zone","")),card)
-		return true
+		return {"zone":String(found.get_meta("zone","")),"card":card}
 	# Empty zones use the local table coordinate system, including rotation.
-	var local_origin:=to_local(origin)
-	var local_dir:=global_transform.basis.inverse()*direction
-	if absf(local_dir.y)<1e-7:return false
 	var chosen:=""
 	for zone:Dictionary in _zones:
-		var pos:Vector3=zone.position
-		var d:=(pos.y-local_origin.y)/local_dir.y
-		if d<0. or d>=best:continue
-		var at:=(local_origin+d*local_dir-pos).rotated(Vector3.UP,-float(zone.rotation_y))
-		var bounds:Vector2=zone.size
-		if absf(at.x)<=bounds.x*.5 and absf(at.z)<=bounds.y*.5:
-			best=d
+		var frame:=global_transform*Transform3D(Basis(Vector3.UP,float(zone.rotation_y)),zone.position)
+		var hit:=Picking.ray_plane(origin,direction,frame,0.,zone.size,1e-7)
+		if hit.w<best:
+			best=hit.w
 			chosen=String(zone.id)
-	if chosen.is_empty():return false
-	choose_zone(chosen,-2)
+	if chosen.is_empty():return {}
+	return {"zone":chosen,"card":-2}
+
+func choose_screen(screen:Vector2)->bool:
+	var hit:=hit_screen(screen)
+	if hit.is_empty():return false
+	choose_zone(hit.zone,hit.card)
+	return true
+
+func table_contains_screen(screen:Vector2)->bool:
+	return Picking.plane_point(_camera,screen,global_transform,0.,_extent,1e-7)!=null
+
+func drag_source(screen:Vector2)->Dictionary:
+	# The old solitaire accepted a card-to-card swipe; use only genuine
+	# legal movable face-up sources, not a stock tap or a background drag.
+	var hit:=hit_screen(screen)
+	if int(hit.get("card",-1))<0:return {}
+	for action:Dictionary in _view.get("actions",[]):
+		if String(action.get("from",""))==hit.zone and int(action.get("card",-1))==hit.card and String(action.get("type","")) in ["move","pair"]:
+			return hit
+	return {}
+
+func drag_to(source:Dictionary,screen:Vector2)->bool:
+	if source.is_empty():return false
+	var hit:=hit_screen(screen)
+	if hit.is_empty():return false
+	var matches:Array=[]
+	for action:Dictionary in _view.get("actions",[]):
+		if String(action.get("from",""))==source.zone and int(action.get("card",-1))==source.card and String(action.get("to",""))==hit.zone:
+			matches.append(action)
+	if matches.size()!=1:return false
+	action_requested.emit(matches[0])
 	return true
 
 
@@ -276,6 +313,22 @@ func _ensure_slot_marker()->void:
 	material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	_slot_mark.material_override=material
 	add_child(_slot_mark)
+	# Fixed-suit foundations must have a permanent readable identity when
+	# empty; identical anonymous trays make a visibly valid ace appear
+	# rejected. These are flush ink-like marks on felt, not move hints.
+	for i in 4:
+		var ink:=Label3D.new()
+		ink.name="FoundationInk"+str(i)
+		ink.text=["♠","♥","♣","♦"][i]
+		ink.font_size=80
+		ink.outline_size=0
+		ink.modulate=Color("#e9d8a6")
+		ink.billboard=BaseMaterial3D.BILLBOARD_DISABLED
+		ink.rotation.x=-PI*.5
+		ink.no_depth_test=false
+		add_child(ink)
+		ink.hide()
+		_foundation_ink.append(ink)
 func _refresh_slot_marks()->void:
 	var empty:Dictionary={}
 	for zone:Dictionary in _view.get("zones",[]):
@@ -284,9 +337,20 @@ func _refresh_slot_marks()->void:
 	var marks:Array=[]
 	for zone:Dictionary in _zones:
 		if empty.has(String(zone.id)):marks.append(zone)
-	var stamp:=str(marks)
+	var stamp:=str(_view.get("game",""))+str(marks)
 	if stamp==_slot_stamp:return
 	_slot_stamp=stamp;_ensure_slot_marker();_slot_mesh.clear_surfaces()
+	for ink in _foundation_ink:ink.hide()
+	if _view.get("game") in ["klondike","freecell","yukon"]:
+		for zone:Dictionary in marks:
+			var id:=String(zone.id)
+			if not id.begins_with("f") or not id.substr(1).is_valid_int():continue
+			var index:=int(id.substr(1))
+			if index<0 or index>=4:continue
+			var ink:=_foundation_ink[index]
+			ink.position=Vector3(zone.position.x,.0013,zone.position.z)
+			ink.pixel_size=zone.size.x*.54/80.
+			ink.show()
 	if marks.is_empty():return
 	_slot_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for zone:Dictionary in marks:

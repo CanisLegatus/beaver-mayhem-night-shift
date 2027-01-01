@@ -1,5 +1,6 @@
 extends Control
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
+const FPS=preload("res://scripts/systems/first_person_input.gd")
 ## A disposable 3D world. Only the successful/aborted result crosses into the house.
 signal arena_reached
 signal back_at_house
@@ -20,7 +21,10 @@ var arena_root: Node3D
 var entry_path: Array[Vector3] = []
 var navigation_path: Array[Vector3] = []
 var map_signature := ""
-var input_enabled := true
+var input_enabled := true:
+	set(value):
+		input_enabled=value
+		if not value:_reset_input()
 var in_arena := false
 var reversing := false
 
@@ -40,10 +44,7 @@ var _trail_length := 0.0
 var _playback := false
 var _playback_speed := STEP_SPEED
 var _playback_index := 0
-var _move_touch := -1
-var _look_touch := -1
-var _move_origin := Vector2.ZERO
-var _stick := Vector2.ZERO
+var fps:=FPS.new()
 var _mouse_owned := false
 var _pitch := 0.0
 var _bob := 0.0
@@ -76,9 +77,18 @@ func _ready() -> void:
 	_update_darkness()
 	grab_focus()
 
-func _exit_tree() -> void:
+func _reset_input()->void:
+	fps.reset_all()
 	if _mouse_owned and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_mouse_owned=false
+
+func _notification(what:int)->void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		_reset_input()
+
+func _exit_tree() -> void:
+	_reset_input()
 
 func _center(cell_pos: Vector2i) -> Vector3:
 	return Vector3(float(cell_pos.x) * CELL, 0.0, float(cell_pos.y) * CELL)
@@ -240,6 +250,7 @@ func begin_reverse() -> void:
 		return
 	_record(true)
 	reversing = true
+	_reset_input()
 	_reverse_index = _trail.size() - 1
 	_reverse_clock = 0.0
 	_playback = false
@@ -293,12 +304,8 @@ func _physics_process(delta: float) -> void:
 		_reverse(delta)
 		_update_darkness()
 		return
-	var movement := Vector2.ZERO
-	if input_enabled:
-		movement = _stick
-		movement.x += float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
-		movement.y += float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
-	var intent := avatar.basis * Vector3(movement.x, 0.0, movement.y).limit_length()
+	var movement := fps.movement_axis() if input_enabled else Vector2.ZERO
+	var intent := FPS.horizontal_move(movement,avatar.rotation.y)
 	var speed := STEP_SPEED
 	if _playback and not reversing:
 		var waypoint := entry_path[_playback_index]
@@ -335,34 +342,17 @@ func _update_darkness() -> void:
 	_slab_material.set_shader_parameter("eye", camera.global_position)
 
 func _look(relative: Vector2) -> void:
-	avatar.rotation.y -= relative.x * 0.0046
-	_pitch = clampf(_pitch - relative.y * 0.0046, -1.02, 1.02)
-	camera.rotation.x = _pitch
+	# Maze keeps its authored pitch range and camera response.
+	var angles:=FPS.angles_after_drag(avatar.rotation.y,_pitch,relative,.0046)
+	avatar.rotation.y=angles.x
+	_pitch=clampf(angles.y,-1.02,1.02)
+	camera.rotation.x=_pitch
 
 func _gui_input(event: InputEvent) -> void:
-	if not input_enabled or reversing:
-		return
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			if touch.position.x < size.x * 0.47 and _move_touch < 0:
-				_move_touch = touch.index
-				_move_origin = touch.position
-			elif _look_touch < 0:
-				_look_touch = touch.index
-		elif touch.index == _move_touch:
-			_move_touch = -1
-			_stick = Vector2.ZERO
-		elif touch.index == _look_touch:
-			_look_touch = -1
-		accept_event()
-	elif event is InputEventScreenDrag:
-		var drag := event as InputEventScreenDrag
-		if drag.index == _move_touch:
-			_stick = ((drag.position - _move_origin) / 50.0).limit_length()
-		elif drag.index == _look_touch:
-			_look(drag.relative)
-		accept_event()
+	if not input_enabled or reversing:return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if fps.move_input(event,size.x) or fps.look_input(event,true,Callable(),_look,Callable()):
+			accept_event()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -370,9 +360,16 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 func _input(event: InputEvent) -> void:
-	if not input_enabled or reversing or avatar == null:
-		return
-	if event is InputEventMouseMotion and _mouse_owned and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if not input_enabled or reversing or avatar==null:return
+	# Movement retains its pointer even if a drag crosses an overlay button;
+	# release never becomes a throw or back gesture.
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag) and fps.move_contacts.has(event.index):
+		var local_event:=event.xformed_by(get_global_transform_with_canvas().affine_inverse())
+		fps.move_input(local_event,size.x)
+		get_viewport().set_input_as_handled();return
+	if event is InputEventScreenTouch and (not event.pressed or event.canceled) and event.index==fps.look_pointer:
+		fps.reset_look()
+	if event is InputEventMouseMotion and event.device!=InputEvent.DEVICE_ID_EMULATION and _mouse_owned and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look(event.relative)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE and _mouse_owned:

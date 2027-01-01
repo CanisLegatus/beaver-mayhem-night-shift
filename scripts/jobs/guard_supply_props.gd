@@ -104,7 +104,8 @@ var bag_stock:Dictionary={}
 var scene_cache:Dictionary={}
 var sound_cache:Dictionary={}
 var speakers:Array[AudioStreamPlayer3D]=[]
-var speaker_track:=0
+const OneShots=preload("res://scripts/systems/positional_one_shots.gd")
+var delivery_foley=OneShots.new()
 # Assigned only by the guard table: quarry and other clients keep plain SFX.
 var outside_audio_bus:StringName=&"SFX"
 var mute:Callable
@@ -181,6 +182,7 @@ var workshop_model:Node3D
 var court_backdrop_model:Node3D
 var court:Node3D
 var court_light:OmniLight3D
+const Motion=preload("res://scripts/systems/hinge_motion.gd")
 var prop_tweens:Dictionary={}
 var delivery_phase:=""
 var phase_start:=0.0
@@ -534,8 +536,8 @@ func _setup_courier()->void:
   lamp.light_energy=2.2;lamp.spot_range=13.0;lamp.spot_angle=24.0;lamp.shadow_enabled=false
   var rear:=OmniLight3D.new();car.add_child(rear);rear.position=Vector3(-1.78,.74,.5*side)
   rear.light_color=Color("#c8301b");rear.light_energy=.24;rear.omni_range=1.4;rear.shadow_enabled=false
- for i in range(3):
-  var a:=AudioStreamPlayer3D.new();a.unit_size=1.5;a.max_distance=12.;add_child(a);speakers.append(a)
+ delivery_foley.setup(self,3,"DeliveryFoley",1.5,12.,false)
+ speakers=delivery_foley.voices
 
 func _contact_shadow(size:Vector2)->MeshInstance3D:
  var node:=MeshInstance3D.new();var plane:=PlaneMesh.new();plane.size=size;node.mesh=plane
@@ -735,9 +737,7 @@ func hit(c:Camera3D,at:Vector2)->String:
  return best
 
 func _tween(key:String)->Tween:
- if prop_tweens.has(key) and is_instance_valid(prop_tweens[key]):prop_tweens[key].kill()
- var t:=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT);prop_tweens[key]=t
- return t
+ return Motion.begin(prop_tweens,key,self)
 
 func _sound(key:String,p:Vector3,db:float=-7.0)->void:
  if mute.is_valid() and bool(mute.call()):return
@@ -748,9 +748,7 @@ func _sound(key:String,p:Vector3,db:float=-7.0)->void:
   sound_cache[key]=load(path) if ResourceLoader.exists(path) else null
  var stream:AudioStream=sound_cache[key]
  if stream==null:return
- var a:=speakers[speaker_track%speakers.size()];speaker_track+=1
- a.bus=outside_audio_bus if key in ["vehicle","knock"] or key.begins_with("step_") else &"SFX"
- a.global_position=to_global(p);a.stream=stream;a.volume_db=db;a.pitch_scale=1.0;a.play()
+ delivery_foley.play_at(stream,self,p,outside_audio_bus if key in ["vehicle","knock"] or key.begins_with("step_") else &"SFX",db)
 
 ## A separate voice follows the physical radio, rather than a pooled player
 ## that unrelated prop foley can steal during a transmission.
@@ -968,9 +966,8 @@ func _door(open:bool)->void:
  door_goal=target
  _sync_rear_environment()
  hinge_start("rear_door",target<door.rotation.y,DOOR_AT+Vector3(.4,1.,0.),-9.)
- var move:=_tween("door")
- move.tween_property(door,"rotation:y",target,.61)
- if is_zero_approx(target):move.tween_callback(hinge_contact.bind("rear_door",DOOR_AT+Vector3(.4,1.,0.),-7.))
+ var arrival:=hinge_contact.bind("rear_door",DOOR_AT+Vector3(.4,1.,0.),-7.) if is_zero_approx(target) else Callable()
+ Motion.travel(prop_tweens,"door",self,door,^"rotation:y",target,.61,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival)
 
 func _bag_units(items:Dictionary)->void:
  var sig:=""

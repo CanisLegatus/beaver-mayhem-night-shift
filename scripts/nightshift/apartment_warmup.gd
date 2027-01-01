@@ -3,6 +3,7 @@ extends Node
 ## loading screen. Only a tiny shared staging viewport is allocated, never
 ## another apartment or a copy of the complete set of game resources.
 const RenderWarm=preload("res://scripts/systems/scene_render_warmup.gd")
+const AudioWarm=preload("res://scripts/systems/audio_predecode.gd")
 const FPS=preload("res://scripts/systems/first_person_input.gd")
 var renderer=RenderWarm.new()
 var room:Control
@@ -48,30 +49,21 @@ func _views()->Array[Dictionary]:
   {"name":"Первый кадр квартиры","presentation":true}
  ]
 
-func _decode(stream:AudioStream,seen:Dictionary)->void:
- if stream==null or seen.has(stream.get_instance_id()):return
- seen[stream.get_instance_id()]=true
- audio_count+=1
- # Initial codec allocation and a tiny decode into a temporary buffer,
- # not audible playback and no changes to any game AudioStreamPlayer.
- var playback:=stream.instantiate_playback()
- if playback==null:return
- if playback.has_method("mix_audio"):
-  playback.start(0.0)
-  var samples:Variant=playback.call("mix_audio",1.0,512)
-  playback.stop()
-  if samples is PackedVector2Array and not samples.is_empty():decoded_count+=1
-
-func _audio()->void:
- var seen:Dictionary={}
- for player in [room.clock_audio,room.room_audio,room.door_voice]:
-  _decode(player.stream,seen)
- for clip in room.outdoor_recordings.values():_decode(clip,seen)
- for clip in FPS.FOOT_BANKS.wood:_decode(clip,seen)
- for clip in FPS.FOOT_BANKS.stone:_decode(clip,seen)
- for name in ["door_stream","close_stream","switch_on","switch_off"]:
-  _decode(room.art.get(name) as AudioStream,seen)
+func _audio(cover:Control)->bool:
+ var warm:=AudioWarm.new()
+ warm.collect_players(room)
+ warm.collect(room.outdoor_recordings)
+ warm.collect(FPS.FOOT_BANKS)
+ for name in ["door_stream","close_stream","latch_stream","switch_on","switch_off"]:
+  warm.collect(room.art.get(name))
+ while not warm.step():
+  if not is_instance_valid(room) or not is_instance_valid(cover):return false
+  cover.set_detail("Записи звуков: %d / %d"%[warm.completed,warm.total])
+  await get_tree().process_frame
+ if not is_instance_valid(room) or not is_instance_valid(cover):return false
+ audio_count=warm.total;decoded_count=warm.decoded
  room.newspaper_reader_script=load("res://scripts/books/portable_reader.gd") as Script
+ return true
 
 func run(owner:Control,cover:Control)->Dictionary:
  room=owner
@@ -85,7 +77,7 @@ func run(owner:Control,cover:Control)->Dictionary:
  cover.set_progress(1,total,"Геометрия, материалы и атласы готовы")
  # Show actual completed construction before warming local audio resources.
  if graphical:await get_tree().process_frame
- _audio()
+ if not await _audio(cover):return {"ready":false,"cancelled":true}
  cover.set_progress(2,total,"Звуки, газета и локальные ресурсы готовы")
  if not graphical:return {"ready":true,"headless":true,"drawn":0,"audio_streams":audio_count,"audio_decodes":decoded_count,"frames":[]}
  renderer.setup(self,room.viewport,room.camera,views.duplicate())

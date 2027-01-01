@@ -60,7 +60,7 @@ func _ready_spatial()->void:
  var overlay:=Control.new();overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(overlay)
  overlay.size_flags_horizontal=Control.SIZE_EXPAND_FILL;overlay.size_flags_vertical=Control.SIZE_EXPAND_FILL
  _toolbar=HBoxContainer.new();_toolbar.mouse_filter=Control.MOUSE_FILTER_IGNORE;overlay.add_child(_toolbar)
- _toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE);_toolbar.alignment=BoxContainer.ALIGNMENT_END;_toolbar.offset_left=10.;_toolbar.offset_right=-10.;_toolbar.offset_top=8.;_toolbar.offset_bottom=40.
+ _toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE);_toolbar.alignment=BoxContainer.ALIGNMENT_END;_toolbar.offset_left=10.;_toolbar.offset_right=-60.;_toolbar.offset_top=8.;_toolbar.offset_bottom=40.
  _toolbar.add_child(_button("К смене",func():close_requested.emit()))
  _toolbar.add_child(_button("Книга",func():book_requested.emit(String(current.get("game","")))))
  _tools=HBoxContainer.new();_tools.mouse_filter=Control.MOUSE_FILTER_IGNORE;_toolbar.add_child(_tools)

@@ -1,4 +1,5 @@
 extends RefCounted
+const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Editor-facing Night Shift encounter profiles. Numeric times are ACTIVE seconds,
 ## not the compressed clock printed at the desk. A day override changes enemies
 ## only; campaign task/earnings/checkout remain in campaign.gd.
@@ -32,11 +33,18 @@ static func _merge(target:Dictionary,patch:Dictionary)->Dictionary:
   else:result[key]=patch[key].duplicate(true) if patch[key] is Array or patch[key] is Dictionary else patch[key]
  return result
 
-static func named(name:String)->Dictionary:
+static func named(name:String,span:float=ShiftPolicy.CURRENT)->Dictionary:
  var selected:=name if PRESETS.has(name) else "classic"
- var result:=_merge(CLASSIC,PRESETS.get(selected,{}));result.id=selected
+ var base:=CLASSIC.duplicate(true)
+ # Default windows are proportional; explicitly authored overrides remain
+ # exact active seconds. In-progress 24-minute plans remain authoritative.
+ if span==ShiftPolicy.CURRENT:
+  for kind in KINDS:
+   base.policies[kind].earliest=maxi(32,ShiftPolicy.default_event_time(base.policies[kind].earliest,span))
+   base.policies[kind].latest=maxi(base.policies[kind].earliest,ShiftPolicy.default_event_time(base.policies[kind].latest,span))
+ var result:=_merge(base,PRESETS.get(selected,{}));result.id=selected
  return result
 
-static func for_day(day:int)->Dictionary:
- var result:=named(String(DAY_PROFILE.get(day,"classic")))
+static func for_day(day:int,span:float=ShiftPolicy.CURRENT)->Dictionary:
+ var result:=named(String(DAY_PROFILE.get(day,"classic")),span)
  return _merge(result,DAY_OVERRIDES.get(day,{}))

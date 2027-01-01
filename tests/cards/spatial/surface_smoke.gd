@@ -42,7 +42,7 @@ func _run()->void:
  await create_timer(1.25).timeout
  check(surface._active.size()+surface._pool.size()+surface._retiring.size()==104 and surface._active.size()==104 and surface._retiring.is_empty(),"bounded 104 card pool through complete replacement")
  var front:Node3D=surface._active["c103"]
- check(surface.choose_screen(cam.unproject_position(front.global_position)) and surface.selected_card==103,"stack top detected")
+ check(surface.hit_screen(cam.unproject_position(front.global_position)).get("card")==103,"stack top ray detected without illegally selecting a card with no action")
  surface.position=Vector3(.1,.05,-.05);surface.rotation.y=.6
  check(surface.choose_screen(cam.unproject_position(front.global_position)),"rotated host: physical ray hit")
  surface.clear()

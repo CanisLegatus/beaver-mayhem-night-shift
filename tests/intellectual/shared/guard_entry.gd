@@ -117,7 +117,7 @@ func _test()->void:
   var board_state:Dictionary=venue.host.record.state.duplicate(true)
   var body_before:Vector3=walker.body.position
   await swipe_venue(venue,Vector2(-120.,0.))
-  print("glance=",venue.glancing," focused=",venue.host.focused," body_delta=",walker.body.position-body_before," board_hit=",venue.board_hit," transition=",table.view_in_motion)
+  print("glance=",venue.glancing," focused=",venue.host.focused," body_delta=",walker.body.position-body_before," board_hit=",table.tabletop.claimed," transition=",table.view_in_motion)
   check(venue.glancing and not venue.host.focused and walker.body.position.is_equal_approx(body_before),"edge swipe turns freely without moving the body")
   await swipe_venue(venue,Vector2(120.,0.),Vector2(810.,505.))
   await wait(.4)

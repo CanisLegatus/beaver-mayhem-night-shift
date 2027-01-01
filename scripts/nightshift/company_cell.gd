@@ -2,6 +2,8 @@ extends Node3D
 ## Single wall-mounted company issue cell, physically attached beside the
 ## collection rather than another cupboard. The actual temporary kit is
 ## visible only at its authoritative "company" location.
+const Motion=preload("res://scripts/systems/hinge_motion.gd")
+var hinge_tracks:Dictionary={}
 const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
 const AT:=Vector3(2.50,1.43,-2.62)
 const ORIENTATION:=-PI*.5
@@ -57,12 +59,11 @@ func refresh()->void:
  kit.visible=raw is Dictionary and String(raw.get("location",""))=="company"
  var opened:bool=host.campaign_safe_open()
  if not initialized:
-  initialized=true;shown_open=opened;door.rotation.y=-1.72 if opened else 0.
+  initialized=true;shown_open=opened
+  Motion.snap(hinge_tracks,"safe",door,^"rotation:y",-1.72 if opened else 0.)
  elif opened!=shown_open:
   shown_open=opened
-  if is_instance_valid(hinge):hinge.kill()
-  hinge=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-  hinge.tween_property(door,"rotation:y",-1.72 if opened else 0.,.62)
+  hinge=Motion.travel(hinge_tracks,"safe",self,door,^"rotation:y",-1.72 if opened else 0.,.62)
 
 # Thin enamel-finished tray, angle supports, wall screws, rubbed brass
 # nameplate and a short front retaining lip. Entire prop under 0.6m wide.

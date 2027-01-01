@@ -30,10 +30,10 @@ var book_anchor:Node3D
 var inventory
 var book_id:=""
 var glancing:=false
-var _pointer:=false
-var _book_start:=Vector2.ZERO
+const BookGesture=preload("res://scripts/systems/book_gesture.gd")
+var _book_gesture:=BookGesture.new(BookGesture.Profile.VENUE)
 var _book_last:=Vector2.ZERO
-var _book_hit:=false
+var _book_start:=Vector2.ZERO
 var _focus_before_book:=false
 var _generation:=0
 
@@ -178,7 +178,7 @@ func _mount(id:String,spot:String,extent:Vector2,play:bool)->bool:
 func set_glancing(value:bool)->bool:
 	if not is_instance_valid(host) or is_instance_valid(reading_node):return false
 	if not value and not _permit("mount" if not current_spot.is_empty() else "held",current_spot,current_id):return false
-	glancing=value;host.set_focus(not value);_pointer=false
+	glancing=value;host.set_focus(not value);cancel_pointer()
 	focus_changed.emit(not value)
 	return true
 
@@ -218,9 +218,10 @@ func _save_book()->void:
 		inventory.mark_book(book_id,reading_node.legacy_page())
 
 func close_book()->void:
+	cancel_pointer()
 	_save_book()
 	if is_instance_valid(book_anchor):book_anchor.queue_free()
-	book_anchor=null;reading_node=null;book_id="";inventory=null;_pointer=false
+	book_anchor=null;reading_node=null;book_id="";inventory=null
 	if is_instance_valid(host):host.set_focus(_focus_before_book and not glancing);focus_changed.emit(_focus_before_book and not glancing)
 	_focus_before_book=false
 
@@ -243,27 +244,34 @@ func pointer_press(px:Vector2)->bool:
 	var p:=_screen(px)
 	if is_instance_valid(reading_node):
 		if reading_node.is_transitioning():return false
-		_pointer=true;_book_start=p;_book_last=p;_book_hit=reading_node.hit_book(p)
+		if not _book_gesture.begin(reading_node.book_hit(p),reading_node.is_inspecting()):return false
+		_book_start=p;_book_last=p
 		return true
 	return not glancing and is_instance_valid(host) and host.pointer_press(p)
 
 func pointer_drag(px:Vector2,delta:Vector2)->bool:
 	var p:=_screen(px);var d:=p-_screen(px-delta)
-	if is_instance_valid(reading_node) and _pointer:
-		if _book_hit and reading_node.is_inspecting():reading_node.inspect_drag(p-_book_last)
+	if is_instance_valid(reading_node) and _book_gesture.active:
+		var orbit:=_book_gesture.motion(p-_book_last,reading_node.is_inspecting())
+		if not orbit.is_zero_approx():reading_node.inspect_drag(orbit)
 		_book_last=p;return true
 	return not glancing and is_instance_valid(host) and host.pointer_drag(p,d)
 
 func pointer_release(px:Vector2,duration_ms:int)->bool:
 	var p:=_screen(px)
-	if is_instance_valid(reading_node) and _pointer:
-		_pointer=false;var d:=p-_book_start
-		if reading_node.is_inspecting():reading_node.inspect_release()
-		if not _book_hit and d.y>45. and d.y>absf(d.x)*1.25:close_book();return true
-		if _book_hit and not reading_node.is_inspecting() and absf(d.x)>40. and absf(d.x)>absf(d.y):reading_node.swipe_book(d)
-		elif _book_hit and d.length()<12.:reading_node.choose_screen(p)
+	if is_instance_valid(reading_node) and _book_gesture.active:
+		var d:=p-_book_start
+		if _book_gesture.needs_inspect_release(reading_node.is_inspecting()):reading_node.inspect_release()
+		match _book_gesture.finish(d,duration_ms,reading_node.is_inspecting(),reading_node.is_transitioning(),reading_node.hit_book(p)):
+			"dismiss","close":close_book()
+			"next","prev":reading_node.swipe_book(d)
+			"tap":reading_node.choose_screen(p)
 		return true
 	return not glancing and is_instance_valid(host) and host.pointer_release(p,duration_ms)
+
+func cancel_pointer()->void:
+	if is_instance_valid(reading_node) and _book_gesture.needs_inspect_release(reading_node.is_inspecting()):reading_node.inspect_release()
+	_book_gesture.cancel()
 
 func _release_current(retain_placed:bool)->void:
 	_generation+=1;close_book()
@@ -274,7 +282,7 @@ func _release_current(retain_placed:bool)->void:
 	else:
 		if is_instance_valid(old):old.suspend();old.queue_free()
 		if is_instance_valid(anchor):anchor.queue_free()
-	anchor=null;current_id="";current_spot="";glancing=false;_pointer=false
+	anchor=null;current_id="";current_spot="";glancing=false;cancel_pointer()
 	focus_changed.emit(false)
 
 func close()->void:

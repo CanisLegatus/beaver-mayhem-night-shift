@@ -1,6 +1,7 @@
 extends RefCounted
+const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Active shift time, never an app-wide cooldown. State lives in the same saved watch as raids.
-## At full energy: 3:58 before the first yawn, 5:50 before unassisted sleep.
+## At full energy on a new guard shift: ~3:28 before the first yawn, ~5:06 before unassisted sleep.
 const AWAKE_TIME:=350.0
 const DROWSY_ENERGY:=.32
 const SLEEP_SKIP:=120.0
@@ -28,9 +29,9 @@ var sleep_start_closure:=0.0
 var yawn_pending:=false
 
 func setup(n:Dictionary)->void:
- # Keep the relative fatigue rhythm on 24-minute paid shifts; old saves
- # and the quarry retain their original pacing.
- awake_time=AWAKE_TIME*1.5 if n.get("checkin",{}).get("duration")==1440. else AWAKE_TIME
+ # Paid 14- and 24-minute shifts retain their relative fatigue rhythm.
+ # Older 12-/16-minute saves and the quarry keep the original pacing.
+ awake_time=AWAKE_TIME*ShiftPolicy.fatigue_ratio(n)
  var v:Variant=n.get("attention",{})
  state=v if v is Dictionary else {}
  n.attention=state

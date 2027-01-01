@@ -3,10 +3,12 @@ extends Control
 signal start_requested
 signal new_game_requested
 signal continue_requested
+signal test_day_requested(day: int)
 signal hub_requested
 signal game_requested(game_id: String)
 signal settings_changed(settings: Dictionary)
 signal quit_requested
+const Campaign=preload("res://scripts/nightshift/campaign.gd")
 const HEAVY: Font = preload("res://assets/ui/front_menu/menu-bold.ttf")
 const READING: Font = preload("res://assets/ui/front_menu/menu-text.ttf")
 const GUARD_ART: Texture2D = preload("res://assets/jobs/guard/guard-loading-r30.webp")
@@ -31,6 +33,7 @@ var _new_game: Button
 var _settings_button: Button
 var _hub_button: Button
 var _help_button: Button
+var _technical_button: Button
 var _quit_button: Button
 var _save_label: Label
 var _prefs: Dictionary = {"master_volume": 0.8, "music_volume":0.6, "sfx_volume":0.8, "ambience_volume":0.8,"low_quality":false}
@@ -75,6 +78,7 @@ func set_busy(value: bool) -> void:
   _settings_button.disabled = value
   _hub_button.disabled = value or _games.is_empty()
   _help_button.disabled = value
+  _technical_button.disabled = value
   _quit_button.disabled = value
 
 func _ready() -> void:
@@ -151,12 +155,19 @@ func _ready() -> void:
  _column.add_child(features)
  var row := HBoxContainer.new()
  row.add_theme_constant_override("separation",8)
- _help_button = _button("Help", "Как играть", false, _show_help)
- _help_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- row.add_child(_help_button)
+ _help_button = _button("Help", "Помощь", false, _show_help)
+ _technical_button = _button("TechnicalMenu", "Тесты", false, _show_technical_days)
+ _technical_button.tooltip_text="Техническое меню: тест выбранного дня без сохранения"
  _quit_button = _button("Quit", "Выход", false, _show_exit)
- _quit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- row.add_child(_quit_button)
+ for button:Button in [_help_button,_technical_button,_quit_button]:
+  # Three compact but full-height touch targets fit even the narrow column.
+  button.add_theme_font_size_override("font_size",14)
+  for state:String in ["normal","hover","pressed","disabled","focus"]:
+   var style:=button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+   style.content_margin_left=8;style.content_margin_right=8
+   button.add_theme_stylebox_override(state,style)
+  button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  row.add_child(button)
  _column.add_child(row)
  _footer = _label("CANIS LEGATUS   ·   v" + str(ProjectSettings.get_setting("application/config/version", "0.1.0")), 12, DIM, READING)
  _footer.name = "BuildVersion"
@@ -284,6 +295,36 @@ func _show_games() -> void:
   item.tooltip_text=str(row.get("description",""))
   choices.add_child(item)
  v.add_child(_button("Back","Назад",true,_return_to_menu))
+
+func _show_technical_days()->void:
+ if _busy:return
+ var v:=_modal("Техническое меню")
+ v.add_child(_body_label("Выбери день для тестовой смены. Сохранение и награды отключены; обычная игра не изменится."))
+ # Campaign.day() is the existing canonical clamp; no artificial later days
+ # are invented by the debug menu as the current final day repeats.
+ var final_day:=Campaign.day(0x7fffffff)
+ var scroll:=ScrollContainer.new()
+ scroll.custom_minimum_size=Vector2(350,minf(float(final_day*56),maxf(116.,size.y-245.)))
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ v.add_child(scroll)
+ var choices:=VBoxContainer.new()
+ choices.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ choices.add_theme_constant_override("separation",8)
+ scroll.add_child(choices)
+ for day:int in range(1,final_day+1):
+  var label:="День %d · %s"%[day,Campaign.activity(day)]
+  var item:=_button("TestDay%d"%day,label,false,_emit_test_day.bind(day))
+  item.tooltip_text=Campaign.title(day)
+  item.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  choices.add_child(item)
+ v.add_child(_body_label("Отдельные главы: 1–%d. После последней главы её задание повторяется."%final_day))
+ v.add_child(_button("Back","Назад",true,_return_to_menu))
+
+func _emit_test_day(day:int)->void:
+ if _busy or Campaign.day(day)!=day:return
+ _close_detail()
+ set_busy(true)
+ test_day_requested.emit(day)
 
 func _request_start(resume: bool) -> void:
  if _busy or (resume and not save_available): return

@@ -128,7 +128,7 @@ func update_stones(pos,animate:=true)->void:
   last_marker=_lathe(board_root,world,.008,.013,.013,last_cue)
 
 func pick(pointer:Vector2)->Vector2i:
- var pt=Plane(Vector3.UP,SURFACE).intersects_ray(camera.project_ray_origin(pointer),camera.project_ray_normal(pointer))
+ var pt=Picking.plane_point(camera,pointer,Transform3D.IDENTITY,SURFACE)
  if pt==null:return Vector2i(-1,-1)
  var step:=SPAN/(size_go-1)
  var x:=roundi((pt.x+SPAN*.5)/step)

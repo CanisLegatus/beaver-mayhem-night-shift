@@ -83,7 +83,7 @@ func _test()->void:
  N.tick(n,N.duration(n)-n.seconds-.5)
  check(not n.finished and N.clock(n)=="08:58","night-weighted clock: not complete half a second early")
  var morning:=N.tick(n,.5)
- check(n.finished and n.seconds==N.SHIFT_DURATION and N.clock(n)=="09:00" and morning==["morning"] and N.valid(n,true),"precise active 24 min boundary")
+ check(n.finished and n.seconds==N.SHIFT_DURATION and N.clock(n)=="09:00" and morning==["morning"] and N.valid(n,true),"precise active 14 min boundary")
  check(N.tick(n,9.).is_empty() and n.seconds==N.SHIFT_DURATION and N.valid(n,true),"no work events after time")
  print("Guard shift R9 rules ",checks-failures,"/",checks)
  quit(0 if failures==0 else 1)

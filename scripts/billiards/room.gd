@@ -1,4 +1,5 @@
 extends Control
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
 const VictoryAccent=preload("res://scripts/nightshift/victory_accent.gd")
 const MenuStyle=preload("res://scripts/systems/service_menu_style.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
@@ -7,6 +8,7 @@ signal closed
 
 const Physics=preload("res://scripts/billiards/physics.gd")
 const Rules=preload("res://scripts/billiards/rules.gd")
+const Terms=preload("res://scripts/chess/table_terms.gd")
 const Stage=preload("res://scripts/billiards/stage.gd")
 const FONT=preload("res://assets/ui/front_menu/menu-bold.ttf")
 const OPPONENTS=["Тихий Боб","Бармен Кедр","Маэстро Зуб"]
@@ -99,10 +101,12 @@ var move_pad:Panel
 var thumb:Panel
 var move_axis:=Vector2.ZERO
 var look_delta:=Vector2.ZERO
-var touch_start:=Vector2.ZERO
-var look_touch:=-1
-var move_touch:=-1
-var dragged:=false
+# Separate input channels: the board/aim gesture and the authored fixed
+# two-thumb movement pad. Both use common pointer lifecycle, not another
+# camera engine. The strike button remains press-timed against its meter.
+var tabletop:=Tabletop.new()
+var pad_capture:=Tabletop.new()
+var aim_dragged:=false
 var active:=false
 var focus:=true
 var done:=false
@@ -135,6 +139,7 @@ func _ready()->void:
  add_child(sub)
  scene=SceneResolution.texture_surface(self,sub)
  scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ tabletop.configure_projection(func():return size,func():return sub.size)
  stage=Stage.new();sub.add_child(stage);stage.sync_balls(table.balls,0.0)
  var before:=get_children()
  _build_hud()
@@ -303,24 +308,34 @@ func _create_pad()->void:
  move_pad=Panel.new();add_child(move_pad);move_pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
  move_pad.offset_left=18;move_pad.offset_right=148;move_pad.offset_top=-244;move_pad.offset_bottom=-114
  move_pad.add_theme_stylebox_override("panel",_skin(.68));move_pad.gui_input.connect(_pad)
+ pad_capture.configure_projection(func():return move_pad.size,func():return move_pad.size)
  thumb=Panel.new();move_pad.add_child(thumb);thumb.size=Vector2(52,52);thumb.position=Vector2(39,39)
  thumb.mouse_filter=Control.MOUSE_FILTER_IGNORE;thumb.add_theme_stylebox_override("panel",_skin(.95))
 
 func _pad(event:InputEvent)->void:
- if addressed or centered or lobby.visible or help.visible or hold_prompt.visible:return
- if event is InputEventScreenTouch:
-  if event.pressed and move_touch<0:move_touch=event.index
-  elif not event.pressed and move_touch==event.index:
-   move_touch=-1;move_axis=Vector2.ZERO
- if (event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==move_touch:
-  move_axis=((event.position-move_pad.size*.5)/51).limit_length()
- thumb.position=(move_pad.size-thumb.size)*.5+move_axis*40
+ if addressed or centered or lobby.visible or help.visible or hold_prompt.visible or not focus:
+  pad_capture.cancel();return
+ if not (event is InputEventScreenTouch or event is InputEventScreenDrag):return
+ if event.index==tabletop.pointer:return
+ pad_capture.route(event,func(px:Vector2)->bool:
+  _pad_axis(px);return true,
+  func(px:Vector2,_delta:Vector2)->bool:
+   _pad_axis(px);return true,
+  func(_px:Vector2,_delta:Vector2,_ms:int,_claimed:bool):_pad_reset(),
+  _pad_reset,false)
  move_pad.accept_event()
 
+func _pad_axis(px:Vector2)->void:
+ move_axis=((px-move_pad.size*.5)/51).limit_length()
+ thumb.position=(move_pad.size-thumb.size)*.5+move_axis*40
+
+func _pad_reset()->void:
+ move_axis=Vector2.ZERO
+ if is_instance_valid(thumb) and is_instance_valid(move_pad):thumb.position=(move_pad.size-thumb.size)*.5
+
 func _clear_touches()->void:
- look_touch=-1;move_touch=-1
- look_delta=Vector2.ZERO;move_axis=Vector2.ZERO
- if is_instance_valid(thumb):thumb.position=(move_pad.size-thumb.size)*.5
+ tabletop.cancel();pad_capture.cancel();aim_dragged=false
+ look_delta=Vector2.ZERO;_pad_reset()
 
 func _toggle_rules()->void:
  help.visible=not help.visible
@@ -407,7 +422,10 @@ func _frame_overhead()->void:
 
 func _select(point:Vector2)->void:
  if sub==null or size.x<=0 or size.y<=0:return
- var hit:Vector2=stage.aim_point(point*Vector2(sub.size)/size)
+ _select_pixel(Tabletop.viewport_pixel(point,size,Vector2(sub.size)))
+
+func _select_pixel(point:Vector2)->void:
+ var hit:Vector2=stage.aim_point(point)
  if not hit.is_finite():return
  if penalty_pending:
   var target:=_closest(hit,0.072,false)
@@ -535,8 +553,7 @@ func _finish_if_won()->void:
  if rules.winner<0 or done:return
  done=true;active=false
  if rules.winner==0:VictoryAccent.show_for(self,"БИЛЬЯРД · +$%d"%held)
- if rules.winner==0:game.money+=held*2
- held=0
+ Terms.settle_held(self,&"held",game,"win" if rules.winner==0 else "loss")
  winner.text="Победа." if rules.winner==0 else "Партия за соперником."
  feedback=winner.text
  lobby.show()
@@ -630,23 +647,33 @@ func _update_hud()->void:
  _update_meter()
 
 func _gui_input(event:InputEvent)->void:
- if not focus or hold_prompt.visible or help.visible or lobby.visible:return
+ if not focus or hold_prompt.visible or help.visible or lobby.visible:
+  tabletop.cancel();return
+ # Desktop right mouse keeps its original continuous aim/look behavior;
+ # the touch/left-click channel uses the common fixed-camera router.
  if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
   if addressed and not timing:aim=aim.rotated(-event.relative.x*.0022)
   elif not addressed and not centered:look_delta+=event.relative
- elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and event.device!=-1:
-  _select(event.position)
- elif event is InputEventScreenTouch:
-  if event.pressed and look_touch<0:
-   look_touch=event.index;touch_start=event.position;dragged=false
-  elif not event.pressed and event.index==look_touch:
-   if not dragged:_select(event.position)
-   look_touch=-1
- elif event is InputEventScreenDrag and event.index==look_touch:
-  if event.position.distance_squared_to(touch_start)>25:dragged=true
-  if dragged:
-   if addressed and not timing and not centered:aim=aim.rotated(-event.relative.x*.0022)
-   elif not addressed and not centered:look_delta+=event.relative
+  return
+ if (event is InputEventScreenTouch or event is InputEventScreenDrag) and event.index==pad_capture.pointer:return
+ var desktop:bool=event is InputEventMouseButton
+ tabletop.route(event,func(px:Vector2)->bool:
+  aim_dragged=false
+  if desktop:_select_pixel(px)
+  return true,
+  func(_px:Vector2,_delta:Vector2)->bool:
+   if not event is InputEventScreenDrag:return true
+   # Deliberately retain billiards' existing 5px slop and raw relative
+   # motion, aim sensitivity and all strike/camera-mode gates.
+   if event.position.distance_squared_to(tabletop.start)>25.:aim_dragged=true
+   if aim_dragged:
+    if addressed and not timing and not centered:aim=aim.rotated(-event.relative.x*.0022)
+    elif not addressed and not centered:look_delta+=event.relative
+   return true,
+  func(px:Vector2,delta:Vector2,_duration:int,_claimed:bool):
+   if event is InputEventScreenTouch and not aim_dragged and delta.length_squared()<=25.:_select_pixel(px)
+   aim_dragged=false,
+  func():aim_dragged=false,false)
 
 func _unhandled_key_input(event:InputEvent)->void:
  if not focus or hold_prompt.visible or help.visible:return
@@ -656,10 +683,16 @@ func _unhandled_key_input(event:InputEvent)->void:
   elif event.keycode==KEY_V:_toggle_overhead()
 
 func _input(event:InputEvent)->void:
- if not touch_ui or not is_instance_valid(move_pad):return
- if event is InputEventScreenTouch and not event.pressed and event.index==move_touch:
-  move_touch=-1;move_axis=Vector2.ZERO
-  if is_instance_valid(thumb):thumb.position=(move_pad.size-thumb.size)*.5
+ # GUI release can land outside the fixed pad; clear ownership globally,
+ # but never transfer that finger to the table/aim channel.
+ if not is_instance_valid(move_pad):return
+ if event is InputEventScreenTouch and (not event.pressed or event.canceled) and event.index==pad_capture.pointer:
+  pad_capture.cancel()
+
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+  _clear_touches()
+  if timing:_cancel_meter()
 
 func set_focused(value:bool)->void:
  focus=value;_clear_touches()
@@ -675,5 +708,6 @@ func cancel()->void:
  _leave()
 
 func _leave()->void:
+ _clear_touches()
  held=0;active=false
  closed.emit()

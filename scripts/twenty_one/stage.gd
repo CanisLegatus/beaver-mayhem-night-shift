@@ -1,4 +1,5 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
 const NightJoinery=preload("res://scripts/nightshift/art/minigames_ui/joinery.gd")
 const Craft=preload("res://scripts/visual/interior_craft.gd")
 const Rules=preload("res://scripts/twenty_one/rules.gd")
@@ -16,17 +17,13 @@ var _t:=0.0
 var _chips:Node3D
 
 func _mat(color:String,metal:=0.0,emit:=0.0)->StandardMaterial3D:
- var m:=StandardMaterial3D.new()
- m.albedo_color=Color(color);m.metallic=metal;m.roughness=.42 if metal>0 else .76
+ var m:=MeshFactory.material(Color(color),.42 if metal>0 else .76,metal)
  if emit>0:
   m.emission_enabled=true;m.emission=Color(color);m.emission_energy_multiplier=emit
  return m
 
 func _mesh(parent:Node3D,mesh:Mesh,p:Vector3,mat:Material)->MeshInstance3D:
- var n:=MeshInstance3D.new()
- n.mesh=mesh;n.material_override=mat
- parent.add_child(n);n.position=p
- return n
+ return MeshFactory.mesh_instance(parent,mesh,p,mat)
 
 func _box(parent:Node3D,p:Vector3,dim:Vector3,mat:Material)->MeshInstance3D:
  var m:=NightJoinery.block(dim)

@@ -24,14 +24,8 @@ var effects_muted:bool=false:
  set(value):
   effects_muted=value
   if is_instance_valid(book):book.effects_muted=value
-var _pointer:int=-2
-var _start:=Vector2.ZERO
-var _last:=Vector2.ZERO
-var _dragged=false
-# Camera framing and gesture arbitration are shared across all portable books.
-var _dismiss_origin:=false
-var _start_on_book:=false
-var _dismiss_drag:=false
+const BookGesture=preload("res://scripts/systems/book_gesture.gd")
+var _book_gesture:=BookGesture.new(BookGesture.Profile.PORTABLE)
 var _camera_target:=0.7
 var _fit_points:=PackedVector3Array()
 func setup(id:String,title:String,pages:Array,start_page:int,reading:Dictionary,style:Dictionary={})->void:
@@ -128,6 +122,7 @@ func _record()->void:
  progress_changed.emit(progress)
  changed.emit(page_index)
 func close_reader()->void:
+ cancel_gesture()
  if _closing:return
  if is_instance_valid(book):
   if book.is_transitioning():return
@@ -141,60 +136,38 @@ func request_turn(direction:int)->void:
  if not _reading or not is_instance_valid(book):return
  if direction>0:book.next_page()
  elif direction<0:book.prev_page()
-func _press(id:int,p:Vector2)->void:
- if _pointer!=-2 or not is_instance_valid(book) or book.is_transitioning():return
- _pointer=id;_start=p;_last=p;_dragged=false;_dismiss_drag=false
- var screen:=_screen_point(p)
- var hit:String=book.book_hit(screen)
- _start_on_book=hit!="outside"
- _dismiss_origin=hit in ["outside","lower_edge"]
-func _motion(id:int,p:Vector2)->void:
- if _pointer!=id or not is_instance_valid(book):return
- var delta:=p-_start
- if delta.length()>6.:_dragged=true
- var vertical_down:=delta.y>8. and delta.y>absf(delta.x)*1.25
- _dismiss_drag=_dismiss_origin and vertical_down
- # Dragging the middle of a closed volume must rotate, including pitch.
- # Only a pull down starting at its bottom edge or outside is dismissal.
- if book.is_inspecting() and _start_on_book and not _dismiss_drag and _dragged:
-  book.inspect_drag(p-_last)
- _last=p
-func _release(id:int,p:Vector2)->void:
- if _pointer!=id:return
- _pointer=-2
+func _press(p:Vector2)->bool:
+ return _book_gesture.begin(book.book_hit(_screen_point(p)),book.is_inspecting())
+func _motion(delta:Vector2)->void:
  if not is_instance_valid(book):return
- var delta:=p-_start
- var threshold:=maxf(42.,minf(60.,size.y*.12))
- var down:=_dismiss_origin and delta.y>=threshold and delta.y>absf(delta.x)*1.25
- if book.is_inspecting():book.inspect_release()
- if down:
-  close_reader()
-  return
- if book.is_inspecting():
-  if not _dragged and _start_on_book and book.hit_book(_screen_point(p)):
-   book.choose_screen(_screen_point(p))
- elif _dragged and _start_on_book and absf(delta.x)>=threshold and absf(delta.x)>absf(delta.y)*1.15:
-  request_turn(1 if delta.x<0. else -1)
- elif not _dragged and _start_on_book:
-  book.choose_screen(_screen_point(p))
+ var orbit:=_book_gesture.motion(delta,book.is_inspecting())
+ if not orbit.is_zero_approx():book.inspect_drag(orbit)
+func _release(p:Vector2,delta:Vector2)->void:
+ if not is_instance_valid(book):_book_gesture.cancel();return
+ var screen:=_screen_point(p)
+ if _book_gesture.needs_inspect_release(book.is_inspecting()):book.inspect_release()
+ match _book_gesture.finish(delta,0,book.is_inspecting(),book.is_transitioning(),book.hit_book(screen),size.y):
+  "dismiss","close":close_reader()
+  "next":request_turn(1)
+  "prev":request_turn(-1)
+  "tap":book.choose_screen(screen)
+func cancel_gesture()->void:
+ if is_instance_valid(book):
+  if _book_gesture.needs_inspect_release(book.is_inspecting()):book.inspect_release()
+  if book.is_fullscreen() and is_instance_valid(book._fullscreen):book._fullscreen.cancel_gesture()
+ _book_gesture.cancel()
+func _notification(what:int)->void:
+ if what in [NOTIFICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:cancel_gesture()
 func _gui_input(event:InputEvent)->void:
- # Closing the reader can synchronously detach it from its host. Consume the
- # recognised gesture while the viewport still exists, before calling it.
- if event is InputEventScreenTouch:
-  accept_event()
-  if event.pressed:_press(event.index,event.position)
-  else:_release(event.index,event.position)
- elif event is InputEventScreenDrag:
-  accept_event();_motion(event.index,event.position)
- elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-  accept_event()
-  if event.pressed:_press(-1,event.position)
-  else:_release(-1,event.position)
- elif event is InputEventMouseMotion:
-  accept_event();_motion(-1,event.position)
+ # Consume before a callback can synchronously close/detach the reader.
+ if get_tree().paused:
+  cancel_gesture();return
+ _book_gesture.route(event,func():return is_instance_valid(book) and not book.is_transitioning(),_press,_motion,_release,cancel_gesture,accept_event)
 func _unhandled_key_input(event:InputEvent)->void:
+ if get_tree().paused:cancel_gesture();return
  if not event is InputEventKey or not event.pressed or event.echo:return
  if event.keycode not in [KEY_PAGEUP,KEY_LEFT,KEY_PAGEDOWN,KEY_RIGHT,KEY_ENTER,KEY_ESCAPE]:return
+ cancel_gesture()
  # Escape must never propagate to root after closing the child: the same
  # physical Back press would then leave the apartment or reopen the menu.
  var vp:=get_viewport()

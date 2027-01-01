@@ -1,10 +1,10 @@
 # Encounter director — profiles and guaranteed events
 
-Night Shift uses active watch seconds (24 real minutes = 1440 seconds), not the
+Night Shift uses active watch seconds (14 real minutes = 840 seconds), not the
 compressed wall-clock shown in the booth. The director does not change campaign
-tasks, payout, checkout, or day progression. Every current campaign day uses the default: original thief/radio quotas and original seeded raccoon chance.
+tasks, payout, checkout, or day progression. Every current campaign day uses the default: scaled thief/radio quotas (2–4 / 5–7 / 8–11 / 12–14 total visitors) and original seeded raccoon chance. Older saved shifts retain their original duration and appointments.
 New standard shifts do not schedule decorative ground observers. The single
-roof observer role participates in the rare coordination scenario (8% roll, at most one, 180–960s; omitted
+roof observer role participates in the rare coordination scenario (8% roll, at most one, 105–560s; omitted
 when fewer than two future ordinary appointments remain). The coordinator
 selects one of six distinct crouched lookouts on two neighboring buildings
 outside the yard. All six can be illuminated from collision-clear positions
@@ -24,7 +24,7 @@ profiles exist only in the regression script; none is selected in gameplay.
 
 Each enemy policy has `enabled`, `mode`, `chance` (0..1), `min_count`,
 `max_count`, `earliest`, `latest`, optional `route_id` and `options`.
-`legacy` delegates to the existing scheduler unchanged. `directed` replaces
+`legacy` delegates to the existing seeded scheduler for the active duration. `directed` replaces
 only that enemy kind, with independent deterministic chance/count/window rolls
 plus exact authored events. `enabled:false` disables the kind.
 Random counts are *appointments*, not the number of NPCs within one event.
@@ -41,8 +41,8 @@ A guaranteed timeline entry:
  "options":{"wave_count":2,"signal_window":22.0,"flashlight_hold":2.0}}
 ```
 Timeline entries ignore probability rolls, but must have their kind enabled and
-directed. IDs must be unique, names stable, and times between 32 and 1402s on a
-24-minute watch. Route IDs are validated against the existing authored catalog
+directed. IDs must be unique, names stable, and times between 32 and 802s on a
+14-minute watch. Route IDs are validated against the existing authored catalog
 and must match the role. For ordinary thieves, omit route_id to choose one
 deterministically, or set `options.style` to `auto`, `direct` or `cautious`.
 For observers, use a real observer route or omit route_id. If the editor creates
@@ -53,7 +53,7 @@ an incompatible profile (e.g. unknown route, two ordinary visits <38s apart),
 
 Directed thief appointments replace the existing single-visit schedule and
 disable the random legacy radio quota for that profile: author the desired
-whole-shift total explicitly (0–24). Ordinary rows preserve the game's existing
+whole-shift total explicitly (0–24, subject to the available time window). Ordinary rows preserve the game's existing
 watch format and ≥38s nominal spacing; a real appointment can still wait for
 its physical actor/cast slot. The five-actor gameplay cap, dog, sacks and wages
 stay unchanged. Coordination doesn't manufacture new thieves: it reserves

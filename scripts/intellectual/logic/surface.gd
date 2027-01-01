@@ -1,4 +1,6 @@
 extends Node3D
+const MeshFactory=preload("res://scripts/systems/scene_mesh_factory.gd")
+const Picking=preload("res://scripts/systems/tabletop_interaction.gd")
 const Craft=preload("res://scripts/intellectual/logic/craft.gd")
 const Models=preload("res://scripts/intellectual/logic/models.gd")
 signal action_requested(action:Dictionary)
@@ -84,7 +86,7 @@ func _mesh(parent:Node3D,m:Mesh,pos:Vector3,mat:Material,semantic:="")->MeshInst
 		node=part_nodes.get(key)
 		part_seen[key]=true
 	if not is_instance_valid(node):
-		node=MeshInstance3D.new();node.mesh=m;node.position=pos;node.material_override=mat;parent.add_child(node)
+		node=MeshFactory.mesh_instance(parent,m,pos,mat)
 		created_parts+=1
 		if key!="":part_nodes[key]=node
 	else:
@@ -480,13 +482,8 @@ func _einstein()->void:
 	_einstein_update(observation)
 func _point(px:Vector2)->Vector2:
 	if not is_instance_valid(camera):return Vector2(-1,-1)
-	var origin=to_local(camera.project_ray_origin(px))
-	var direction=global_transform.basis.inverse()*camera.project_ray_normal(px)
-	if absf(direction.y)<.00001:return Vector2(-1,-1)
-	var t=(board_height-origin.y)/direction.y
-	if t<0:return Vector2(-1,-1)
-	var v=origin+direction*t
-	return Vector2(v.x/extent.x+.5,v.z/extent.y+.5)
+	var v=Picking.plane_point(camera,px,global_transform,board_height)
+	return Vector2(v.x/extent.x+.5,v.z/extent.y+.5) if v!=null else Vector2(-1,-1)
 func _in(p:Vector2)->bool:return Rect2(0,0,1,1).has_point(p)
 func _closest(p:Vector2)->int:
 	var i=-1;var dist=.044

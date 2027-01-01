@@ -1,8 +1,9 @@
 extends Control
 ## Readiness belongs to the loader/scene host. This screen never fabricates progress.
 signal acknowledged_error
-const ART: Texture2D = preload("res://assets/jobs/guard/guard-loading-r30.webp")
-const ART_SHADER: Shader = preload("res://scripts/jobs/guard_loading_art_r30.gdshader")
+const LoadingPresenter=preload("res://scripts/systems/loading_presenter.gd")
+const ART:Texture2D=LoadingPresenter.ART
+const ART_SHADER:Shader=LoadingPresenter.MOTION
 const HEAVY: Font = preload("res://assets/ui/front_menu/menu-bold.ttf")
 const READING: Font = preload("res://assets/ui/front_menu/menu-text.ttf")
 const GOLD := Color("#efb765")
@@ -68,15 +69,7 @@ func _ready() -> void:
  clean.mouse_filter=MOUSE_FILTER_IGNORE
  add_child(clean)
  clean.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- _art=TextureRect.new()
- _art.name="AnimatedGuardArt"
- _art.texture=ART
- _art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- _art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
- _art.mouse_filter=MOUSE_FILTER_IGNORE
- var shader_material:=ShaderMaterial.new()
- shader_material.shader=ART_SHADER
- _art.material=shader_material
+ _art=LoadingPresenter.art_widget("AnimatedGuardArt",TextureRect.STRETCH_KEEP_ASPECT_COVERED)
  add_child(_art)
  _art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  _footer=ColorRect.new()
@@ -92,19 +85,7 @@ func _ready() -> void:
  _percent=_label("",18,GOLD,HEAVY)
  _percent.name="RealProgressPercent"
  _percent.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
- _bar=ProgressBar.new()
- _bar.name="RealProgressBar"
- _bar.min_value=0
- _bar.show_percentage=false
- _bar.mouse_filter=MOUSE_FILTER_IGNORE
- var background:=StyleBoxFlat.new()
- background.bg_color=Color("#315369")
- background.set_corner_radius_all(3)
- var fill:=StyleBoxFlat.new()
- fill.bg_color=GOLD
- fill.set_corner_radius_all(3)
- _bar.add_theme_stylebox_override("background",background)
- _bar.add_theme_stylebox_override("fill",fill)
+ _bar=LoadingPresenter.progress_widget("RealProgressBar",Color("#315369"),GOLD,3)
  add_child(_bar)
  _error_button=Button.new()
  _error_button.name="ErrorBack"
@@ -156,7 +137,7 @@ func _refresh() -> void:
  _caption.text=error_heading if failed else heading
  _status.text=error_message if failed else detail
  _status.tooltip_text=_status.text
- _percent.text="" if failed or _show_indeterminate else "%d%%" % floori(100.0*float(completed)/maxi(1,total))
+ _percent.text="" if failed or _show_indeterminate else LoadingPresenter.percent(completed,total)
  _bar.visible=not failed and not _show_indeterminate
  _bar.max_value=maxi(1,total)
  _bar.value=completed

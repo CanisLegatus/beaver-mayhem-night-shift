@@ -1,6 +1,7 @@
 extends Node3D
 ## The authored shell contains separately exported leaf/sash mesh assemblies.
 ## Keep pivots, visual geometry and collision in the same live 3D space.
+const Motion=preload("res://scripts/systems/hinge_motion.gd")
 const FRONT_PIVOT:=Vector3(-2.39,0.,-4.40)
 const FRONT_TARGET:=Vector3(-1.97,1.10,-4.40)
 # True centers of the authored knobs in leaf-local metres.
@@ -99,8 +100,7 @@ func caption(key:String)->String:
 
 func toggle(key:String,player:Vector3)->bool:
  if not targets.has(key):return false
- var active:Tween=tweens.get(key)
- if is_instance_valid(active) and active.is_running():return false
+ if Motion.running(tweens,key):return false
  var new_open:bool=not bool(opened[key])
  if key=="front_door":
   # Never swing the actual leaf through the physical player's capsule.
@@ -113,14 +113,13 @@ func toggle(key:String,player:Vector3)->bool:
  var goal:=0.
  if new_open:
   goal=1.65 if key=="front_door" else deg_to_rad(OPEN_DEG)*(1. if key==WINDOW_LEFT else -1.)
- var tween:=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
- tweens[key]=tween
- tween.tween_property(targets[key],"rotation:y",goal,.52)
+ var arrival:=Callable()
  if is_instance_valid(table) and is_instance_valid(table.supply):
   var props=table.supply.props
   # Positional one-shot swing now; a different impact exactly at closure.
   props.hinge_start(key,new_open,props.to_local(target_point(key)),-9.)
   if not new_open:
-   tween.tween_callback(func():
-    props.hinge_contact(key,props.to_local(target_point(key)),-7. if key=="front_door" else -11.))
+   arrival=func():
+    if is_instance_valid(props):props.hinge_contact(key,props.to_local(target_point(key)),-7. if key=="front_door" else -11.)
+ Motion.travel(tweens,key,self,targets[key],^"rotation:y",goal,.52,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival)
  return true

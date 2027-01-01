@@ -12,6 +12,7 @@ const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
 const News=preload("res://scripts/nightshift/newspaper_issue.gd")
 const NewspaperModel=preload("res://scripts/nightshift/newspaper_model.gd")
+const ContextTargets=preload("res://scripts/systems/context_target_resolver.gd")
 const FPS=preload("res://scripts/systems/first_person_input.gd")
 const SceneResolution=preload("res://scripts/systems/scene_resolution.gd")
 const ENTRANCE_CLIP=preload("res://assets/nightshift/apartment/entrance_open.ogg")
@@ -352,6 +353,7 @@ func set_input_enabled(value:bool)->void:
  _refresh_context()
 
 func reset_input()->void:
+ if is_instance_valid(newspaper_reader):newspaper_reader.cancel_gesture()
  controls.reset_all()
  controls.sync_stick(pad,Vector2.ZERO)
  if is_instance_valid(body):body.velocity=Vector3.ZERO
@@ -467,15 +469,9 @@ func _local_target(screen:Vector2)->String:
  var blocker:float=2.0 if result.is_empty() else origin.distance_to(result.position)
  # Small rockers are forgiving within ~9 cm of the physical control, but
  # cannot be activated through the next wall, closed door or furniture.
- var nearest:float=2.0
- var target:=""
- for id in art.switches:
-  var anchor:Vector3=art.switches[id].anchor
-  var t:=ray.dot(anchor-origin)
-  if t<.0 or t>1.75 or t>blocker+.10:continue
-  if (origin+ray*t).distance_to(anchor)<.10 and t<nearest:
-   nearest=t;target="light:"+str(id)
- if not target.is_empty():return target
+ var target:=ContextTargets.choose(art.switches,origin,ray,ContextTargets.Ranking.NEAREST_DEPTH,
+  .10,0.,1.75,blocker+.10)
+ if not target.is_empty():return "light:"+target
  if not result.is_empty():
   var id:String=art.door_id_from_collider(result.collider)
   if not id.is_empty() and blocker<1.75:return "door:"+id

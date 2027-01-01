@@ -18,6 +18,13 @@ var timed_out:=false
 var unsupported:=false
 var frames:Array[Dictionary]=[]
 
+# Shared execution primitive for a specialized pass on the real player
+# viewport; the guard retains its own view/variant/restoration recipes.
+static func await_frame(tree:SceneTree)->void:
+ await tree.process_frame
+ if DisplayServer.get_name()!="headless" and RenderingServer.render_loop_enabled:
+  await RenderingServer.frame_post_draw
+
 func setup(owner:Node,source:SubViewport,camera:Camera3D,views:Array[Dictionary])->void:
  jobs=views
  presentation=source
