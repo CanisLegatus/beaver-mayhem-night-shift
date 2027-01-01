@@ -2,6 +2,7 @@ extends Node3D
 ## Single wall-mounted company issue cell, physically attached beside the
 ## collection rather than another cupboard. The actual temporary kit is
 ## visible only at its authoritative "company" location.
+const Item=preload("res://scripts/systems/physical_item.gd")
 const Motion=preload("res://scripts/systems/hinge_motion.gd")
 var hinge_tracks:Dictionary={}
 const Paint=preload("res://scripts/nightshift/art/materials/paint.gd")
@@ -53,9 +54,9 @@ func refresh()->void:
   if is_instance_valid(kit):remove_child(kit);kit.queue_free()
   game_id=id
   kit=Node3D.new();kit.name="DailyIssueKit";add_child(kit);kit.position.y=-.007
-  match id:
-   "fifteen":_puzzle_case()
-   "cards":_card_packet()
+  match Item.COMPANY_CASES.get(id,""):
+   "puzzle":_puzzle_case()
+   "deck":_card_packet()
  kit.visible=raw is Dictionary and String(raw.get("location",""))=="company"
  var opened:bool=host.campaign_safe_open()
  if not initialized:

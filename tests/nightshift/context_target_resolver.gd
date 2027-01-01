@@ -23,5 +23,25 @@ func _initialize()->void:
  ck(depth({"outside":{"anchor":Vector3(.1,0.,-1.)}})=="","switch edge strict")
  ck(depth({"on_limit":{"anchor":Vector3(0.,0.,-1.75)}})=="on_limit","reach limit inclusive")
  ck(depth({"out_of_reach":{"anchor":Vector3(0.,0.,-1.751)}})=="","switch reach limit")
+ # Rotated, thin physical leaf: both normals, current hinge rotation and
+ # the near visible hinge all use the same local box, not a one-sided plane.
+ var pose:=Transform3D(Basis(Vector3.UP,-1.23),Vector3(1.,.8,-1.))
+ var leaf:=Pick.box(pose,AABB(Vector3(0.,-.20,-.025),Vector3(.55,.40,.05)),.035)
+ var center:=pose*Vector3(.27,0,0.)
+ var normal:=pose.basis.z.normalized()
+ for side:float in [-1.,1.]:
+  var eye:=center+normal*side
+  var aim:=(center-eye).normalized()
+  ck(absf(Pick.ray_box(leaf,eye,aim)-.975)<.001,"two-sided rotated leaf "+str(side))
+  var rows={"door":[center,.12]}
+  ck(Pick.choose_physical(rows,eye,aim,2.,2.,func(_key):return [leaf])=="door","leaf selected from either face")
+  ck(Pick.choose_physical(rows,eye,aim,2.,.35,func(_key):return [leaf])=="","wall occludes leaf")
+  ck(Pick.choose_physical(rows,eye,aim,2.,2.,func(_key):return [leaf],func(_key,_point):return false)=="","leaf does not bypass reach")
+ var front:=Pick.box(Transform3D.IDENTITY,AABB(Vector3(-.2,-.2,-1.02),Vector3(.4,.4,.04)),.035)
+ ck(not is_finite(Pick.ray_box(front,Vector3(.225,0,0),Vector3.FORWARD)) and is_finite(Pick.ray_box(front,Vector3(.225,0,0),Vector3.FORWARD,true)),"forgiving edge only")
+ ck(not is_finite(Pick.ray_box(front,Vector3(.28,0,0),Vector3.FORWARD,true)),"near miss outside actual margin")
+ var buttons={"left":[Vector3(.04,0.,-.8),.112],"right":[Vector3(0,0.,-1.),.112]}
+ ck(Pick.choose_physical(buttons,Vector3.ZERO,Vector3.FORWARD,2.,2.,func(_key):return [],Callable(),func(_key):return true)=="right","exact adjacent lever wins at oblique view")
+ ck(Pick.choose_physical(buttons,Vector3.ZERO,Vector3.FORWARD,2.,.35,func(_key):return [],Callable(),func(_key):return true)=="","switch bank occluded")
  print("CONTEXT_TARGET_RESOLVER ",checks-failures,"/",checks)
  quit(int(failures>0))

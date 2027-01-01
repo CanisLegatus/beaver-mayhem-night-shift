@@ -13,10 +13,13 @@ class Owner extends Control:
  signal guard_power_changed(enabled:bool)
  var attention:=preload("res://scripts/jobs/guard_attention.gd").new()
  func _init()->void:attention.setup(night)
+ var viewport:=SubViewport.new()
+ var space:=Node3D.new()
  var yard:=Yard.new()
  var camera:=Camera3D.new()
  var zhuchka_link:=Link.new()
  var durak_panel:Control
+ var cozy:Node
 class Link extends Node:
  signal performance_cue(cue:StringName,strength:float)
 class Yard extends Node3D:
@@ -44,8 +47,9 @@ func _test()->void:
  var game:=Game.new();board.add_child(game);board.game=game
  var mix:=Mix.new();game.add_child(mix);game.sound=mix
  var table:=Owner.new();page.add_child(table)
- table.add_child(table.yard);table.yard.add_child(table.yard.traffic);table.yard.traffic.hide()
- table.add_child(table.camera);table.add_child(table.zhuchka_link)
+ table.add_child(table.viewport);table.viewport.add_child(table.space)
+ table.space.add_child(table.yard);table.yard.add_child(table.yard.traffic);table.yard.traffic.hide()
+ table.space.add_child(table.camera);table.add_child(table.zhuchka_link)
  var layer:=Layer.new();table.add_child(layer);layer.setup(table);layer.set_process(false)
  var count:=AudioServer.get_bus_count()
  for bank:String in ["card_slap","dog_guard","dog_content","dog_bark","road_car"]:
@@ -75,6 +79,7 @@ func _test()->void:
  check(layer.traffic_voice.playing and layer.traffic_pan.pan<-.2,"car enters on left")
  table.yard.traffic.position.x=0;layer._update_traffic(.25)
  check(layer.traffic_voice.volume_db>=approach_db,"source envelope is not darkened at closest point")
+ check(absf(db_to_linear(layer.traffic_voice.volume_db-(-5.+layer.duck_db))-.5)<.00001,"closest-point recorded pass has exactly half previous amplitude")
  table.yard.traffic.position.x=12.;layer._update_traffic(.25)
  check(layer.traffic_pan.pan>.2,"receding on right")
  table.yard.traffic.hide();layer._update_traffic(.1)

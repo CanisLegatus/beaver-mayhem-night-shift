@@ -19,7 +19,9 @@ const PHONE_AT:=Vector3(-.72,.811,-3.90)
 const RADIO_AT:=Vector3(.77,.809,-4.05)
 const RADIO_FACE:=RADIO_AT+Vector3(.04,.103,.08)
 const FOOD_AT:=Vector3(2.36,.028,-1.78)
-const BATTERY_AT:=CAB_AT+Vector3(.112,.482,0.)
+# Tray footprint is 0.13 x 0.07m; cabinet top reaches +.09m in Z.
+# Move the complete tray/stock toward the visible front without overhang.
+const BATTERY_AT:=CAB_AT+Vector3(.112,.482,.052)
 const FLASHLIGHT_AT:=CAB_AT+Vector3(-.102,.506,0.)
 const PORTION_AT:=Vector3(1.635,.029,-1.35)
 const REAR_OFFSET:=Vector3(0,0,2.0)
@@ -63,7 +65,7 @@ const SFX={
  "knock":SONIC+"door_knock.ogg","can":SONIC+"metal_can.ogg","drawer":"res://assets/audio/sfx/door.ogg",
  "latch":"res://assets/audio/sfx/latch.ogg","door":"res://assets/audio/sfx/door.ogg",
  "cloth":"res://assets/audio/sfx/cloth.ogg","packet":"res://assets/audio/sfx/page.ogg",
- "water":"res://assets/audio/jobs/guard/kettle_pour_2.ogg","vehicle":"res://assets/audio/jobs/guard/road_car_1.ogg",
+ "water":"res://assets/audio/jobs/guard/kettle_pour_2.ogg","vehicle_approach":"res://assets/audio/jobs/guard/road_car_1.ogg","vehicle_departure":"res://assets/audio/jobs/guard/road_car_2.ogg",
  "step_0":"res://assets/audio/street/step_stone_a.ogg","step_1":"res://assets/audio/street/step_stone_b.ogg",
  "step_2":"res://assets/audio/street/step_stone_c.ogg"
 }
@@ -128,6 +130,10 @@ var phone_cord
 var radio:Node3D
 var radio_lamp:StandardMaterial3D
 var radio_voice:AudioStreamPlayer3D
+var radio_story_token:=""
+var radio_urgent:=false
+var radio_story_count:=0
+var radio_reply_squelch_count:=0
 var handset:Node3D
 var dial:Node3D
 var feeding:Node3D
@@ -141,6 +147,9 @@ var bag:Node3D
 var bag_lid:Node3D
 var car:Node3D
 var car_door:Node3D
+var vehicle_voice:AudioStreamPlayer3D
+var vehicle_audio_phase:=""
+var vehicle_audio_starts:=0
 var contact_shadow:MeshInstance3D
 var vehicle_shadow:MeshInstance3D
 var rear_perimeter:Node3D
@@ -182,6 +191,8 @@ var workshop_model:Node3D
 var court_backdrop_model:Node3D
 var court:Node3D
 var court_light:OmniLight3D
+const Passage=preload("res://scripts/systems/hinge_passage.gd")
+var physical_walker:CharacterBody3D
 const Motion=preload("res://scripts/systems/hinge_motion.gd")
 var prop_tweens:Dictionary={}
 var delivery_phase:=""
@@ -525,9 +536,11 @@ func _setup_courier()->void:
  contact_shadow=_contact_shadow(Vector2(.55,.38));add_child(contact_shadow)
  bag_lid=_node3d(bag,"BagLid")
  bag_items=Node3D.new();bag_items.name="HandCountedUnits";bag.add_child(bag_items);bag_items.hide()
- car=_mount("service_van",self)
+ car=_mount("delivery_van_r1",self)
  car.rotation.y=PI
  vehicle_shadow=_contact_shadow(Vector2(3.35,1.57));add_child(vehicle_shadow)
+ vehicle_voice=AudioStreamPlayer3D.new();vehicle_voice.name="CourierVehicleRecording";vehicle_voice.unit_size=4.;vehicle_voice.max_distance=28.;vehicle_voice.bus=outside_audio_bus
+ car.add_child(vehicle_voice);vehicle_voice.position=Vector3(1.13,.53,0.)
  car_door=_node3d(car,"DriverDoor")
  for w:Node in car.find_children("Wheel_*","Node3D",true,false):car_wheels.append(w as Node3D)
  for side in [-1,1]:
@@ -748,7 +761,7 @@ func _sound(key:String,p:Vector3,db:float=-7.0)->void:
   sound_cache[key]=load(path) if ResourceLoader.exists(path) else null
  var stream:AudioStream=sound_cache[key]
  if stream==null:return
- delivery_foley.play_at(stream,self,p,outside_audio_bus if key in ["vehicle","knock"] or key.begins_with("step_") else &"SFX",db)
+ delivery_foley.play_at(stream,self,p,outside_audio_bus if key in ["knock"] or key.begins_with("step_") else &"SFX",db)
 
 ## A separate voice follows the physical radio, rather than a pooled player
 ## that unrelated prop foley can steal during a transmission.
@@ -787,13 +800,55 @@ func play_scout_interference()->void:
  scout_cue_count+=1
  if not mute.is_valid() or not bool(mute.call()):scout_voice.play()
 
-func play_radio_warning(watch_seed:int,wave_begin:float)->void:
+func urgent_radio_playing()->bool:
+ return radio_urgent and is_instance_valid(radio_voice) and radio_voice.playing
+
+func play_radio_warning(watch_seed:int,wave_begin:float,urgent:=true)->void:
+ # Real dispatch/chatter can supersede a narrative tail. A later story
+ # cleanup must never stop this unrelated recording.
+ radio_story_token="";radio_urgent=urgent
+ _play_radio_dispatch(watch_seed,wave_begin)
+
+func play_story_radio(watch_seed:int,wave_begin:float,token:String)->void:
+ if token.is_empty() or radio_story_token==token:return
+ radio_story_token=token;radio_urgent=false
+ radio_story_count+=1
+ _play_radio_dispatch(watch_seed,wave_begin)
+
+func stop_story_radio()->void:
+ if radio_story_token.is_empty():return
+ radio_story_token=""
+ if is_instance_valid(radio_voice):radio_voice.stop()
+ var prior:Variant=prop_tweens.get("radio_tx")
+ if is_instance_valid(prior):prior.kill()
+ prop_tweens.erase("radio_tx")
+ set_radio_active(false)
+
+func radio_reply_squelching()->bool:
+ return radio_story_token=="reply" and is_instance_valid(radio_voice) and radio_voice.playing
+
+func play_radio_reply_squelch()->void:
+ # Half-duplex handover on the real radio. Never overlap the incoming
+ # recording with our reply or its next response.
+ stop_story_radio()
+ _prepare_radio_voice()
+ if not is_instance_valid(radio_voice):return
+ radio_story_token="reply";radio_urgent=false
+ radio_reply_squelch_count+=1
+ radio_voice.stream=SCOUT_STATIC;radio_voice.volume_db=-14.
+ if not mute.is_valid() or not bool(mute.call()):radio_voice.play()
+ set_radio_active(true)
+ var transmission:=_tween("radio_tx")
+ transmission.tween_interval(SCOUT_STATIC.get_length())
+ transmission.tween_callback(set_radio_active.bind(false))
+
+func _play_radio_dispatch(watch_seed:int,wave_begin:float)->void:
  var index:=pick_radio(watch_seed,wave_begin,last_radio_index)
  last_radio_index=index
  var stream:AudioStream=RADIO_DISPATCH[index]
  _prepare_radio_voice()
  if not is_instance_valid(radio_voice):return
- radio_voice.stream=stream
+ radio_voice.stream=stream;radio_voice.volume_db=-5.
  if not mute.is_valid() or not bool(mute.call()):radio_voice.play()
  set_radio_active(true)
  var transmission:=_tween("radio_tx")
@@ -816,7 +871,13 @@ func animate_action(action:String)->void:
   var cabinet_moving:=absf(cabinet_door.rotation.y)>.005
   cabinet_foley_open=false
   if cabinet_was_open:hinge_start("cabinet",false,CAB_AT,-13.)
+  var cabinet_passage:Node
+  if cabinet_moving or cabinet_was_open:
+   cabinet_passage=Passage.for_leaf(cabinet_door);cabinet_passage.begin(physical_walker)
   var cabinet_close:=_tween("cab")
+  if is_instance_valid(cabinet_passage):
+   cabinet_passage.watch(cabinet_close)
+   cabinet_close.finished.connect(cabinet_passage.finish,CONNECT_ONE_SHOT)
   cabinet_close.tween_property(cabinet_door,"rotation:y",0.0,.38)
   cabinet_close.parallel().tween_property(tea_lid,"rotation:x",0.0,.36)
   cabinet_close.parallel().tween_property(coffee_lid,"rotation:x",0.0,.36)
@@ -826,7 +887,13 @@ func animate_action(action:String)->void:
   var drawer_moved:=drawer_foley_open or drawer.position.distance_to(AMMO_AT)>.005
   drawer_foley_open=false
   if drawer_moved:play_interaction("drawer_close_move",AMMO_AT,-12.)
+  var drawer_passage:Node
+  if drawer_moved:
+   drawer_passage=Passage.for_leaf(drawer);drawer_passage.begin(physical_walker)
   var d:=_tween("drawer");d.tween_property(drawer,"position",AMMO_AT,.35)
+  if is_instance_valid(drawer_passage):
+   drawer_passage.watch(d)
+   d.finished.connect(drawer_passage.finish,CONNECT_ONE_SHOT)
   if drawer_moved:d.parallel().tween_callback(play_interaction.bind("drawer_contact",AMMO_AT,-10.)).set_delay(.35)
   _lower_phone()
   return
@@ -843,7 +910,13 @@ func animate_action(action:String)->void:
   "tea","coffee":
    if not cabinet_foley_open:
     cabinet_foley_open=true;hinge_start("cabinet",true,CAB_AT,-12.)
+   var cabinet_passage:Node
+   if absf(cabinet_door.rotation.y+1.60)>.005:
+    cabinet_passage=Passage.for_leaf(cabinet_door);cabinet_passage.begin(physical_walker)
    var u:=_tween("cab")
+   if is_instance_valid(cabinet_passage):
+    cabinet_passage.watch(u)
+    u.finished.connect(cabinet_passage.finish,CONNECT_ONE_SHOT)
    u.tween_property(cabinet_door,"rotation:y",-1.60,.55)
    u.parallel().tween_property(tea_lid,"rotation:x",-1.02,.54)
    u.parallel().tween_property(coffee_lid,"rotation:x",-1.12,.54)
@@ -853,7 +926,14 @@ func animate_action(action:String)->void:
   "ammo":
    if not drawer_foley_open:play_interaction("drawer_open",AMMO_AT,-11.)
    drawer_foley_open=true
-   _tween("drawer").tween_property(drawer,"position",AMMO_AT+Vector3(0,0,.404),.52)
+   var drawer_passage:Node
+   var drawer_goal:=AMMO_AT+Vector3(0,0,.404)
+   if drawer.position.distance_to(drawer_goal)>.005:
+    drawer_passage=Passage.for_leaf(drawer);drawer_passage.begin(physical_walker)
+   var travel:=_tween("drawer");travel.tween_property(drawer,"position",drawer_goal,.52)
+   if is_instance_valid(drawer_passage):
+    drawer_passage.watch(travel)
+    travel.finished.connect(drawer_passage.finish,CONNECT_ONE_SHOT)
   "phone","phone_answer":
    if not phone_foley_raised:_sound("pickup",PHONE_AT)
    phone_foley_raised=true
@@ -966,8 +1046,11 @@ func _door(open:bool)->void:
  door_goal=target
  _sync_rear_environment()
  hinge_start("rear_door",target<door.rotation.y,DOOR_AT+Vector3(.4,1.,0.),-9.)
- var arrival:=hinge_contact.bind("rear_door",DOOR_AT+Vector3(.4,1.,0.),-7.) if is_zero_approx(target) else Callable()
- Motion.travel(prop_tweens,"door",self,door,^"rotation:y",target,.61,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival)
+ var passage=Passage.for_leaf(door);passage.begin(physical_walker)
+ var arrival:=func():
+  if is_instance_valid(passage):passage.finish()
+  if is_zero_approx(target):hinge_contact("rear_door",DOOR_AT+Vector3(.4,1.,0.),-7.)
+ passage.watch(Motion.travel(prop_tweens,"door",self,door,^"rotation:y",target,.61,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival))
 
 func _bag_units(items:Dictionary)->void:
  var sig:=""
@@ -1037,6 +1120,7 @@ func show_delivery(phase:String,items:Dictionary={},progress:float=-1.0)->void:
  if phase==delivery_phase:return
  phase_from=courier.position;phase_start=clock;delivery_phase=phase
  last_step=-1
+ _stop_vehicle_voice()
  match phase:
   "idle":
    courier.hide();car.hide();bag_items.hide();_door(false);set_vehicle_gate_aperture(0.)
@@ -1046,7 +1130,6 @@ func show_delivery(phase:String,items:Dictionary={},progress:float=-1.0)->void:
    if car_door:car_door.rotation.y=0.
    if courier_motion:courier_motion.reset_stance()
    gait_distance=0.
-   _sound("vehicle",CAR_STOP,-9.0)
   "knock":
    set_vehicle_gate_aperture(0.);car.show();car.position=CAR_STOP;courier.show();courier.position=_courier_doorstep();courier.rotation.y=0.0
    _door(false)
@@ -1116,6 +1199,7 @@ func _process(dt:float)->void:
     set_vehicle_gate_aperture(smoothstep(0.,.59,tick)*(1.-smoothstep(2.40,3.04,tick)))
    car.position=_car_entry().lerp(CAR_STOP,smoothstep(0.,1.,f))
    _wheel_motion()
+   _vehicle_audio("approach",tick,0.,stop_time+.14)
    if car_door:car_door.rotation.y=1.05*sin(PI*clampf((tick-(stop_time-.20))/1.50,0.,1.))
    courier.visible=tick>=stop_time
    var from_seat:=CAR_STOP+Vector3(-.30,.016,-.26)
@@ -1193,13 +1277,35 @@ func _process(dt:float)->void:
    var gated:=is_instance_valid(vehicle_gate_north)
    if gated:
     set_vehicle_gate_aperture(smoothstep(3.43,4.35,tick)*(1.-smoothstep(5.58,6.,tick)))
+   var arrive_outside:=5.76 if gated else 6.
    if tick>=4.5:
-    var arrive_outside:=5.76 if gated else 6.
     car.position=CAR_STOP.lerp(_car_entry(),smoothstep(0.,1.,clampf((tick-4.5)/(arrive_outside-4.5),0.,1.)));_wheel_motion()
     if tick>=6.0:car.hide()
+   _vehicle_audio("departure",tick,4.35,arrive_outside)
 
  if courier_motion and courier.visible:
   grip_error_by_phase[delivery_phase]=maxf(grip_error_by_phase.get(delivery_phase,0.),courier_motion.max_wrist_goal_error)
+
+func _stop_vehicle_voice()->void:
+ if is_instance_valid(vehicle_voice) and vehicle_voice.playing:vehicle_voice.stop()
+ vehicle_audio_phase=""
+
+func _vehicle_audio(phase:String,tick:float,begin:float,end:float)->void:
+ if not is_instance_valid(vehicle_voice) or not car.visible or tick<begin or tick>=end or (mute.is_valid() and bool(mute.call())):
+  _stop_vehicle_voice();return
+ var stream:AudioStream=sound_cache.get("vehicle_"+phase)
+ if stream==null:return
+ if vehicle_audio_phase!=phase:
+  vehicle_voice.stop();vehicle_voice.stream=stream;vehicle_voice.bus=outside_audio_bus
+  # The source recordings already contain the real motor and road sound.
+  # Skip the initial distant silence of the second excerpt; no synthesized
+  # engine, generated Doppler, or modification of the street ambience.
+  var offset:=.4 if phase=="approach" else 1.65
+  vehicle_voice.volume_db=-28.
+  vehicle_voice.play(minf(offset+tick-begin,maxf(0.,stream.get_length()-.05)))
+  vehicle_audio_phase=phase;vehicle_audio_starts+=1
+ var envelope:=maxf(.001,smoothstep(begin,begin+.14,tick)*(1.-smoothstep(end-.40,end,tick)))
+ vehicle_voice.volume_db=-7.+linear_to_db(envelope)
 
 func _wheel_motion()->void:
  var dist:=car.position.distance_to(prior_car_pos)

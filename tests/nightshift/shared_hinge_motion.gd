@@ -50,8 +50,7 @@ func run()->void:
  var id:String=art.interior_doors.keys()[0]
  var info:Dictionary=art.interior_doors[id]
  var layout:Dictionary=art.snapshot_layout()
- check(not art.toggle_interior_door(id,info.pivot.global_position),"capsule sweep rejection unchanged")
- check(art.toggle_interior_door(id,Vector3(100.,1.,100.)),"first apartment door operation")
+ check(art.toggle_interior_door(id,info.pivot.global_position),"apartment door accepts a player within the sweep")
  check(not art.toggle_interior_door(id,Vector3(100.,1.,100.)) and info.moving,"apartment door remains movement-locked")
  var active:Tween=art.door_tweens[id]
  active.custom_step(.20)
@@ -73,8 +72,7 @@ func run()->void:
  var events:Array[String]=[]
  props.hinge_cue.connect(func(key:String,phase:String):events.append(key+":"+phase))
  var portals=watch.cozy.portals
- check(not portals.toggle("front_door",portals.front_door.global_position),"guard door player collision guard unchanged")
- check(portals.toggle("front_door",Vector3(100.,1.,100.)),"guard front door opens")
+ check(portals.toggle("front_door",portals.front_door.global_position),"guard front opens with a player within the sweep")
  check(not portals.toggle("front_door",Vector3(100.,1.,100.)),"guard portal rejects overlapping operation")
  portals.tweens.front_door.custom_step(.70)
  check(portals.front_open() and is_equal_approx(portals.front_door.rotation.y,1.65) and events.has("front_door:open"),"guard physical hinge and real recorded cue")

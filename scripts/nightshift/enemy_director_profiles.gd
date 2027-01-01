@@ -1,5 +1,6 @@
 extends RefCounted
 const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
+const Config=preload("res://scripts/nightshift/day_config.gd")
 ## Editor-facing Night Shift encounter profiles. Numeric times are ACTIVE seconds,
 ## not the compressed clock printed at the desk. A day override changes enemies
 ## only; campaign task/earnings/checkout remain in campaign.gd.
@@ -46,5 +47,42 @@ static func named(name:String,span:float=ShiftPolicy.CURRENT)->Dictionary:
  return result
 
 static func for_day(day:int,span:float=ShiftPolicy.CURRENT)->Dictionary:
+ return compile_day(day,span,Config.for_day(day).enemies)
+
+# Human-facing time values are compiled into the established enemy appointment
+# format. No second NPC scheduler is necessary. A specific observer/raccoon
+# appointment opts that kind into directed mode; thief overrides require an
+# explicit policy because they replace the ordinary headcount.
+static func compile_day(day:int,span:float,authored:Dictionary,clock_profile:int=ShiftPolicy.CLOCK_PROFILE)->Dictionary:
  var result:=named(String(DAY_PROFILE.get(day,"classic")),span)
- return _merge(result,DAY_OVERRIDES.get(day,{}))
+ result=_merge(result,DAY_OVERRIDES.get(day,{}))
+ result=_merge(result,authored)
+ if not result.get("policies") is Dictionary or not result.get("timeline") is Array:return result
+ for kind:Variant in result.policies:
+  var policy:Variant=result.policies[kind]
+  if not policy is Dictionary:continue
+  for edge:String in ["earliest","latest"]:
+   var clock_key:=edge+"_time"
+   if policy.has(clock_key):
+    var at:=ShiftPolicy.at_clock(policy[clock_key],span,clock_profile)
+    policy[edge]=ceili(at-.00001) if at>=0. else -1
+    policy.erase(clock_key)
+ if authored.get("policies",{}) is Dictionary and authored.get("policies",{}).has("observer") and result.policies.get("observer") is Dictionary:
+  if String(result.policies.observer.get("route_id","" )).is_empty():result.policies.observer.route_id="north_tenement_rooftop_silhouette"
+ for event:Variant in result.timeline:
+  if not event is Dictionary:continue
+  var kind:String=str(event.get("kind",""))
+  if event.has("time"):
+   var at:=ShiftPolicy.at_clock(event.time,span,clock_profile)
+   event.at=ceili(at-.00001) if at>=0. and not event.has("at") else -1
+   event.erase("time")
+  if not event.has("count"):event.count=1
+  # The new day authoring interface never sends an unspecified scenic
+  # lookout down a random ground path. Old stored scene-route IDs remain
+  # readable in the legacy enemy scheduler. Full threat uses coordinator.
+  if kind=="observer" and authored.has("timeline") and not event.has("route_id"):
+   event.route_id="north_tenement_rooftop_silhouette"
+  if kind in ["observer","raccoons","coordinator"] and authored.get("policies",{}) is Dictionary and not authored.get("policies",{}).has(kind):
+   result.policies[kind].enabled=true
+   result.policies[kind].mode="directed"
+ return result

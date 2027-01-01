@@ -39,6 +39,8 @@ const GuardTea=preload("res://scripts/jobs/guard_tea.gd")
 const GuardCoffeeBar=preload("res://scripts/jobs/guard_coffee_bar.gd")
 const GuardCozy=preload("res://scripts/jobs/guard_cozy_set.gd")
 const GuardWeather=preload("res://scripts/jobs/guard_weather.gd")
+const DayDirector=preload("res://scripts/nightshift/day_director.gd")
+const RadioDialogueView=preload("res://scripts/jobs/radio_dialogue_view.gd")
 const GuardSky=preload("res://scripts/jobs/guard_sky.gd")
 const GuardDurak=preload("res://scripts/minigames/guard_durak_panel.gd")
 const GuardCard=preload("res://assets/jobs/guard/keeper-card.glb")
@@ -90,6 +92,14 @@ var selected:=Vector2i(-1,-1)
 var hint_to:=-1
 var notice:Label
 var radio_caption:Label
+var radio_reply:RadioDialogueView
+# Cached pure view projection, never a second authoritative graph state.
+var radio_cached_event:Dictionary={}
+var radio_cached_serial:=-1
+var radio_cached_finished:=false
+var radio_cached_view:Dictionary={}
+var radio_cached_token:=""
+var radio_presented_token:=""
 var status:Label
 var undo_button:Button
 var stack_button:Button
@@ -613,6 +623,9 @@ func fit_full_frame(frame:Rect2)->void:
   if is_instance_valid(sleep_notice):sleep_notice.position=hud_rect(Rect2(Vector2(0,236),Vector2.ZERO),.5,.5).position
   if is_instance_valid(durak_panel):durak_panel.get_parent().position=hud_rect(Rect2(Vector2(440,51),Vector2.ZERO),1.,0.).position
   _fit_overlay(guard_overlay);_fit_overlay(guard_receipt_panel)
+  if is_instance_valid(radio_caption):radio_caption.position=hud_rect(Rect2(16,87,650,40)).position
+  _fit_radio_reply()
+
   if is_instance_valid(head_look):head_look.fit_hud();head_look.refresh()
   _refresh_flashlight_button()
  down.clear()
@@ -837,6 +850,9 @@ func _build_controls()->void:
   radio_caption.add_theme_color_override("font_shadow_color",Color(0,0,0,.95))
   radio_caption.add_theme_constant_override("shadow_offset_y",2)
   radio_caption.hide()
+  radio_reply=RadioDialogueView.new()
+  add_child(radio_reply)
+  _fit_radio_reply()
  if night.is_empty():
   undo_button=_button("Отменить ход",Rect2(16,488,143,48),_undo)
   stack_button=_button("Взять ещё карту",Rect2(288,488,157,48),_extend)
@@ -1601,20 +1617,136 @@ func _direct_exposure(w:Dictionary,bag:int)->int:
  if not walk.active or not walk.outdoor or not is_instance_valid(walk.body):return -1
  return yard.direct_contact(w,bag,yard.to_local(walk.body.global_position))
 
+func _fit_radio_reply()->void:
+ if not is_instance_valid(radio_reply):return
+ var y:=maxf(132.,radio_caption.get_rect().end.y+7.-frame_plate.position.y) if is_instance_valid(radio_caption) else 132.
+ radio_reply.position=hud_rect(Rect2(16,y,336,0)).position
+ radio_reply.size.x=336.
+
+func _radio_dialogue_view(event:Dictionary={})->Dictionary:
+ if event.is_empty():event=DayDirector.radio_status(night)
+ if event.get("status","")!="broadcast" or not event.has("dialogue_state"):
+  if not radio_cached_event.is_empty():
+   radio_cached_event={};radio_cached_view={};radio_cached_token=""
+  return {}
+ var state:Dictionary=event.dialogue_state
+ if not is_same(event,radio_cached_event) or radio_cached_serial!=int(state.serial) or radio_cached_finished!=bool(state.finished):
+  radio_cached_event=event
+  radio_cached_serial=int(state.serial);radio_cached_finished=bool(state.finished)
+  radio_cached_view=DayDirector.dialogue_view(event)
+  radio_cached_token="%s/%s/%d"%[str(event.id),str(state.node),radio_cached_serial]
+ return radio_cached_view
+
+func _urgent_radio(cues:Array=[])->bool:
+ var wave:Dictionary=night.get("radio",{})
+ var warn_at:=float(wave.get("warn_at",-100.))
+ var now:=float(night.seconds)
+ var due:bool=not wave.is_empty() and not bool(wave.get("done",true)) and not bool(wave.get("warned",true)) and now>=warn_at and not night.finished
+ return "radio" in cues or due or (now>=warn_at and now<warn_at+9.) or (is_instance_valid(supply) and is_instance_valid(supply.props) and supply.props.urgent_radio_playing())
+
+func radio_reply_available()->bool:
+ if _urgent_radio() or not is_instance_valid(supply) or not is_instance_valid(supply.props) or supply.props.radio_reply_squelching():return false
+ var view:=_radio_dialogue_view()
+ return not view.is_empty() and not bool(view.get("finished",false)) and not view.get("choices",[]).is_empty()
+
+func open_radio_reply()->void:
+ if not is_instance_valid(radio_reply) or not is_instance_valid(head_look) or not head_look._campaign_radio_reachable():return
+ var view:=_radio_dialogue_view()
+ if view.is_empty() or view.get("choices",[]).is_empty() or bool(view.get("finished",false)):return
+ radio_reply.present(view,_choose_radio_reply,_end_radio_reply)
+ _fit_radio_reply()
+
+func close_radio_reply()->void:
+ if is_instance_valid(radio_reply):radio_reply.dismiss()
+
+func _choose_radio_reply(event_id:String,node_id:String,choice_id:String)->bool:
+ if not is_instance_valid(radio_reply) or not radio_reply.visible or not is_instance_valid(head_look) or not head_look._campaign_radio_reachable():return false
+ if choice_id.is_empty() or not radio_reply_available() or not is_instance_valid(card_book_board) or not card_book_board.has_method("campaign_radio_choose"):return false
+ var accepted:bool=card_book_board.campaign_radio_choose(event_id,node_id,choice_id)
+ if accepted:
+  if is_instance_valid(supply.props):supply.props.play_radio_reply_squelch()
+  _sync_radio_reply()
+ return accepted
+
+func _end_radio_reply(event_id:String)->bool:
+ if not is_instance_valid(radio_reply) or not radio_reply.visible or not is_instance_valid(card_book_board) or not card_book_board.has_method("campaign_radio_hangup"):return false
+ if not bool(card_book_board.campaign_radio_hangup(event_id)):return false
+ if is_instance_valid(supply.props):supply.props.stop_story_radio()
+ close_radio_reply();return true
+
+func _sync_radio_reply()->void:
+ if not is_instance_valid(radio_reply) or not radio_reply.visible:return
+ if not is_instance_valid(head_look) or not head_look._campaign_radio_reachable():
+  close_radio_reply();return
+ var view:=_radio_dialogue_view()
+ if view.is_empty() or bool(view.get("finished",false)) or view.get("choices",[]).is_empty():
+  close_radio_reply();return
+ if is_instance_valid(supply.props) and supply.props.radio_reply_squelching():return # previous choice stays locked through the handover
+ radio_reply.present(view,_choose_radio_reply,_end_radio_reply)
+ _fit_radio_reply()
+
+func _radio_persist()->void:
+ if is_instance_valid(card_book_board) and card_book_board.has_method("campaign_radio_changed"):
+  card_book_board.campaign_radio_changed()
+ elif is_instance_valid(card_book_board) and card_book_board.has_method("campaign_story_changed"):
+  card_book_board.campaign_story_changed()
+
+func _present_radio_line(event:Dictionary)->Dictionary:
+ var view:=_radio_dialogue_view(event)
+ if view.is_empty():return {"text":str(event.caller)+" · "+str(event.text),"start":false}
+ if bool(view.get("finished",false)):
+  if is_instance_valid(supply.props) and not supply.props.radio_reply_squelching():supply.props.stop_story_radio()
+  return {"text":"Вы · "+str(view.selected_text),"start":false} if not str(view.selected_text).is_empty() else {}
+ if is_instance_valid(supply.props) and supply.props.radio_reply_squelching():return {"text":"Вы · "+str(view.selected_text),"start":false}
+ if radio_presented_token!=radio_cached_token:
+  radio_presented_token=radio_cached_token
+  if DayDirector.claim_radio_line(night,str(view.event_id),str(view.node),int(view.serial)):
+   # Archival mumbling is a real spatial dispatch, never synthetic voice.
+   # The exact fictional text belongs only to captions. Mark consumed and
+   # checkpoint first; ordinary save/reopen never replays the line.
+   _radio_persist()
+   if is_instance_valid(supply.props):
+    supply.props.play_story_radio(int(night.seed),float(event.at)+float(view.serial)*.031,radio_cached_token)
+ return {"text":str(view.speaker)+" · "+str(view.text),"start":false}
+
 func _radio_events()->void:
  var cues:=GuardRadio.step(night,_direct_exposure)
  if "radio" in cues:
   if is_instance_valid(supply.props):supply.props.play_radio_warning(int(night.seed),float(night.radio.begin))
   if not _guard_asleep():_set_notice("Thrashers Radio · "+GuardChatter.warning_text(night),GOLD)
- var ambient_radio:=GuardChatter.sample(night)
+ var story_radio:=DayDirector.radio_status(night)
+ # The established real raid dispatch always wins. A narrative radio message
+ # waits for the shared physical voice to be free, not a second speaker.
+ # A delayed frame/seek can deliver a real warning after the nominal
+ # 9s interval. Its freshly started audio still owns the transceiver.
+ var urgent:=_urgent_radio(cues)
+ if urgent and not story_radio.is_empty():
+  DayDirector.interrupt_radio(night);story_radio={}
+  if is_instance_valid(supply.props):supply.props.stop_story_radio()
+  _radio_persist()
+ if story_radio.is_empty() and not urgent and not _guard_asleep() and is_instance_valid(supply.props) and DayDirector.has_queued_radio(night):
+  var voice:Variant=supply.props.radio_voice
+  if not is_instance_valid(voice) or not voice.playing:
+   story_radio=DayDirector.start_radio(night)
+   if not story_radio.is_empty():
+    if _radio_dialogue_view(story_radio).is_empty():
+     _radio_persist()
+     supply.props.play_story_radio(int(night.seed),float(story_radio.at),"legacy/"+str(story_radio.id))
+ var ambient_radio:=GuardChatter.sample(night,not story_radio.is_empty() or urgent)
+ if not story_radio.is_empty() and not urgent:
+  ambient_radio=_present_radio_line(story_radio)
+ else:
+  if is_instance_valid(supply.props):supply.props.stop_story_radio()
+  if urgent:ambient_radio={}
+ _sync_radio_reply()
  if is_instance_valid(radio_caption):
   var near_radio:=is_instance_valid(supply.props.radio) and camera.global_position.distance_to(supply.props.radio.global_position)<9.
   radio_caption.visible=not ambient_radio.is_empty() and not _guard_asleep() and near_radio and not night.finished
-  if radio_caption.visible:radio_caption.text="Thrashers Radio · "+str(ambient_radio.text)
+  if radio_caption.visible:radio_caption.text=str(ambient_radio.text) if not story_radio.is_empty() else "Thrashers Radio · "+str(ambient_radio.text)
  if ambient_radio.get("start",false) and is_instance_valid(supply.props) and not _guard_asleep():
   # Existing approved archival recording is intentionally generic mumble;
   # fictional Russian captions are not literal translations.
-  supply.props.play_radio_warning(int(night.seed),float(ambient_radio.at))
+  supply.props.play_radio_warning(int(night.seed),float(ambient_radio.at),false)
  var scared:=GuardRadio.dog_step(night,supply_stock) if _zhuchka_available() and not _guard_dog_in_motion() else 0
  if scared>0:_wave_dog_cue(scared)
  if "loss" in cues and not _guard_asleep():_set_notice("Налётчики унесли мешок · −⅙ заработка." if night.has(Payroll.KEY) else "Налётчики унесли мешок · −$%d."%GuardNight.PENALTY,GOLD)
@@ -1808,6 +1940,7 @@ func _shift_durak_camera(goal:Transform3D)->void:
  table_hit.modulate.a=1.0
  view_in_motion=true
  camera_tween=create_tween()
+ if chair_sound:camera_tween.set_speed_scale(Tabletop.SEAT_SPEED_SCALE)
  camera_tween.tween_property(camera,"transform",goal,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  camera_tween.parallel().tween_property(camera,"fov",goal_fov,.42).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
  camera_tween.tween_callback(func():
@@ -2136,7 +2269,7 @@ func _refresh_environment()->void:
  weather.sync_visual_exposure(transition,flashlight_on)
  var outage:bool=not yard.power_available
  var base_cloud:float=0. if posmod(int(night.seed),4)==0 else 1.
- var target_cloud:float=3. if weather.plan.kind=="storm" else 2.
+ var target_cloud:float=3. if weather.cloud_kind()=="storm" else 2.
  var blend_cloud:float=smoothstep(.015,.42,rain)
  var cloud_class:float=lerpf(base_cloud,target_cloud,blend_cloud)
  sky.apply_cloud_cover(rain,weather.flash,cloud_class,float(posmod(int(night.seed),101)))

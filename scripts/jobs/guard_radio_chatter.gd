@@ -64,7 +64,7 @@ static func attach(n:Dictionary)->void:
  result.sort_custom(func(a,b):return a[0]<b[0])
  n.chatter=result
 
-static func sample(n:Dictionary)->Dictionary:
+static func sample(n:Dictionary,suppress:=false)->Dictionary:
  if n.get("finished",false):return {}
  var at:=float(n.seconds)
  var warning:Dictionary=n.get("radio",{})
@@ -78,6 +78,14 @@ static func sample(n:Dictionary)->Dictionary:
   if elapsed>=DURATION:
    row[2]=true
    continue
+  # A story dispatch can take the real radio at the instant an ambient
+  # exchange would start. Consume that overlap entirely, not a silent caption
+  # after the higher-priority voice ends; preserve the decision across saves.
+  if suppress:
+   if not n.has("chatter_suppressed"):n.chatter_suppressed=[]
+   if not row[0] in n.chatter_suppressed:n.chatter_suppressed.append(row[0])
+   row[2]=true;return {}
+  if row[0] in n.get("chatter_suppressed",[]):return {}
   var id:=int(row[1])
   if id<0 or id>=EXCHANGES.size():continue
   var line:=0

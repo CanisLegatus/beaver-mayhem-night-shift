@@ -23,3 +23,10 @@ Before implementing or delegating a new feature, controller, utility, input path
 5. At review, list reused components, changed contracts, duplicated code removed, remaining deliberate adapters and tests covering **both existing and new callers**. Run the player's real production entry path and touch/mouse/cancel/focus/park/resume as applicable; state untested devices honestly. Update `CONTROLLER_CATALOG.md` when introducing, moving or deprecating a reusable system. Do not accept “a new controller works” as proof that it was necessary.
 
 New physical tabletop activities must reuse `scripts/systems/tabletop_interaction.gd` according to `TABLETOP_INTERACTION.md`. Existing rules/providers and physical meshes stay separate. Do not add a per-game camera/gesture loop. If a location already has the common FPS component, supply an adapter to it rather than fork its controls.
+
+## Day direction
+
+- Author each chapter in `scripts/nightshift/day_config.gd`; read `docs/nightshift/day_direction.md` before changing a day. Use civil HH:MM events, existing enemy/phone/radio/weather adapters, durable event IDs. Do not write another per-day controller or silently change existing default profiles. Test the authoring config and actual mounted scene; never publish illustrative fixtures as real chapters.
+
+- Branching conversations must reuse `scripts/systems/dialogue_graph.gd` and `dialogue_choices.gd` with stable event/node/choice identities. Update authoritative state before domain consequences, never infer a choice from a missed call. First audio claim at playback, restore unheard lines, preserve explicit remote/player endings. Reuse physical terminal reach/controller; UI must not cover rifle/dog/flashlight or capture movement outside the actual panel.
+- Interactive target geometry uses `context_target_resolver.gd` physical current transforms, bounded margins, nearest visible hit and consistent action reach. Do not repair pixel hunting with through-wall spheres. For articulated doorway swing, reuse `hinge_passage.gd` alongside `hinge_motion.gd`: player-only leaf exception while moving/overlapping, release automatically on clearance or canceled tween.

@@ -19,6 +19,8 @@ const FLOOR_DB:=-78.0
 const WALL_DB:=-14.0
 const BED_DB:=[-14.5,-21.5,-15.0]
 const BED_NAMES:=["evening","night","dawn"]
+# Half the linear amplitude of the previously authored road pass.
+const PASS_BY_GAIN:=.5
 var table:Control
 var one_shot:AudioStreamPlayer
 var yawn_voice:AudioStreamPlayer
@@ -368,7 +370,7 @@ func _update_traffic(dt:float)->void:
  if not traffic_was_visible:
   var stream:=_pick_clip("road_car")
   traffic_voice.stream=stream
-  traffic_voice.volume_db=-58.
+  traffic_voice.volume_db=-58.+linear_to_db(PASS_BY_GAIN)
   if stream:
    var progress:=clampf((x*cos(car.rotation.y)+19.)/38.,0.,1.)
    if progress<.99:traffic_voice.play(progress*stream.get_length())
@@ -383,7 +385,7 @@ func _update_traffic(dt:float)->void:
  var gate:=maxf(.001,1.-smoothstep(.76,1.,distance_factor))
  # The field recording already contains Doppler and the proximity curve.
  # Do not loop, flatten or double-modulate a recording of a complete pass.
- traffic_voice.volume_db=-5.0+linear_to_db(gate)+duck_db
+ traffic_voice.volume_db=-5.0+linear_to_db(gate*PASS_BY_GAIN)+duck_db
 
 func _cue_db(event:String)->float:
  var atten:=0.

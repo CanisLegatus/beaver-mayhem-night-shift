@@ -168,14 +168,9 @@ func _test()->void:
  await align_target(Vector3(0,.65,-10.65))
  await native_frame("05-front-yard")
  check(await walk_to(Vector3(2.15,0,-12.20),7.),"walk further into modeled front courtyard")
- var nearest:Array=[]
- for row:Dictionary in walker.site.actors:
-  if row.node.visible:nearest.append(row.node)
- check(not nearest.is_empty() and walker.site.steps>0,"independent moving pedestrians with planted-foot animation")
- if not nearest.is_empty():
-  await align_target(nearest[0].global_position+Vector3.UP*.85)
+ check(walker.site.actors.is_empty() and walker.site.find_children("CivilianPasser_*","Node3D",true,false).is_empty(),"no non-role pedestrians outside the fence")
  await wait(.60)
- await native_frame("05b-real-passer")
+ await native_frame("05b-quiet-fence")
  if panorama:
   await outdoor_panorama("front-dusk")
   await outdoor_panorama("elevated-dusk",1.3,4)

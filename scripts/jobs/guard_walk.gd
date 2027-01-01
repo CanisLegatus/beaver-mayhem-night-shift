@@ -2,6 +2,9 @@ extends Node
 ## One actual standing body in the same guard SubViewport. Colliders are
 ## built once from modeled geometry and purpose-built static furniture proxies.
 ## Rendering meshes and interaction targets remain independent of walk collision.
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
+const Passage=preload("res://scripts/systems/hinge_passage.gd")
+const Motion=preload("res://scripts/systems/hinge_motion.gd")
 const FPS=preload("res://scripts/systems/first_person_input.gd")
 const Props=preload("res://scripts/jobs/guard_supply_props.gd")
 const Site=preload("res://scripts/jobs/guard_walk_site.gd")
@@ -75,6 +78,7 @@ var courier_collider:CollisionShape3D
 var gate:Node3D
 var gate_open:=false
 var gate_tween:Tween
+var gate_motion:Dictionary={}
 var gate_opened_for_exit:=false
 var crossed_exit:=false
 var crossed_entrance:=false
@@ -104,6 +108,7 @@ func setup(table,controller)->void:
  for child in t.cozy.get_children():
   if child!=t.cozy.dog and child is Node3D:_mesh_collision(child)
  var props=t.supply.props
+ props.physical_walker=body
  for mesh:MeshInstance3D in props.door.find_children("*","MeshInstance3D",true,false):_mesh_one(mesh,true)
  for n in [props.door,props.cabinet,props.jug,props.drawer,props.court,props.court_detail_model,props.court_backdrop_model,props.rear_extensions]:
   _mesh_collision(n)
@@ -325,7 +330,7 @@ func stand_up()->void:
  var upright:=Transform3D(Basis(Vector3.UP,head.yaw),Vector3(start.origin.x,EYE_HEIGHT,start.origin.z))
  var goal:=Transform3D(upright.basis,stand_at+Vector3.UP*EYE_HEIGHT)
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
- t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).set_speed_scale(Tabletop.SEAT_SPEED_SCALE)
  var chair_source:Vector3=Vector3(start.origin.x,CHAIR.y,start.origin.z) if dog_seat else CHAIR
  t.supply.props.play_interaction("cloth",chair_source,-18.)
  t.camera_tween.tween_property(t.camera,"transform",upright,.42)
@@ -346,7 +351,7 @@ func sit()->void:
  var mid:=Transform3D(goal.basis,STAND+Vector3.UP*EYE_HEIGHT)
  var over:=Transform3D(goal.basis,Vector3(goal.origin.x,EYE_HEIGHT,goal.origin.z))
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
- t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ t.camera_tween=t.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).set_speed_scale(Tabletop.SEAT_SPEED_SCALE)
  t.camera_tween.tween_property(t.camera,"transform",mid,.42)
  t.camera_tween.tween_property(t.camera,"transform",over,.5)
  t.camera_tween.tween_callback(t.supply.props.play_interaction.bind("cloth",CHAIR,-18.))
@@ -387,12 +392,22 @@ func _inside(p:Vector3)->bool:return absf(p.x)<2.65 and p.z>-4.40 and p.z<-.90
 static func horizontal(a:Vector3,b:Vector3)->float:return Vector2(a.x-b.x,a.z-b.z).length()
 
 func _physically_near_door()->bool:
- return active and absf(body.position.z-Props.DOOR_AT.z)<1.25 and absf(body.position.x)<1.20
+ if not active or not is_instance_valid(t) or not is_instance_valid(t.supply) or not is_instance_valid(t.supply.props):return false
+ var leaf:Node3D=t.supply.props.door
+ if not is_instance_valid(leaf):return false
+ var a:=leaf.global_position;var b:=leaf.to_global(Vector3(.595,0.,0.))
+ var point:=Vector2(body.global_position.x,body.global_position.z)
+ var closest:=Geometry2D.get_closest_point_to_segment(point,Vector2(a.x,a.z),Vector2(b.x,b.z))
+ return point.distance_to(closest)<=1.25
 
 func near_door()->bool:return _physically_near_door()
 
 func near_gate()->bool:
- return active and outdoor and is_instance_valid(gate) and gate.get_child_count()>0 and horizontal(body.position,GATE_TARGET)<2.05
+ if not active or not outdoor or not is_instance_valid(gate) or gate.get_child_count()==0:return false
+ var a:=gate.global_position;var b:=gate.to_global(Vector3(-1.11,0.,0.))
+ var point:=Vector2(body.global_position.x,body.global_position.z)
+ var closest:=Geometry2D.get_closest_point_to_segment(point,Vector2(a.x,a.z),Vector2(b.x,b.z))
+ return point.distance_to(closest)<2.05
 
 func gate_action_visible()->bool:
  return near_gate() and (t.checkin_waiting() or (t.has_method("can_leave_shift") and t.can_leave_shift()))
@@ -403,24 +418,20 @@ func _gate_corridor(pos:Vector3)->bool:return pos.x>4.65 and pos.x<5.65
 
 func toggle_gate()->void:
  if not gate_action_visible() or is_instance_valid(gate_tween) and gate_tween.is_running():return
- if gate_open and absf(body.position.z-GATE_PIVOT.z)<.43:return
- # The narrow reference leaf swings INTO the yard: do not animate its
- # metal panel through the player's physical capsule.
- if not gate_open and body.position.z>GATE_PIVOT.z and horizontal(body.position,GATE_PIVOT)<1.40:
-  t._set_notice("Отойдите немного от калитки.",t.GOLD)
-  return
  gate_opened_for_exit=not gate_open and not t.checkin_waiting()
  _animate_gate(not gate_open)
 
 func _animate_gate(open:bool)->void:
  if gate_open==open:return
  gate_open=open
- if is_instance_valid(gate_tween):gate_tween.kill()
- gate_tween=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ var passage=Passage.for_leaf(gate);passage.begin(body)
  var props=t.supply.props
  props.hinge_start("gate",open,GATE_TARGET,-9.)
- gate_tween.tween_property(gate,"rotation:y",1.48 if open else 0.,.68)
- if not open:gate_tween.tween_callback(props.hinge_contact.bind("gate",GATE_TARGET,-8.))
+ var arrival:=func():
+  if is_instance_valid(passage):passage.finish()
+  if not open and is_instance_valid(props):props.hinge_contact("gate",GATE_TARGET,-8.)
+ gate_tween=Motion.travel(gate_motion,"gate",self,gate,^"rotation:y",1.48 if open else 0.,.68,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival)
+ passage.watch(gate_tween)
 
 func _observe_front_and_gate(point:Vector3)->void:
  t.night.front_guard=active and FRONT_YARD.has_point(Vector2(point.x,point.z))
@@ -436,8 +447,6 @@ func _observe_front_and_gate(point:Vector3)->void:
 func toggle_door()->void:
  if not _physically_near_door():return
  var p=t.supply.props
- if p.walk_door_open and absf(body.position.z-Props.DOOR_AT.z)<.43:return
- if p.walk_door_open and body.position.x<-.13 and body.position.z>Props.DOOR_AT.z and body.position.z<Props.DOOR_AT.z+.88:return
  p.set_walk_door(not p.walk_door_open)
 
 func reset_input()->void:
@@ -489,7 +498,11 @@ func _physics_process(dt:float)->void:
  var crossed_back:=previous_position.z>GATE_PIVOT.z
  var allowable:bool=gate_open and (t.checkin_waiting() or gate_opened_for_exit) and gate.rotation.y>1.10 and _gate_corridor(point)
  if not allowable:
-  point.z=clampf(point.z,-18.47,5.35) if crossed_back else minf(point.z,-18.89)
+  # Reject further crossing from the side the capsule is already on;
+  # closing a gate around the threshold must never snap a stationary
+  # person to the yard or street side of the panel.
+  if crossed_back:point.z=maxf(point.z,minf(previous_position.z,-18.47))
+  else:point.z=minf(point.z,maxf(previous_position.z,-18.89))
  point.z=clampf(point.z,-19.94,5.35)
  var dist:=horizontal(previous_position,point)
  # Sample the original physically modeled timber thresholds and slabs.

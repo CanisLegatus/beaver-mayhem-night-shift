@@ -361,7 +361,7 @@ func _targets(picking:=false)->Dictionary:
   if is_instance_valid(t.intellectual_venue):result.merge(t.intellectual_venue.targets())
   result["dog"]=[t.cozy.dog.global_position+Vector3(0.,.29,-.10),.24]
   result["lever"]=[t.cozy.off_marker.global_position,.13]
-  result["clock"]=[t.alarm_face.global_position,.065]
+  result["clock"]=[t.alarm_face.global_position,.090]
   if t.checkin_waiting() or (t.has_method("checkout_waiting") and t.checkout_waiting()):result["checkin"]=[t.CHECKIN_TARGET,.23]
  if moving:
   if walk.can_sit():result["chair"]=[walk.CHAIR+Vector3.UP*.15,.66]
@@ -378,46 +378,140 @@ func _targets(picking:=false)->Dictionary:
  if not moving:result.erase("battery")
  return result
 
-# Physical rectangle in the moving leaf's local coordinates. The extra margin
-# covers frame/edge/knob, not the surrounding wall. Reach is checked separately.
-func _door_face_score(leaf:Node3D,eye:Vector3,aim:Vector3,limit_x:float,limit_y:float)->float:
- if not is_instance_valid(leaf):return INF
- var local_eye:=leaf.to_local(eye)
- var local_dir:=leaf.global_transform.basis.inverse()*aim
- if absf(local_dir.z)<.001:return INF
- var depth:=-local_eye.z/local_dir.z
- if depth<.04 or depth>2.1:return INF
- var point:=local_eye+local_dir*depth
- if point.x<-.12 or point.x>limit_x+.12 or point.y<-.12 or point.y>limit_y+.12:return INF
- return .24+depth*.025
+## Exact moving-world volumes instead of pixel-sized fixed centers. Keep
+## _targets() rows stable for captions and authored test anchors.
+func _pick_boxes(key:String)->Array:
+ var props=t.supply.props if is_instance_valid(t.supply) else null
+ var node:Node3D
+ var margin:=.035
+ match key:
+  "desk","table_solo":
+   return [ContextTargets.box(Transform3D(Basis.IDENTITY,t.board_world(Vector3(0,.85,0))),AABB(Vector3(-.57,-.035,-.34),Vector3(1.14,.08,.68)),.045)]
+  "dog_cards":
+   return [ContextTargets.box(Transform3D(Basis.IDENTITY,DurakTray.SURFACE),AABB(Vector3(-.31,-.03,-.30),Vector3(.62,.07,.60)),.035)]
+  "chair":
+   return [ContextTargets.box(Transform3D(Basis.IDENTITY,Vector3(0,.492,-3.28)),AABB(Vector3(-.29,-.48,-.29),Vector3(.58,.96,.58)),.04)]
+  "company_loan":
+   var cell:Node3D=t.company_cell
+   if not is_instance_valid(cell):return []
+   var result:Array=[ContextTargets.box(cell.global_transform,AABB(Vector3(-.29,-.235,-.17),Vector3(.58,.47,.31)),.035)]
+   if is_instance_valid(cell.door):result.append(ContextTargets.box(cell.door.global_transform,AABB(Vector3(-.015,-.214,-.036),Vector3(.575,.428,.14)),.04))
+   return result
+  "front_door","window_left","window_right":
+   if is_instance_valid(t.cozy.portals):node=t.cozy.portals.targets.get(key)
+   margin=.065
+  "gate":
+   if is_instance_valid(walk):node=walk.gate
+   margin=.07
+  "door":
+   if is_instance_valid(props):node=props.door
+   margin=.06
+  "tea":
+   if is_instance_valid(props):node=props.cabinet_door
+   margin=.045
+  "ammo":
+   if is_instance_valid(props):node=props.drawer
+   margin=.035
+  "phone":
+   if is_instance_valid(props):node=props.phone
+   margin=.045
+  "radio":
+   if is_instance_valid(props):node=props.radio
+   margin=.045
+  "water":
+   if is_instance_valid(props):node=props.jug
+   margin=.055
+  "battery":
+   if is_instance_valid(props):node=props.battery_tray
+   margin=.065
+  "food":
+   # Entire visible can group rather than one arbitrary can centre. Empty
+   # rack remains targetable for the existing supply-order interaction.
+   return [ContextTargets.box(Transform3D(Basis.IDENTITY,Props.FOOD_AT),AABB(Vector3(-.045,-.012,-.045),Vector3(.22,.14,.275)),.05)]
+  "kettle":node=t.tea.kettle;margin=.045
+  "cup":node=t.tea.cup;margin=.045
+  "clock":
+   if is_instance_valid(t.alarm_face):node=t.alarm_face.get_parent()
+   margin=.045
+  "lever":node=t.cozy.off_marker;margin=.04
+  "checkin":node=t.checkin_terminal;margin=.04
+  "diagnostic":node=t.diagnostic;margin=.04
+  "card_library":node=t.card_library;margin=.035
+  "newspaper":
+   if is_instance_valid(t.desk_periodicals):node=t.desk_periodicals.paper
+   margin=.025
+  "handover":
+   if is_instance_valid(t.desk_periodicals):node=t.desk_periodicals.notebook
+   margin=.025
+ if is_instance_valid(node):
+  var shape:=ContextTargets.mesh_box(node,margin)
+  if not shape.is_empty():return [shape]
+ return []
+
+func company_reachable(body_only:=false)->bool:
+ if not is_instance_valid(walk) or not walk.active or walk.outdoor:return false
+ var foot:Vector3=walk.body.global_position
+ var eye:Vector3=t.camera.global_position
+ var shapes:=_pick_boxes("company_loan")
+ if body_only and shapes.size()>1:shapes.resize(1)
+ for shape:Dictionary in shapes:
+  var near:=ContextTargets.closest(shape,foot)-foot
+  if Vector2(near.x,near.z).length()<=1.40 and eye.distance_to(ContextTargets.closest(shape,eye))<=2.0:return true
+ return false
+
+func company_body_reachable()->bool:return company_reachable(true)
+
+func company_aims_door()->bool:
+ var shapes:=_pick_boxes("company_loan")
+ if shapes.size()<2 or not company_reachable():return false
+ var eye:Vector3=t.camera.global_position
+ var aim:Vector3=-t.camera.global_basis.z
+ var leaf_depth:=ContextTargets.ray_box(shapes[1],eye,aim)
+ if not is_finite(leaf_depth):leaf_depth=ContextTargets.ray_box(shapes[1],eye,aim,true)
+ var body_depth:=ContextTargets.ray_box(shapes[0],eye,aim)
+ var blocker:=ContextTargets.blocker_depth(t.camera,eye,aim,1<<25,2.30)
+ return leaf_depth<=2.30 and leaf_depth<=blocker+.075 and leaf_depth<=body_depth+.025
+
+# Campaign and checkout actions use the physical unit origin for reach;
+# use exactly the same limits for the HUD so a selected device is actionable.
+func context_action_reachable(key:String)->bool:
+ if key not in ["phone","radio"] or not is_instance_valid(t.supply) or not is_instance_valid(t.supply.props):return false
+ var node:Node3D=t.supply.props.phone if key=="phone" else t.supply.props.radio
+ if not is_instance_valid(node) or not is_instance_valid(t.camera):return false
+ if is_instance_valid(walk) and walk.active:
+  if walk.outdoor:return false
+  var offset:Vector3=node.global_position-walk.body.global_position
+  if Vector2(offset.x,offset.z).length_squared()>1.25*1.25:return false
+ return t.camera.global_position.distance_squared_to(node.global_position)<=4.
 
 func _pick_reachable(key:String,point:Vector3,moving:bool,foot:Vector3,eye:Vector3)->bool:
+ if key=="company_loan":return company_reachable()
+ if key in ["phone","radio"]:return context_action_reachable(key)
+ if key=="checkin" and not moving:return false
  if moving:
-  # These keys only enter the map after their exact per-target reach check.
   if key=="door":
    if not walk.near_door():return false
   elif key not in ["chair","gate","front_door","window_left","window_right"] and not key.begins_with("breaker_"):
    var delta:=point-foot
    if delta.x*delta.x+delta.z*delta.z>1.16*1.16 or (point-eye).length_squared()>1.9*1.9:return false
- # The table stays selectable when Zhuchka sits behind it or is in the yard.
  return not (key=="dog_cards" and walk and walk.outdoor)
-
-func _pick_door_error(key:String,eye:Vector3,aim:Vector3)->float:
- if key=="front_door" and is_instance_valid(t.cozy.portals):
-  return _door_face_score(t.cozy.portals.front_door,eye,aim,.78,2.06)
- if key=="door" and is_instance_valid(t.supply) and is_instance_valid(t.supply.props) and is_instance_valid(t.supply.props.door):
-  return _door_face_score(t.supply.props.door,eye,aim,.75,1.90)
- return INF
 
 func _pick_prop()->String:
  var eye:Vector3=t.camera.global_position
  var aim:Vector3=-t.camera.global_basis.z
  var moving:bool=is_instance_valid(walk) and walk.active
- var foot:Vector3=walk.body.position if moving else Vector3.ZERO
- # The booth filters interior/exterior geometry in _targets and uses its
- # established reach checks. It has no additional blocker ray at this seam.
- return ContextTargets.choose(_targets(true),eye,aim,ContextTargets.Ranking.ANGULAR_ERROR,
-  0.,.05,INF,INF,_pick_reachable.bind(moving,foot,eye),_pick_door_error.bind(eye,aim))
+ var foot:Vector3=walk.body.global_position if moving else Vector3.ZERO
+ var maximum:=2.30 if moving else 4.8
+ var blocker:=ContextTargets.blocker_depth(t.camera,eye,aim,1<<25,maximum)
+ return ContextTargets.choose_physical(_targets(true),eye,aim,maximum,blocker,_pick_boxes,_pick_reachable.bind(moving,foot,eye),func(key:String)->bool:return key.begins_with("breaker_") or key in ["battery","clock","lever"])
+
+# Replying uses the actual radio target, not a global HUD or remote action.
+# Recheck physical reach on every button press, including stale UI events.
+func _campaign_radio_reachable()->bool:
+ if tool!="radio" or t.view_in_motion or t._guard_asleep() or t.night.finished or t.checkin_waiting():return false
+ if t.guard_overlay_open() or t.has_meta("campaign_phone_busy") or t.salt.aimed or t.coffee_view or t.coffee_discard_view or t.diagnostic_view:return false
+ if not looking or not is_instance_valid(t.supply) or t.supply.open_now():return false
+ return context_action_reachable("radio")
 
 # Campaign calls share the real rotary phone with the original supply and
 # checkout calls. Never create an independent tap target or accept a remote call.
@@ -427,32 +521,45 @@ func _campaign_phone_status()->Dictionary:
  var state:Variant=host.call("campaign_status")
  return state if state is Dictionary else {}
 
+# One priority decision for the physical action and the ringing/subtitle
+# HUD. The obligatory incoming assignment stays first; a queued story
+# incoming call precedes voluntary outbound report/code repetition.
+func _campaign_story_ringing(state:Dictionary)->bool:
+ var story:Variant=state.get("story_call",{})
+ return bool(state.get("active",false)) and str(state.get("phase","")) in ["assigned","reported"] and story is Dictionary and str(story.get("status",""))=="ringing"
+
+func _campaign_story_resumable(state:Dictionary)->bool:
+ var story:Variant=state.get("story_call",{})
+ if not bool(state.get("active",false)) or str(state.get("phase","")) not in ["assigned","reported"] or not story is Dictionary or str(story.get("status",""))!="answered":return false
+ var view:=preload("res://scripts/nightshift/day_director.gd").dialogue_view(story)
+ return not view.is_empty() and not bool(view.get("finished",false))
+
 func _campaign_phone_reachable()->bool:
- if tool!="phone" or not is_instance_valid(t.supply) or not is_instance_valid(t.supply.props):return false
- var phone:Node3D=t.supply.props.phone
- if not is_instance_valid(phone) or not is_instance_valid(t.camera):return false
- if is_instance_valid(walk) and walk.active:
-  if walk.outdoor:return false
-  var offset:Vector3=phone.global_position-walk.body.global_position
-  if Vector2(offset.x,offset.z).length_squared()>1.25*1.25:return false
- return t.camera.global_position.distance_squared_to(phone.global_position)<=4.
+ return tool=="phone" and context_action_reachable("phone")
 
 func _campaign_phone_action()->bool:
  var state:=_campaign_phone_status()
  if not bool(state.get("active",false)):return false
  # During a short phone conversation the receiver is already occupied.
- if t.has_meta("campaign_phone_busy"):return true
+ if t.has_meta("campaign_phone_busy"):
+  if t.has_meta("campaign_phone_graph_live") and _campaign_phone_reachable():
+   var owner:Variant=t.get("card_book_board")
+   if is_instance_valid(owner) and owner.has_method("campaign_story_hangup"):owner.campaign_story_hangup()
+  return true
  var incoming:=str(state.get("phase",""))=="ringing"
  var reporting:=bool(state.get("due_report",false))
  var repeating:=bool(state.get("safe_repeat",false))
- if not incoming and not reporting and not repeating:return false
+ var story:=_campaign_story_ringing(state)
+ var resume:=_campaign_story_resumable(state)
+ if not incoming and not reporting and not repeating and not story and not resume:return false
  if not _campaign_phone_reachable():return true
  var host:Variant=t.get("card_book_board")
- var action:="campaign_answer_phone" if incoming else ("campaign_report" if reporting else "campaign_repeat_code")
+ var action:="campaign_answer_phone" if incoming else ("campaign_story_answer" if story else ("campaign_story_resume" if resume else ("campaign_report" if reporting else "campaign_repeat_code")))
  if host.has_method(action) and bool(host.call(action)):
   # Lock the shared receiver immediately: a second tap between the HUD's
-  # updates cannot skip the assignment and report on the same handset.
-  t.set_meta("campaign_phone_pending","answer" if incoming else ("report" if reporting else "repeat"))
+  # updates cannot skip a mission, report, or queued conversation.
+  var pending:="answer" if incoming else ("story" if story else ("story_resume" if resume else ("report" if reporting else "repeat")))
+  t.set_meta("campaign_phone_pending",pending)
   t.set_meta("campaign_phone_busy",true)
   refresh()
  return true
@@ -505,6 +612,8 @@ func _activate()->void:
   t.intellectual_venue.open_carried();return
  if tool=="card_library":
   t.open_card_games("library");return
+ if tool=="radio" and t.radio_reply_available() and _campaign_radio_reachable():
+  t.open_radio_reply();return
  if tool=="phone" and t.has_method("shift_phone_ringing") and t.shift_phone_ringing():
   t.answer_shift_phone();return
  if tool=="phone" and _campaign_phone_action():return
@@ -540,6 +649,11 @@ func _activate()->void:
 
 func _alternate()->void:
  if t.tea.phase=="sip":return
+ if tool=="radio" and secondary.text=="Осмотреть рацию":
+  if not _campaign_radio_reachable():return
+  t.close_radio_reply()
+  if is_instance_valid(walk) and walk.active:walk.suspend()
+  _remember();t.supply.show_mode("radio");return
  if tool=="company_loan" and secondary.text=="Закрыть сейф":
   t.card_book_board.campaign_safe_close();refresh();return
  if secondary.text=="Забрать" and tool in ["table_solo","deal","desk","dog_cards"]:
@@ -711,13 +825,21 @@ func refresh()->void:
  if active and tool=="phone":
   var state:=_campaign_phone_status()
   if t.has_meta("campaign_phone_busy"):
-   caption="Телефон занят";alternate=null
+   caption="Положить трубку" if t.has_meta("campaign_phone_graph_live") else "Телефон занят";alternate=null
   elif str(state.get("phase",""))=="ringing":
    caption="Снять трубку";alternate=null
+  elif _campaign_story_ringing(state):
+   # Narrative calls are optional; an urgent delivery order may still
+   # use the handset first. The director keeps the unanswered call queued.
+   caption="Снять трубку";alternate="Заказать"
+  elif _campaign_story_resumable(state):
+   caption="Продолжить разговор";alternate="Заказать"
   elif bool(state.get("due_report",false)):
    caption="Отзвониться";alternate="Заказать"
   elif bool(state.get("safe_repeat",false)):
    caption="Уточнить код";alternate="Заказать"
+ if active and tool=="radio" and not blocked and not battle and t.radio_reply_available() and _campaign_radio_reachable():
+  caption="Ответить по рации";alternate="Осмотреть рацию"
  if waiting:
   if not tool.begins_with("int_slot_"):alternate=null
   if tool in NO_CHECKIN_CONTEXT or (tool=="dog" and not moving):caption="Начните смену!"

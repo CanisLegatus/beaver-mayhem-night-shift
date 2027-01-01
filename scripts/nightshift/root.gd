@@ -3,6 +3,7 @@ const AtomicVariant=preload("res://scripts/systems/atomic_variant_file.gd")
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const DayDirector=preload("res://scripts/nightshift/day_director.gd")
 const CampaignLoan=preload("res://scripts/nightshift/campaign_loan.gd")
 const DayTitle=preload("res://scripts/nightshift/day_title.gd")
 const GuardSupply=preload("res://scripts/jobs/guard_supply.gd")
@@ -80,7 +81,10 @@ func _ready()->void:
  jigota_charge.restore(jigota_charge.expires_at if jigota_charge.expires_at>0. else null)
  show_menu()
 func _process(dt:float)->void:
- if mode=="shift" and not shift.is_empty() and Campaign.advance(shift.night):_autosave()
+ if mode=="shift" and not shift.is_empty():
+  var mission_changed:=Campaign.advance(shift.night)
+  var story_changed:=DayDirector.advance(shift.night)
+  if mission_changed or story_changed:_autosave()
  if mode=="shift" or mode=="hub" or is_instance_valid(activity):
   save_elapsed+=dt
   if save_elapsed>=10.0:save_elapsed=0.;_autosave()
@@ -252,6 +256,7 @@ func _begin_campaign_shift()->void:
  var seed:=randi_range(1,0x7ffffffe)
  shift=Night.create_shift(posmod(seed,10000),seed)
  shift.night[Campaign.KEY]=Campaign.create(campaign_day)
+ DayDirector.ensure(shift.night)
  CampaignLoan.prepare(shift.night,inventory,card_games)
  chapter_pending=true
  save_local()
@@ -292,6 +297,7 @@ func _finish_day_intro()->void:
 func campaign_status()->Dictionary:
  if mode!="shift" or shift.is_empty():return {}
  var status:=Campaign.status(shift.night)
+ status["story_call"]=DayDirector.call_status(shift.night)
  var issue:=CampaignLoan.record(shift.night,inventory)
  var waiting:bool=not issue.is_empty() and issue.location=="company" and not CampaignLoan.taken(shift.night,inventory)
  status["loan_waiting"]=waiting
@@ -329,7 +335,12 @@ func campaign_safe_caption()->String:
  if not CampaignLoan.briefed(shift.night):return "Сейф закрыт"
  if not CampaignLoan.unlocked(shift.night):return "Ввести код"
  if not CampaignLoan.opened(shift.night):return "Открыть сейф"
- return "Закрыть сейф" if campaign_has_loan() else "Взять футляр"
+ return "Закрыть сейф" if campaign_has_loan() or _safe_leaf_aimed() else "Взять футляр"
+
+func _safe_leaf_aimed()->bool:
+ if not is_instance_valid(table) or not is_instance_valid(table.head_look):return false
+ var head=table.head_look
+ return bool(head.company_aims_door())
 
 func _safe_reachable(require_target:bool=true)->bool:
  if mode!="shift" or shift.is_empty() or not is_instance_valid(table) or shift.night.finished:return false
@@ -337,8 +348,7 @@ func _safe_reachable(require_target:bool=true)->bool:
  if not is_instance_valid(cell) or not is_instance_valid(table.head_look):return false
  var head=table.head_look;var walk=head.walk
  if (require_target and head.tool!="company_loan") or not is_instance_valid(walk) or not walk.active or walk.outdoor:return false
- var at:Vector3=cell.target_position()
- return walk.horizontal(walk.body.position,at)<=1.40 and table.camera.global_position.distance_to(at)<=2.0
+ return bool(head.company_reachable())
 
 func campaign_safe_close()->void:
  if not _safe_reachable() or not campaign_safe_open():return
@@ -350,7 +360,7 @@ func campaign_safe_action()->void:
  if not CampaignLoan.briefed(shift.night):
   table._set_notice("Код сообщит начальство по телефону.",table.GOLD);return
  if CampaignLoan.unlocked(shift.night):
-  if campaign_safe_open() and not campaign_has_loan():
+  if campaign_safe_open() and not campaign_has_loan() and not _safe_leaf_aimed():
    if campaign_pickup_loan():table._set_notice("Футляр получен. Положите его на стол.",table.AQUA)
    return
   if CampaignLoan.toggle(shift.night):
@@ -386,6 +396,72 @@ func campaign_answer_phone()->bool:
  _autosave()
  return true
 
+# Narrative calls use the identical physical handset adapter; a story answer
+# can never absorb an assignment, safe-code repeat, or checkout transaction.
+func campaign_story_answer()->bool:
+ if mode!="shift" or shift.is_empty() or not campaign_phone_subtitle_allowed():return false
+ if Campaign.advance(shift.night) or Campaign.current(shift.night).get("phase")=="ringing":return false
+ if not DayDirector.answer(shift.night):return false
+ _autosave();return true
+
+# Physical phone and radio are adapters of the identical serialized graph.
+# A stale UI button carries the event AND node IDs; it cannot select a later
+# conversation's similarly named choice. No world time while paused.
+func _story_phone_input_allowed()->bool:
+ return mode=="shift" and not shift.is_empty() and not get_tree().paused and campaign_phone_subtitle_allowed()
+
+func campaign_story_resume()->bool:
+ if not _story_phone_input_allowed():return false
+ if Campaign.advance(shift.night) or Campaign.current(shift.night).get("phase")=="ringing":return false
+ DayDirector.advance(shift.night)
+ var call:=DayDirector.call_status(shift.night);var view:=DayDirector.dialogue_view(call)
+ return not view.is_empty() and not bool(view.finished)
+
+func campaign_story_choose(event_id:String,node_id:String,choice_id:String)->bool:
+ if not _story_phone_input_allowed() or not table.has_meta("campaign_phone_busy"):return false
+ if not DayDirector.choose(shift.night,"phone",event_id,node_id,choice_id):return false
+ _autosave();return true
+
+func campaign_story_next(event_id:String,node_id:String)->bool:
+ if not _story_phone_input_allowed() or not table.has_meta("campaign_phone_busy"):return false
+ if not DayDirector.next(shift.night,"phone",event_id,node_id):return false
+ _autosave();return true
+
+func campaign_story_claim_line(event_id:String,node_id:String,serial:int)->bool:
+ if not _story_phone_input_allowed() or not table.has_meta("campaign_phone_busy"):return false
+ if not DayDirector.claim_line(shift.night,"phone",event_id,node_id,serial):return false
+ _autosave();return true
+
+func campaign_radio_choose(event_id:String,node_id:String,choice_id:String)->bool:
+ if mode!="shift" or shift.is_empty() or get_tree().paused or not is_instance_valid(table) or table.guard_overlay_open():return false
+ var look:Variant=table.get("head_look")
+ if not is_instance_valid(look) or not look.has_method("_campaign_radio_reachable") or not bool(look.call("_campaign_radio_reachable")):return false
+ if not table.has_method("radio_reply_available") or not table.radio_reply_available():return false
+ if not DayDirector.choose(shift.night,"radio",event_id,node_id,choice_id):return false
+ _autosave();return true
+
+func campaign_radio_hangup(event_id:String)->bool:
+ if mode!="shift" or shift.is_empty() or get_tree().paused or not is_instance_valid(table) or table.guard_overlay_open():return false
+ var look:Variant=table.get("head_look")
+ if not is_instance_valid(look) or not bool(look._campaign_radio_reachable()) or not table.radio_reply_available():return false
+ if not DayDirector.end_radio(shift.night,event_id):return false
+ _autosave();return true
+
+func campaign_radio_changed()->void:
+ if mode=="shift" and not shift.is_empty():_autosave()
+
+func campaign_story_hangup()->bool:
+ if not _story_phone_input_allowed() or not table.has_meta("campaign_phone_graph_live"):return false
+ var call:=DayDirector.call_status(shift.night)
+ if DayDirector.dialogue_view(call).is_empty() or not DayDirector.finish(shift.night):return false
+ _autosave();return true
+
+func campaign_story_finish()->void:
+ if mode=="shift" and not shift.is_empty() and DayDirector.finish(shift.night):_autosave()
+
+func campaign_story_changed()->void:
+ if mode=="shift" and not shift.is_empty():_autosave()
+
 func campaign_report()->bool:
  if mode!="shift" or shift.is_empty() or not Campaign.report(shift.night):return false
  _autosave()
@@ -409,7 +485,7 @@ func campaign_pickup_loan()->bool:
  var head=table.head_look;var walk=head.walk
  if head.tool!="company_loan" or not is_instance_valid(walk) or not walk.active or walk.outdoor:return false
  var at:Vector3=cell.target_position()
- if walk.horizontal(walk.body.position,at)>1.40 or table.camera.global_position.distance_to(at)>2.0:return false
+ if not bool(head.company_body_reachable()):return false
  if not CampaignLoan.pickup(shift.night,inventory):return false
  table._guard_interaction_audio("cloth",at,-14.)
  cell.refresh()
@@ -718,7 +794,9 @@ func restore_local()->void:
   kitchen_sim=load("res://scripts/kitchen/simulation.gd").new();kitchen_sim.restore_save(data.kitchen)
  var saved:Variant=data.get("shift")
  if saved is Dictionary and not saved.is_empty() and Freecell.valid(saved) and Night.valid(saved.get("night"),true) and GuardPayroll.valid_deal(saved):
-  if saved.night.has(Campaign.KEY) and not Campaign.valid(saved.night[Campaign.KEY]):saved.night.erase(Campaign.KEY)
+  if saved.night.has(Campaign.KEY):
+   if not Campaign.valid(saved.night[Campaign.KEY]):saved.night.erase(Campaign.KEY)
+   else:Campaign.upgrade(saved.night)
   saved.night.delivery=GuardSupply.restore_order(saved.night.get("delivery"),guard_stock,float(saved.night.seconds));shift=saved
   chapter_pending=data.get("chapter_pending",false)==true and not bool(saved.night.finished) and saved.night.get("checkin",{}).get("phase")=="waiting"
 func book_take(id:String)->bool:return inventory.take_card_book(id)

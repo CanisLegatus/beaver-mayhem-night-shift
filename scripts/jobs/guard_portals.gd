@@ -1,6 +1,7 @@
 extends Node3D
 ## The authored shell contains separately exported leaf/sash mesh assemblies.
 ## Keep pivots, visual geometry and collision in the same live 3D space.
+const Passage=preload("res://scripts/systems/hinge_passage.gd")
 const Motion=preload("res://scripts/systems/hinge_motion.gd")
 const FRONT_PIVOT:=Vector3(-2.39,0.,-4.40)
 const FRONT_TARGET:=Vector3(-1.97,1.10,-4.40)
@@ -88,38 +89,41 @@ func target_point(key:String)->Vector3:
 func valid_key(key:String)->bool:return targets.has(key)
 
 func near(key:String,player:Vector3)->bool:
- if key=="front_door":
-  # Approach from either side of the door. Do not select through a distant wall.
-  return Vector2(player.x-FRONT_TARGET.x,player.z-FRONT_TARGET.z).length()<=1.28
- var hinge:Node3D=targets.get(key)
- return is_instance_valid(hinge) and absf(player.z+4.40)<=1.47 and absf(player.x-hinge.position.x)<1.02
+ var leaf:Node3D=targets.get(key)
+ if not is_instance_valid(leaf):return false
+ # Reach follows the current articulated leaf rather than an invisible
+ # closed-position hotspot. The caller still verifies ray/occlusion.
+ var width:=.77 if key=="front_door" else (.82 if key==WINDOW_LEFT else -.82)
+ var a:=leaf.global_position
+ var b:=leaf.to_global(Vector3(width,0,0))
+ var point:=Vector2(player.x,player.z)
+ var nearest:=Geometry2D.get_closest_point_to_segment(point,Vector2(a.x,a.z),Vector2(b.x,b.z))
+ return point.distance_to(nearest)<=1.28
 
 func caption(key:String)->String:
  var name:="дверь" if key=="front_door" else ("левое окно" if key==WINDOW_LEFT else "правое окно")
  return ("Закрыть " if opened.get(key,false) else "Открыть ")+name
 
-func toggle(key:String,player:Vector3)->bool:
+func toggle(key:String,_player:Vector3)->bool:
  if not targets.has(key):return false
  if Motion.running(tweens,key):return false
  var new_open:bool=not bool(opened[key])
- if key=="front_door":
-  # Never swing the actual leaf through the physical player's capsule.
-  var local:=front_door.global_position
-  var p:=Vector2(player.x-local.x,player.z-local.z)
-  if p.y<.20 and p.x>-.22 and p.x<.96 and p.y>-.99:
-   if is_instance_valid(table):table._set_notice("Отойдите от створки.",table.GOLD)
-   return false
  opened[key]=new_open
  var goal:=0.
  if new_open:
   goal=1.65 if key=="front_door" else deg_to_rad(OPEN_DEG)*(1. if key==WINDOW_LEFT else -1.)
- var arrival:=Callable()
+ var leaf:Node3D=targets[key]
+ var passage=Passage.for_leaf(leaf)
+ var walker:CharacterBody3D
+ if is_instance_valid(table) and is_instance_valid(table.head_look) and is_instance_valid(table.head_look.walk):walker=table.head_look.walk.body
+ passage.begin(walker)
+ var props:Node
  if is_instance_valid(table) and is_instance_valid(table.supply):
-  var props=table.supply.props
+  props=table.supply.props
   # Positional one-shot swing now; a different impact exactly at closure.
   props.hinge_start(key,new_open,props.to_local(target_point(key)),-9.)
-  if not new_open:
-   arrival=func():
-    if is_instance_valid(props):props.hinge_contact(key,props.to_local(target_point(key)),-7. if key=="front_door" else -11.)
- Motion.travel(tweens,key,self,targets[key],^"rotation:y",goal,.52,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival)
+ var arrival:=func():
+  if is_instance_valid(passage):passage.finish()
+  if not new_open and is_instance_valid(props):props.hinge_contact(key,props.to_local(target_point(key)),-7. if key=="front_door" else -11.)
+ passage.watch(Motion.travel(tweens,key,self,targets[key],^"rotation:y",goal,.52,Tween.TRANS_SINE,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_IDLE,arrival))
  return true

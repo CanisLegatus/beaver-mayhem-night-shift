@@ -140,6 +140,7 @@ func _ready()->void:
  capsule.radius=.16;capsule.height=1.36
  shape.shape=capsule;shape.position.y=.79
  body.add_child(shape)
+ art.physical_walker=body
  camera=Camera3D.new();camera.fov=FPS.WALK_FOV
  camera.near=.04;camera.far=30.
  space.add_child(camera);camera.make_current()
@@ -383,15 +384,45 @@ func _viewport_point(screen:Vector2)->Vector2:
  return screen*Vector2(viewport.size)/Vector2(maxf(surface.size.x,1.),maxf(surface.size.y,1.))
 
 func _newspaper_hit(screen:Vector2)->bool:
- if not is_instance_valid(newspaper_model) or not is_instance_valid(body) or has_open_newspaper():return false
- var paper:Vector3=newspaper_model.global_position
- if Vector2(body.position.x-paper.x,body.position.z-paper.z).length()>1.55:return false
- return newspaper_model.ray_hit(camera,_viewport_point(screen))
+ return _physical_context_target(screen,"newspaper")=="newspaper"
 
 func _context_target(screen:Vector2)->String:
- if _newspaper_hit(screen):return "newspaper"
- if _door_hit(screen):return "door"
- return _local_target(screen)
+ return _physical_context_target(screen)
+
+func _physical_context_target(screen:Vector2,only:="")->String:
+ if not is_instance_valid(camera) or not is_instance_valid(body):return ""
+ var p:=_viewport_point(screen)
+ var origin:=camera.project_ray_origin(p)
+ var ray:=camera.project_ray_normal(p)
+ var blocker:=ContextTargets.blocker_depth(camera,origin,ray,Art.LAYER,2.)
+ var rows:Dictionary={}
+ if only in ["","newspaper"] and is_instance_valid(newspaper_model) and newspaper_model.is_visible_in_tree() and not has_open_newspaper():
+  var paper:Vector3=newspaper_model.global_position
+  if Vector2(body.position.x-paper.x,body.position.z-paper.z).length()<=1.55:rows["newspaper"]=[paper,.16]
+ if only in ["","door"] and is_instance_valid(art.door_pivot):
+  var entry:=ContextTargets.box(art.door_pivot.global_transform,AABB(Vector3(-.03,.0,-.17),Vector3(.92,2.14,.29)),.055)
+  var near:=ContextTargets.closest(entry,body.global_position)-body.global_position
+  if Vector2(near.x,near.z).length()<=1.75:rows["door"]=[art.door_pivot.global_position,.5]
+ if only in ["","local"]:
+  for id:String in art.switches:
+   rows["light:"+id]=[art.switches[id].anchor,.115]
+  for id:String in art.interior_doors:
+   var info:Dictionary=art.interior_doors[id]
+   var leaf:=ContextTargets.box(info.pivot.global_transform,AABB(Vector3(-.015,.0,-.15),Vector3(float(info.width)+.03,2.095,.30)),.05)
+   var near:=ContextTargets.closest(leaf,body.global_position)-body.global_position
+   if Vector2(near.x,near.z).length()<=1.75:rows["door:"+id]=[info.pivot.global_position,.45]
+ return ContextTargets.choose_physical(rows,origin,ray,1.85,blocker,_context_shapes,Callable(),func(key:String)->bool:return key.begins_with("light:"))
+
+func _context_shapes(key:String)->Array:
+ if key=="newspaper":
+  return [ContextTargets.box(newspaper_model.global_transform,AABB(Vector3(-.147,-.008,-.2025),Vector3(.294,.03,.405)),.025)]
+ if key=="door":
+  return [ContextTargets.box(art.door_pivot.global_transform,AABB(Vector3(-.03,.0,-.17),Vector3(.92,2.14,.29)),.055)]
+ if key.begins_with("door:"):
+  var row:Dictionary=art.interior_doors[key.trim_prefix("door:")]
+  return [ContextTargets.box(row.pivot.global_transform,AABB(Vector3(-.015,.0,-.15),Vector3(float(row.width)+.03,2.095,.30)),.05)]
+ # Explicit switch plate tolerance; the real wall still blocks the ray.
+ return []
 
 func has_open_newspaper()->bool:
  return is_instance_valid(newspaper_reader)
@@ -443,39 +474,10 @@ func _newspaper_closed(page:int)->void:
  if is_instance_valid(host) and host.has_method("save_local"):host.save_local()
 
 func _door_hit(screen:Vector2)->bool:
- if not is_instance_valid(camera) or not is_instance_valid(body):return false
- if body.position.distance_to(Vector3(Art.DOOR_CENTER.x,0,Art.DOOR_CENTER.z))>1.75:return false
- # The door is a real opening and this plane is its front interaction face.
- var p=_viewport_point(screen)
- var origin=camera.project_ray_origin(p)
- var ray=camera.project_ray_normal(p)
- if ray.z<=.02:return false
- var t=(Art.DOOR_CENTER.z-origin.z)/ray.z
- if t<0. or t>2.0:return false
- var hit=origin+ray*t
- if not (absf(hit.x-Art.DOOR_CENTER.x)<.49 and hit.y>.04 and hit.y<2.17):return false
- var query=PhysicsRayQueryParameters3D.create(origin,hit+ray*.15,Art.LAYER)
- var block:Dictionary=body.get_world_3d().direct_space_state.intersect_ray(query)
- return block.is_empty() or origin.distance_to(block.position)>=t-.10
+ return _physical_context_target(screen,"door")=="door"
 
 func _local_target(screen:Vector2)->String:
- if not is_instance_valid(camera) or not is_instance_valid(body):return ""
- var p=_viewport_point(screen)
- var origin=camera.project_ray_origin(p)
- var ray=camera.project_ray_normal(p)
- var end=origin+ray*2.0
- var query=PhysicsRayQueryParameters3D.create(origin,end,Art.LAYER)
- var result:Dictionary=body.get_world_3d().direct_space_state.intersect_ray(query)
- var blocker:float=2.0 if result.is_empty() else origin.distance_to(result.position)
- # Small rockers are forgiving within ~9 cm of the physical control, but
- # cannot be activated through the next wall, closed door or furniture.
- var target:=ContextTargets.choose(art.switches,origin,ray,ContextTargets.Ranking.NEAREST_DEPTH,
-  .10,0.,1.75,blocker+.10)
- if not target.is_empty():return "light:"+target
- if not result.is_empty():
-  var id:String=art.door_id_from_collider(result.collider)
-  if not id.is_empty() and blocker<1.75:return "door:"+id
- return ""
+ return _physical_context_target(screen,"local")
 
 func _interact_local(target:String)->bool:
  if target.begins_with("door:"):

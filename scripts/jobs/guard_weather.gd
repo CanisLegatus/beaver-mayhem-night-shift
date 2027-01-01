@@ -1,4 +1,7 @@
 extends Node3D
+const ScriptedWeather=preload("res://scripts/jobs/guard_weather_script.gd")
+var warm_weather_preview:=false
+var observed_seconds:=0.
 const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 ## Entire weather state is a projection of the durable shift seed and clock.
 ## One batched streak draw, at most eight depth-tested puddles and one
@@ -107,11 +110,15 @@ static func forecast(seed_value:int,duration:float=Watch.DURATION)->Dictionary:
  return {"kind":kind,"start":start,"end":end,"strikes":strikes}
 
 static func snapshot(forecast_data:Dictionary,seconds:float)->Vector4:
- var a:=float(forecast_data.start)
- var b:=float(forecast_data.end)
- if forecast_data.kind=="clear" or seconds<a or seconds>b+40.:return Vector4(0.,0.,0.,-1.)
- var r:=smoothstep(a,a+12.,seconds)*(1.-smoothstep(b-18.,b,seconds))
- if forecast_data.kind=="rain":r*=.71
+ var r:float
+ if forecast_data.get("scripted",false):
+  r=ScriptedWeather.rain(forecast_data,seconds)
+ else:
+  var a:=float(forecast_data.start)
+  var b:=float(forecast_data.end)
+  if forecast_data.kind=="clear" or seconds<a or seconds>b+40.:return Vector4(0.,0.,0.,-1.)
+  r=smoothstep(a,a+12.,seconds)*(1.-smoothstep(b-18.,b,seconds))
+  if forecast_data.kind=="rain":r*=.71
  var lightning_flash:=0.
  var rumbles:=0.
  var current:=-1
@@ -145,8 +152,13 @@ static func guard_pool_height(at:Vector2)->float:
 
 func setup(n:Dictionary,high:bool,quarry:=false)->void:
  state=n
+ observed_seconds=float(n.get("seconds",0.))
  guard_yard_surface=not quarry
- plan=forecast(int(n.get("seed",0)),Watch.duration(n))
+ var shift_span:=Watch.duration(n)
+ var script:Variant=n.get("weather_script")
+ # Old/quarry/random watches use the exact legacy forecast. A malformed
+ # optional field cannot destroy a saved game or allocate weather resources.
+ plan=ScriptedWeather.compile(script,shift_span,int(n.get("seed",0)),ShiftPolicy.weather_ratio(shift_span)) if not quarry and ScriptedWeather.valid(script,shift_span) else forecast(int(n.get("seed",0)),shift_span)
  if guard_yard_surface:
   set_process(false)
   Paint.set_wetness(0.0) # an earlier wet shift must not seep into a clear new shift
@@ -326,7 +338,14 @@ func set_west_fixture_point(at:Vector3)->void:
  for m:ShaderMaterial in [wet_mat,film_mat,rain_mat,splash_mat]:
   if is_instance_valid(m):m.set_shader_parameter("west_fixture_point",at)
 
+# The legacy forecast intentionally kept storm cloud class for its entire
+# single interval. Only scripted days select the current canonical class.
+func cloud_kind()->String:
+ if warm_weather_preview or not plan.get("scripted",false):return String(plan.kind)
+ return ScriptedWeather.kind(plan,observed_seconds)
+
 func observe(seconds:float)->void:
+ observed_seconds=seconds
  var sampled:=snapshot(plan,seconds);rain=sampled.x;rumble=sampled.y;flash=sampled.z;strike=int(sampled.w)
  if not is_instance_valid(drops):return
  drops.visible=rain>.01
@@ -345,7 +364,7 @@ func observe(seconds:float)->void:
    splash_mat.set_shader_parameter("rain_amount",rain)
    splash_mat.set_shader_parameter("flash",flash)
    last_splash_state=rf
- var damp:=smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
+ var damp:=ScriptedWeather.wet(plan,seconds) if plan.get("scripted",false) else smoothstep(float(plan.start),float(plan.start)+30.,seconds)*(1.-smoothstep(float(plan.end),float(plan.end)+40.,seconds))
  if guard_yard_surface and get_parent().has_method("set_yard_conditions"):
   get_parent().set_yard_conditions(damp,rain)
   last_surface_damp=damp
@@ -383,6 +402,7 @@ func observe(seconds:float)->void:
 # transparent wet/splash passes and the storm light unused on first gameplay.
 func begin_render_warmup()->Dictionary:
  if not is_instance_valid(drops):return {}
+ warm_weather_preview=true
  var saved:Dictionary={"nodes":[],"params":[],"energy":lightning.light_energy}
  for n:Node3D in [drops,wet,splash,lightning]:saved.nodes.append([n,n.visible])
  var sample_time:float=float(plan.start)+31.
@@ -412,6 +432,7 @@ func _warm_uniforms(saved:Array,material:ShaderMaterial,values:Dictionary)->void
   material.set_shader_parameter(parameter,values[parameter])
 
 func end_render_warmup(saved:Dictionary)->void:
+ warm_weather_preview=false
  if saved.is_empty():return
  for row:Array in saved.params:row[0].set_shader_parameter(row[1],row[2])
  for row:Array in saved.nodes:row[0].visible=row[1]

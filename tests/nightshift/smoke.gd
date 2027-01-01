@@ -4,6 +4,12 @@ const Cards=preload("res://scripts/cards/shared/registry.gd")
 const Puzzles=preload("res://scripts/intellectual/shared/registry.gd")
 const Context=preload("res://tests/guard_context_fixture.gd")
 const Books=preload("res://scripts/books/catalog.gd")
+const Config=preload("res://scripts/nightshift/day_config.gd")
+const DayDirector=preload("res://scripts/nightshift/day_director.gd")
+const Watch=preload("res://scripts/jobs/guard_night.gd")
+const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const Dialogue=preload("res://scripts/systems/dialogue_graph.gd")
+const Tabletop=preload("res://scripts/systems/tabletop_interaction.gd")
 var checks:=0
 var failures:=0
 func _initialize()->void:_test.call_deferred()
@@ -18,6 +24,16 @@ func wait_for(pred:Callable,ms:=20000)->bool:
  return pred.call()
 func _test()->void:
  root.size=Vector2i(960,540)
+ # Fast authoring gate: all actual chapters compile before expensive export.
+ expect(Config.DAYS.size()==Config.last_day(),"campaign day IDs contiguous")
+ var graph:=Dialogue.compile({"start":"hello","nodes":{"hello":{"text":"Связь?","choices":[{"id":"yes","text":"Да","next":"bye"}]},"bye":{"text":"До связи.","end":"remote"}}})
+ var graph_state:=Dialogue.create(graph) if not graph.is_empty() else {}
+ expect(Dialogue.valid(graph) and Dialogue.choose(graph,graph_state,"hello","yes") and Dialogue.valid_state(graph,graph_state),"branching dialogue graph authoring smoke")
+ expect(is_equal_approx(Tabletop.SEAT_SPEED_SCALE,1.5),"shared 50% faster physical seating")
+ for day:int in Config.DAYS:
+  expect(Config.valid_mission(Config.mission(day)),"valid mission config day %d"%day)
+  var n:Dictionary=Watch.create_shift(0,1701).night;n.campaign=Campaign.create(day)
+  expect(DayDirector.valid(DayDirector.ensure(n)) and Watch.valid(n),"valid compiled persistent day %d"%day)
  var g=Game.new();g.saving_allowed=false;root.add_child(g);await frames()
  expect(g.mode=="menu" and is_instance_valid(g.menu),"direct title menu without world")
  expect(not ResourceLoader.exists("res://scripts/game.gd") and not ResourceLoader.exists("res://scripts/world/world_runtime.gd"),"world and faction engine absent")

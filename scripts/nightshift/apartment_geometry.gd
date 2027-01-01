@@ -1,6 +1,8 @@
 extends Node3D
 ## Authored modular bedroom set. True 3D shell, bevelled joinery, woven forms,
 ## batched static surfaces and separate collision proxies/interactive door.
+const Passage=preload("res://scripts/systems/hinge_passage.gd")
+var physical_walker:CharacterBody3D
 const Motion=preload("res://scripts/systems/hinge_motion.gd")
 var door_tweens:Dictionary={}
 const OneShots=preload("res://scripts/systems/positional_one_shots.gd")
@@ -1457,28 +1459,21 @@ func toggle_light(id:String)->bool:
 func door_is_open(id:String)->bool:
  return bool(interior_doors.get(id,{}).get("open",false))
 
-func toggle_interior_door(id:String,player:Vector3)->bool:
+func toggle_interior_door(id:String,_player:Vector3)->bool:
  if not interior_doors.has(id):return false
  var info:Dictionary=interior_doors[id]
  if bool(info.moving):return false
  var d:Node3D=info.pivot
- # Do not swing a solid leaf through a player standing in the swept sector.
- # Check both directions; permit the person to stand beside the jamb,
- # not in the hinge radius. This never introduces a hidden barrier.
- var rel:Vector3=player-d.global_position
- var planar:=Vector2(rel.x,rel.z)
- if planar.length()<float(info.width)+.19:
-  var closed_dir:Vector3=Basis(Vector3.UP,float(info.closed))*Vector3.RIGHT
-  var open_dir:Vector3=Basis(Vector3.UP,float(info.opened))*Vector3.RIGHT
-  if planar.dot(Vector2(closed_dir.x,closed_dir.z))>-.16 and planar.dot(Vector2(open_dir.x,open_dir.z))>-.16:return false
  var next_open:=not bool(info.open)
  info.open=next_open;info.moving=true
+ var passage=Passage.for_leaf(d);passage.begin(physical_walker)
  foley.play_at(door_stream if next_open else close_stream,d,Vector3.ZERO,&"SFX",-17.)
  var arrival:=func():
   info.moving=false
+  if is_instance_valid(passage):passage.finish()
   if not next_open:
    foley.play_at(latch_stream,d,Vector3.ZERO,&"SFX",-17.)
- Motion.travel(door_tweens,id,d,d,^"rotation:y",float(info.opened if next_open else info.closed),.44,Tween.TRANS_CUBIC,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_PHYSICS,arrival)
+ passage.watch(Motion.travel(door_tweens,id,d,d,^"rotation:y",float(info.opened if next_open else info.closed),.44,Tween.TRANS_CUBIC,Tween.EASE_IN_OUT,Tween.TWEEN_PROCESS_PHYSICS,arrival))
  return true
 
 func door_id_from_collider(collider:Object)->String:
@@ -1506,6 +1501,8 @@ func restore_layout(state:Dictionary)->void:
     var info:Dictionary=interior_doors[id]
     info.open=bool(doors[id]);info.moving=false
     Motion.snap(door_tweens,id,info.pivot,^"rotation:y",float(info.opened if info.open else info.closed))
+    var passage:Node=info.pivot.get_node_or_null("HingePassage")
+    if is_instance_valid(passage):passage.finish()
  if lights is Dictionary:
   for id in light_states:
    if lights.get(id) is bool:light_states[id]=lights[id]

@@ -5,16 +5,18 @@ const ShiftPolicy=preload("res://scripts/jobs/guard_shift_policy.gd")
 const Rules=preload("res://scripts/jobs/freecell.gd")
 const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const Director=preload("res://scripts/nightshift/enemy_director.gd")
+const DayDirector=preload("res://scripts/nightshift/day_director.gd")
+const ScriptedWeather=preload("res://scripts/jobs/guard_weather_script.gd")
 const DURATION=ShiftPolicy.LEGACY_STANDARD # compatibility alias
 const SHIFT_DURATION:=ShiftPolicy.CURRENT
 const PAID_24_DURATION:=ShiftPolicy.PREVIOUS_PAID
 const LEGACY_DURATION=ShiftPolicy.LEGACY_SHORT
-const SHIFT_MINUTES=13*60
-const START=20*60
+const SHIFT_MINUTES=ShiftPolicy.CLOCK_MINUTES
+const START=ShiftPolicy.CLOCK_START
 # New ordinary guard watches keep civil/astronomical time in lockstep but
 # compress the brightly lit ends. Mining and legacy saved watches stay linear.
-const CLOCK_PROFILE:=1
-const CLOCK_KNOTS=[Vector2(0.,0.),Vector2(.10,90.),Vector2(.18,180.),Vector2(.78,360.),Vector2(.90,480.),Vector2(1.,780.)]
+const CLOCK_PROFILE:=ShiftPolicy.CLOCK_PROFILE
+const CLOCK_KNOTS=ShiftPolicy.CLOCK_KNOTS
 const PENALTY=20
 const COOLDOWN=65.0
 const APPROACH=12.0
@@ -234,20 +236,10 @@ static func _enter(n:Dictionary,stage:String)->void:
  n.stage=stage;n.progress=0.0;n.started=n.seconds
 
 static func civil_fraction(seconds:float,span:float,profile:int=0)->float:
- var f:=clampf(seconds/span,0.,1.)
- if profile!=CLOCK_PROFILE:return f
- for i in range(1,CLOCK_KNOTS.size()):
-  var a:Vector2=CLOCK_KNOTS[i-1];var b:Vector2=CLOCK_KNOTS[i]
-  if f<=b.x:return lerpf(a.y,b.y,inverse_lerp(a.x,b.x,f))/SHIFT_MINUTES
- return 1.
+ return ShiftPolicy.civil_fraction(seconds,span,profile)
 
 static func active_seconds_at_minutes(minutes:float,span:float,profile:int=0)->float:
- var m:=clampf(minutes,0.,SHIFT_MINUTES)
- if profile!=CLOCK_PROFILE:return m*span/SHIFT_MINUTES
- for i in range(1,CLOCK_KNOTS.size()):
-  var a:Vector2=CLOCK_KNOTS[i-1];var b:Vector2=CLOCK_KNOTS[i]
-  if m<=b.y:return lerpf(a.x,b.x,inverse_lerp(a.y,b.y,m))*span
- return span
+ return ShiftPolicy.active_seconds_at_minutes(minutes,span,profile)
 
 static func clock(n:Dictionary)->String:
  var minutes:=posmod(START+floori(civil_fraction(float(n.seconds),duration(n),int(n.get("clock_profile",0)))*SHIFT_MINUTES+.000001),1440)
@@ -599,6 +591,12 @@ static func valid(n:Variant,allow_end:=false)->bool:
   if gate.phase=="waiting" and (n.seconds!=0. or n.index!=0 or n.lost!=0 or n.finished):return false
   if gate.phase=="finished" and not n.finished:return false
  if n.has("enemy_director") and not Director.valid(n.enemy_director):return false
+ if n.has(DayDirector.KEY) and (not DayDirector.valid(n[DayDirector.KEY]) or float(n[DayDirector.KEY].span)!=duration(n)):return false
+ if n.has("weather_script") and not ScriptedWeather.valid(n.weather_script,duration(n)):return false
+ if n.has("chatter_suppressed"):
+  if not n.chatter_suppressed is Array or n.chatter_suppressed.size()>2:return false
+  for stamp:Variant in n.chatter_suppressed:
+   if not stamp is int or stamp<0 or float(stamp)>duration(n):return false
  if n.has("coordinated_incident") and not _valid_coordinated_incident(n):return false
  if n.has("thief_group") and not _valid_thief_group(n):return false
  if n.has("solved_deal") and not n.solved_deal is bool:return false

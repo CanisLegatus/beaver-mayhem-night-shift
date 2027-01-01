@@ -9,7 +9,7 @@ const KEY:="loan"
 static func game_for(n:Dictionary)->String:
  var state:=Campaign.current(n)
  if state.is_empty():return ""
- return "fifteen" if int(state.day)==1 else "cards"
+ return str(Campaign.mission(n).loan)
 
 static func loan_id(n:Dictionary)->String:
  var state:=Campaign.current(n)

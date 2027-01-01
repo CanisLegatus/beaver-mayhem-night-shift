@@ -5,6 +5,8 @@ extends RefCounted
 const NONE:=-2
 const DEAD_ZONE:=14.
 const RETURN_ANGLE:=PI*14./180.
+## Shared physical seating rate; board movement and free-look remain unchanged.
+const SEAT_SPEED_SCALE:=1.5
 var pointer:=NONE
 var start:=Vector2.ZERO
 var last:=Vector2.ZERO
