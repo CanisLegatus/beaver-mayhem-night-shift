@@ -8,7 +8,7 @@ const Ledger=preload("res://scripts/jobs/guard_shift_ledger.gd")
 const Supply=preload("res://scripts/jobs/guard_supply.gd")
 const KEY:="thief_group"
 const MAX_LIVE:=5
-const CLOSE_M:=1.45
+const CLOSE_M:=Watch.CLOSE_ENCOUNTER_M
 const OBSERVER_REACTION_M:=4.0
 
 static func attach(n:Dictionary)->void:
@@ -237,11 +237,12 @@ static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:fl
  var p:float=watch.progress
  var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
  var grounded:bool=float(sample.get("climb",-1.))<0. and float(sample.get("jump",-1.))<0.
- if outdoors and grounded:
-  if row.mode!="retreat" and guard_pos.is_finite():
-   var next:Dictionary=yard.cautious_route_sample(row.route,row.bag,minf(1.,p+.003))
-   var uncovered_close:bool=hidden(row) and guard_pos.distance_squared_to(sample.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(sample.position,guard_pos)
-   if uncovered_close or (not hidden(row) and yard.visitor_confronted(sample.position,next.position,guard_pos)):_begin_retreat(row,shape,now)
+ if outdoors and row.mode!="retreat" and guard_pos.is_finite():
+  # A crouched hide at a low climb endpoint is a ground pose in the cast.
+  # Hidden visitors react only to proximity, exposed walking uses sight.
+  if hidden(row):
+   if (grounded or float(sample.position.y)<.35) and yard.visitor_close(sample.position,guard_pos):_begin_retreat(row,shape,now)
+  elif grounded and not _scenic(shape,sample.position) and yard.visitor_sees_guard(sample.position,guard_pos):_begin_retreat(row,shape,now)
  if watch.stage!="approach":return []
  var budget:=dt/maxf(1.,Watch.phase_seconds(watch,"approach"))
  if float(sample.get("jump",-1.))>=0.:budget*=3.1
@@ -277,9 +278,9 @@ static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:fl
  elif outdoors and grounded:
   var next:=_next_hide(shape,p)
   if next<0.:
-   var prior:=_prior_hide(shape,p,true)
-   if prior>=0. and prior<p-.0001:_begin_retreat(row,shape,now)
-   else:p=minf(1.,p+budget)
+   # No visible encounter and no remaining authored hide. Continue walking,
+   # never withdraw solely from the global outdoors flag.
+   p=minf(1.,p+budget)
   else:
    p=minf(next,p+budget)
    if p>=next-.0001:

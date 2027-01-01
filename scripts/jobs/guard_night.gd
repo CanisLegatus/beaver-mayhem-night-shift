@@ -31,6 +31,9 @@ const RELOAD_S:=.94
 # It must never erase the appointment or create another visitor.
 const PRESENCE_MAX_DELAY:=3.8
 const PRESENCE_THRESHOLD:=.52
+# Existing close-range encounter distance and exposed awareness limit.
+const CLOSE_ENCOUNTER_M:=1.45
+const EXPOSED_SIGHT_M:=10.
 const LEGACY_ARRIVALS=[55,106,269,418,470,648]
 const LENGTH={"approach":APPROACH,"carry":RETURN,"escaped":2.0,"flee":3.0}
 const LOT=6

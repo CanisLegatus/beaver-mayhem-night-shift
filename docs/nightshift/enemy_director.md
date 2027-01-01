@@ -49,6 +49,18 @@ For observers, use a real observer route or omit route_id. If the editor creates
 an incompatible profile (e.g. unknown route, two ordinary visits <38s apart),
 `validate_profile` reports errors. The test catches these before release.
 
+## Player encounters in the guard yard
+
+The ordinary thief has two distinct encounter rules. An exposed, walking
+actor retreats as soon as the existing 10 m awareness and unobstructed
+world-geometry visibility check detects a player outside. Route tangent,
+waypoint arrival and whether the guard stands in the next lane do not gate
+this reaction. A genuinely covered, stationary hiding actor uses the separate
+1.45 m close encounter check; a wall or other solid occluder still blocks
+detection. The existing retreat and retry lifecycle remains authoritative,
+and a thief already carrying a sack keeps the existing one-way departure.
+The observer and roof-specific scripted actions retain their own rules.
+
 ## Finite budgets and existing constraints
 
 Directed thief appointments replace the existing single-visit schedule and

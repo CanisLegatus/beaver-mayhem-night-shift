@@ -158,6 +158,9 @@ static func mount(table:Control)->void:
  # The actual shell collision is already created. Correct only the visible
  # sill board; the sash plane separates the actual indoor/outdoor faces.
  preload("res://scripts/nightshift/art/environment/window_sill.gd").repair(table.get("booth") as Node3D)
+ # Static decorative shutter recesses share a plane with their concrete plinths.
+ # The collider already owns the original shape; only move the rendered recess.
+ if is_instance_valid(props):preload("res://scripts/nightshift/art/environment/garage_recess.gd").repair(props.rear_extensions)
  _existing(space,rear_door)
  for id:String in SECTORS:_sector(yard,id)
  for id:String in LODGE:_sector(roof,id)

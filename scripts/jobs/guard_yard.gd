@@ -1037,35 +1037,29 @@ func direct_contact(w:Dictionary,bag:int,guard_pos:Vector3)->int:
  # At the screened entry, recheck the original conflict rather than make
  # the entire yard off limits until the avatar goes indoors.
  var p:=float(w.get("conflict_progress",w.progress)) if w.get("withdrawing",false) else float(w.progress)
- var place:=visitor_route(gate,target,p,bend,align)
- var next:=visitor_route(gate,target,minf(1.,p+.003),bend,align)
- if not visitor_confronted(place,next,guard_pos):return 0
- # The lane ends at the sack and bends at the fence. Do not extrapolate
- # the current tangent across the yard to a guard beyond a turn or endpoint.
- var shape:=_visitor_shape(gate,target,bend,align)
- var traversed:=0.;var distance:=p*shape.total
- var remaining:=10.;var origin:=place
- for i in range(1,shape.points.size()):
-  traversed+=shape.segments[i]
-  if traversed<=distance:continue
-  var end:Vector3=origin.move_toward(shape.points[i],remaining)
-  var near:=Geometry3D.get_closest_point_to_segment(guard_pos,origin,end) if not origin.is_equal_approx(end) else end
-  if near.distance_squared_to(guard_pos)<=2.4*2.4:return 1
-  remaining-=origin.distance_to(end)
-  if remaining<=.001:break
-  origin=end
+ var sample:=visitor_route_sample(gate,target,p,bend,align)
+ var place:Vector3=sample.position
+ # Exposed walking is not constrained by the next waypoint tangent:
+ # the guard may enter view anywhere within the existing awareness radius.
+ if float(sample.climb)<0. and visitor_sees_guard(place,guard_pos):return 1
+ # While withdrawing, a guard following the real actor can keep it at
+ # cover, but the original contact point still owns the visible-lane retry.
+ if w.get("withdrawing",false) and absf(float(w.progress)-p)>.00001:
+  var live:=visitor_route_sample(gate,target,float(w.progress),bend,align)
+  if float(live.climb)<0. and visitor_close(live.position,guard_pos):return 1
  return 0
 
-func visitor_confronted(place:Vector3,next:Vector3,guard_pos:Vector3)->bool:
+# Existing near-only reaction for a hiding visitor, never through cover.
+func visitor_close(place:Vector3,guard_pos:Vector3)->bool:
+ return guard_pos.is_finite() and guard_pos.distance_squared_to(place)<=Watch.CLOSE_ENCOUNTER_M*Watch.CLOSE_ENCOUNTER_M and visitor_near_unblocked(place,guard_pos)
+
+# Existing 10 m horizontal awareness and the real scene collision ray.
+# Walking visitors may see a guard from either side or while turning;
+# don't test the tangent or extrapolate the future route.
+func visitor_sees_guard(place:Vector3,guard_pos:Vector3)->bool:
+ if not guard_pos.is_finite():return false
  var offset:=guard_pos-place;offset.y=0.
- if offset.length_squared()>10.*10.:return false
- var direction:=next-place;direction.y=0.
- direction=direction.normalized()
- var forward:=direction.dot(offset)
- if forward<=0. and offset.length_squared()>.04:return false
- # Crossing the yard in another lane isn't a head-on encounter.
- if (offset-direction*forward).length_squared()>2.6*2.6:return false
- return visitor_near_unblocked(place,guard_pos)
+ return offset.length_squared()<=Watch.EXPOSED_SIGHT_M*Watch.EXPOSED_SIGHT_M and visitor_near_unblocked(place,guard_pos)
 
 func visitor_near_unblocked(place:Vector3,guard_point:Vector3)->bool:
  if not guard_point.is_finite():return false

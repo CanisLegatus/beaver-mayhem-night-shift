@@ -522,6 +522,11 @@ def slab(s,x,z,w,l,yt,c,chipped):
 # panel on the real foundation (contact geometry, no visual floor changes).
 for x in [-2.46,2.46]:
  for z in [-4.56,-.77]:
+  # The front-left panel used to span x [-2.65,-2.27], intruding
+  # 112.5 mm into the hinged door leaf [-2.3825,-1.6175]. The actual
+  # mineral footing and joinery plinth already cover this short wall.
+  # Omit only this redundant veneer; don't change the hinge or collider.
+  if x<0 and z<-2:continue
   s.box((x,.104,z),(.38,.185,.10),.018,'stone')
 s.export('courtyard_slabs')
 
