@@ -137,6 +137,7 @@ static func register_loss(n:Dictionary,id:int)->bool:
 
 static func _arrival(n:Dictionary)->float:
  if n.index>=visit_count(n):return duration(n)
+ if n.has("late_arrival"):return float(n.late_arrival)
  if n.schema==2:return float(n.raids[n.index][0])
  # A suspended pre-update shift keeps its original appointments.
  return float(LEGACY_ARRIVALS[n.index]+posmod(hash([n.seed,n.index,"watch"]),11)-5)
@@ -161,7 +162,7 @@ static func step_gain_db(n:Dictionary)->float:
  return 0.
 
 static func phase_seconds(n:Dictionary,stage:String)->float:
- if stage=="approach":return _normal_duration(n,stage)+_presence_delay(n)
+ if stage=="approach":return _normal_duration(n,stage)+_presence_delay(n)+float(n.get("retreat_debt",0.))
  if stage=="carry" and n.has("sprint_end"):
   return float(n.sprint_end)-(_arrival(n)+phase_seconds(n,"approach"))
  return _normal_duration(n,stage)
@@ -299,9 +300,8 @@ static func salt(n:Dictionary,match_mark:bool)->bool:
  _enter(n,"flee")
  return true
 
-# A continuous presence buys one brief, visible retreat; a genuine later
-# exit may provoke one shorter retreat. Both use a strict shared budget to
-# preserve the published appointment plan and cannot repeatedly stall a visit.
+# Compatibility curve for older saved turns and clock-only callers with no
+# physical yard. Mounted gameplay uses actual actor/guard exposure instead.
 static func _presence_delay(n:Dictionary)->float:
  return float(n.get("presence_delay",0.))+float(n.get("presence_again_delay",0.))
 
@@ -322,9 +322,7 @@ static func presence_retreat(n:Dictionary)->bool:
    return false
   n.erase("presence_ready")
  else:
-  # All new direct visits (solo, radio and group) turn continuously rather
-  # than wait at a point in the unprotected part of a path. Existing saved
-  # mid-reaction states retain their old curve until that reaction is over.
+  # Clock-only replay retains the same historical interpolation.
   n.continuous_presence=true
   n.presence_at=float(n.seconds);n.presence_from=origin
   n.presence_delay=2.2+.1*float(posmod(hash([n.seed,n.index,"presence-pause"]),5))
@@ -347,13 +345,14 @@ static func _presence_sample(at:float,start:float,nominal:float,event_at:float,o
 
 static func approach_progress(n:Dictionary,at:float)->float:
  var nominal:=_normal_duration(n,"approach")
- var start:=_arrival(n)
+ var start:=_arrival(n)+float(n.get("retreat_debt",0.))
  if not n.has("presence_at") or at<float(n.presence_at):return clampf((at-start)/nominal,0.,1.)
  if n.has("presence_again_at") and at>=float(n.presence_again_at):
   return _presence_sample(at,start+float(n.presence_delay),nominal,float(n.presence_again_at),float(n.presence_again_from),float(n.presence_again_delay),true,bool(n.get("continuous_presence",false)))
  return _presence_sample(at,start,nominal,float(n.presence_at),float(n.presence_from),float(n.presence_delay),false,bool(n.get("continuous_presence",false)))
 
 static func presence_motion(n:Dictionary)->String:
+ if n.stage=="approach" and n.get("withdrawing",false):return "retreat" if n.progress>.00001 else "wait"
  if n.stage!="approach" or not n.has("presence_at"):return ""
  var second:bool=n.has("presence_again_at") and n.seconds>=float(n.get("presence_again_at",INF))
  var age:=float(n.seconds)-float(n.presence_again_at if second else n.presence_at)
@@ -366,8 +365,24 @@ static func presence_motion(n:Dictionary)->String:
 
 # A bag already lifted means a one-way escape on the same route. Presence
 # never drops the prop or resets the visit; it simply hastens the departure.
-static func _presence_step(n:Dictionary)->void:
+# Exposure is supplied by the mounted yard. Only this one encounter loses
+# approach progress; shift time and every other actor keep running.
+static func _physical_presence(n:Dictionary,dt:float,exposure:int)->void:
+ if n.stage!="approach":return
+ if exposure==1 and not n.get("withdrawing",false):
+  var old_p:=float(n.progress)
+  _clear_presence(n)
+  n.retreat_debt=maxf(0.,float(n.seconds)-_arrival(n)-old_p*_normal_duration(n,"approach"))
+  n.withdrawing=true;n.conflict_progress=old_p
+ if not n.get("withdrawing",false):return
+ if exposure<1 and float(n.progress)<=.00001:
+  n.erase("withdrawing");n.erase("conflict_progress");return
+ var nominal:=_normal_duration(n,"approach")
+ n.retreat_debt=float(n.get("retreat_debt",0.))+dt+minf(float(n.progress)*nominal,2.4*dt)
+
+static func _presence_step(n:Dictionary,physical:=false)->void:
  if n.stage=="approach":
+  if physical:return
   if n.get("front_guard",false):presence_retreat(n)
   elif n.has("presence_at") and not n.has("presence_again_at") and n.seconds>=float(n.presence_at)+float(n.presence_delay):n.presence_ready=true
  elif n.stage=="carry" and n.get("front_guard",false) and not n.has("sprint_at") and n.seconds>=n.started+PICKUP_S:
@@ -377,7 +392,7 @@ static func _presence_step(n:Dictionary)->void:
    n.sprint_end=minf(natural_end,float(n.seconds)+ESCAPE_SPRINT)
 
 static func _clear_presence(n:Dictionary)->void:
- for key in ["presence_at","presence_from","presence_delay","presence_ready","presence_again_at","presence_again_from","presence_again_delay","continuous_presence"]:n.erase(key)
+ for key in ["presence_at","presence_from","presence_delay","presence_ready","presence_again_at","presence_again_from","presence_again_delay","continuous_presence","retreat_debt","withdrawing","conflict_progress"]:n.erase(key)
 
 # Existing explicit game deterrent: not used merely for seeing the guard.
 static func _explicit_retreat(n:Dictionary)->bool:
@@ -404,7 +419,9 @@ static func free_shot(n:Dictionary,hit:bool)->bool:
  _enter(n,"flee")
  return true
 
-static func tick(n:Dictionary,dt:float)->Array:
+# Exposure: -2 = no scene (legacy replay), -1 = indoors, 0 = open lane,
+# 1 = this visitor has an unobstructed encounter with the avatar.
+static func tick(n:Dictionary,dt:float,exposure:=-2)->Array:
  var cues=[]
  if not is_finite(dt) or dt<=0 or n.finished or n.get("checkin",{}).get("phase","")=="waiting":return cues
  if n.stage=="quiet" and n.lost>=LOT:n.index=visit_count(n)
@@ -412,10 +429,11 @@ static func tick(n:Dictionary,dt:float)->Array:
  var until:=minf(end_time,n.seconds+dt)
  # Step on each boundary, not a random chance per frame. A dropped frame
  # cannot charge for the same bag twice or hide a phase from save/replay.
+ if exposure!=-2:_physical_presence(n,until-float(n.seconds),exposure)
  while n.seconds<until:
-  _presence_step(n)
+  _presence_step(n,exposure!=-2)
   var boundary:float=_arrival(n) if n.stage=="quiet" else n.started+phase_seconds(n,n.stage)
-  var on_presence:bool=n.stage=="approach" and n.get("front_guard",false) and not n.has("presence_at") and n.seconds<n.started+_normal_duration(n,"approach")*PRESENCE_THRESHOLD
+  var on_presence:bool=exposure==-2 and n.stage=="approach" and n.get("front_guard",false) and not n.has("presence_at") and n.seconds<n.started+_normal_duration(n,"approach")*PRESENCE_THRESHOLD
   if on_presence:boundary=minf(boundary,n.started+_normal_duration(n,"approach")*PRESENCE_THRESHOLD)
   var on_contact:bool=n.stage=="carry" and n.seconds<n.started+CONTACT_S
   if on_contact:boundary=n.started+CONTACT_S
@@ -423,6 +441,7 @@ static func tick(n:Dictionary,dt:float)->Array:
   if on_lift:boundary=minf(boundary,n.started+PICKUP_S)
   var on_foot:bool=n.stage=="approach" and visitor_style(n)=="rush" and n.seconds<n.started+.65
   if on_foot:boundary=minf(boundary,n.started+.65)
+  boundary=minf(end_time,boundary)
   var sample:=minf(until,boundary)
   n.dogs=maxf(0.0,n.dogs-(sample-n.seconds))
   n.seconds=sample
@@ -459,9 +478,10 @@ static func tick(n:Dictionary,dt:float)->Array:
     if n.last in ["salt_miss","dogs_miss"] and register_loss(n,int(n.get("current_bag",next_bag(n)))):cues.append("loss")
     n.erase("sprint_at");n.erase("sprint_end")
     _clear_presence(n)
-    n.index+=1;n.erase("current_bag");_enter(n,"quiet")
+    n.index+=1;n.erase("current_bag");n.erase("late_arrival");_enter(n,"quiet")
+    if n.index<visit_count(n) and _arrival(n)<=n.seconds:n.late_arrival=float(n.seconds)
     if n.lost>=LOT:n.index=visit_count(n)
- if not n.finished:_presence_step(n)
+ if not n.finished:_presence_step(n,exposure!=-2)
  return cues
 
 # Validate independent actor saves without loading any scene or introducing a
@@ -609,6 +629,10 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if radio_losses+raccoon_losses>n.lost:return false
  if n.lost-radio_losses-raccoon_losses>n.index+int(n.stage=="escaped"):return false
  if n.has("reload_until") and (not n.reload_until is float or not is_finite(n.reload_until) or n.reload_until<0. or n.reload_until>minf(end_time,n.seconds)+RELOAD_S):return false
+ if n.has("late_arrival") and (not n.late_arrival is float or not is_finite(n.late_arrival) or n.late_arrival<0. or n.late_arrival>n.seconds):return false
+ if n.has("retreat_debt") and (not n.retreat_debt is float or not is_finite(n.retreat_debt) or n.retreat_debt<0. or n.retreat_debt>duration(n)+.0001):return false
+ if n.has("withdrawing") and (not n.withdrawing is bool or not n.has("retreat_debt") or not n.has("conflict_progress")):return false
+ if n.has("conflict_progress") and (not n.conflict_progress is float or not is_finite(n.conflict_progress) or n.conflict_progress<0. or n.conflict_progress>1.):return false
  if n.has("continuous_presence") and not n.continuous_presence is bool:return false
  if n.has("presence_at") or n.has("presence_from") or n.has("presence_delay"):
   if n.index>=visit_count(n) or n.stage not in ["approach","carry","flee","escaped"]:return false
@@ -634,7 +658,7 @@ static func valid(n:Variant,allow_end:=false)->bool:
  if n.has("dog_wait_at") and (not n.dog_wait_at is float or not is_finite(n.dog_wait_at) or n.dog_wait_at<0. or n.dog_wait_at>end_time+2.):return false
  if n.finished:return allow_end and n.seconds==end_time and n.index==visit_count(n) and n.stage=="end"
  if n.seconds>=end_time:return false
- if n.stage=="quiet":return n.seconds<_arrival(n)
+ if n.stage=="quiet":return n.seconds<_arrival(n) or (n.has("late_arrival") and n.seconds==_arrival(n))
  if not LENGTH.has(n.stage) or n.index>=visit_count(n) or n.seconds>=n.started+phase_seconds(n,n.stage):return false
  if n.started<_arrival(n) or n.started>_arrival(n)+phase_seconds(n,"approach")+phase_seconds(n,"carry"):return false
  if n.stage=="approach" and n.started!=_arrival(n):return false

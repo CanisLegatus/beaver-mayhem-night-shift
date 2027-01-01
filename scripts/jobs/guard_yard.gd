@@ -1024,6 +1024,51 @@ func cautious_escape_sample(route_id:int,bag:int,origin:float,p:float)->Dictiona
  return {"position":escape.points[escape.points.size()-1],"climb":-1.,"jump":-1.,"outbound":true,"side":0.}
 
 
+# Actual direct path sampled by the moving mesh. A player behind a wall or
+# elsewhere in the yard does not interrupt an unrelated appointment.
+func direct_contact(w:Dictionary,bag:int,guard_pos:Vector3)->int:
+ if not guard_pos.is_finite():return -1
+ if w.stage!="approach" or bag<0 or bag>=sack_spots.size():return 0
+ var pattern:Array=w.raids[w.index] if w.schema==2 and w.index<w.raids.size() else []
+ var gate:=visitor_entrance(w.index if pattern.is_empty() else int(pattern[3]))
+ var facing:=Basis(Vector3.UP,_sack_yaw(bag))
+ var target:Vector3=sack_spots[bag]+facing*(cast.ground_sack_grip_local()-cast.pickup_grasp_local())
+ target.y=HEAP_FLOOR
+ var align:=PICKUP_ALIGNMENT if bag<3 else -PICKUP_ALIGNMENT
+ var bend:=.15 if pattern.is_empty() else float(pattern[5])*.01
+ # At the screened entry, recheck the original conflict rather than make
+ # the entire yard off limits until the avatar goes indoors.
+ var p:=float(w.get("conflict_progress",w.progress)) if w.get("withdrawing",false) else float(w.progress)
+ var place:=visitor_route(gate,target,p,bend,align)
+ var next:=visitor_route(gate,target,minf(1.,p+.003),bend,align)
+ if not visitor_confronted(place,next,guard_pos):return 0
+ # The lane ends at the sack and bends at the fence. Do not extrapolate
+ # the current tangent across the yard to a guard beyond a turn or endpoint.
+ var shape:=_visitor_shape(gate,target,bend,align)
+ var traversed:=0.;var distance:=p*shape.total
+ var remaining:=10.;var origin:=place
+ for i in range(1,shape.points.size()):
+  traversed+=shape.segments[i]
+  if traversed<=distance:continue
+  var end:Vector3=origin.move_toward(shape.points[i],remaining)
+  var near:=Geometry3D.get_closest_point_to_segment(guard_pos,origin,end) if not origin.is_equal_approx(end) else end
+  if near.distance_squared_to(guard_pos)<=2.4*2.4:return 1
+  remaining-=origin.distance_to(end)
+  if remaining<=.001:break
+  origin=end
+ return 0
+
+func visitor_confronted(place:Vector3,next:Vector3,guard_pos:Vector3)->bool:
+ var offset:=guard_pos-place;offset.y=0.
+ if offset.length_squared()>10.*10.:return false
+ var direction:=next-place;direction.y=0.
+ direction=direction.normalized()
+ var forward:=direction.dot(offset)
+ if forward<=0. and offset.length_squared()>.04:return false
+ # Crossing the yard in another lane isn't a head-on encounter.
+ if (offset-direction*forward).length_squared()>2.6*2.6:return false
+ return visitor_near_unblocked(place,guard_pos)
+
 func visitor_near_unblocked(place:Vector3,guard_point:Vector3)->bool:
  if not guard_point.is_finite():return false
  if place.distance_squared_to(guard_point)<.15*.15:return true

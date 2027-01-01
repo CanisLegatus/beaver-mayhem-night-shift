@@ -238,7 +238,10 @@ static func _journey(row:Dictionary,shape:Dictionary,yard:Node3D,now:float,dt:fl
  var sample:Dictionary=yard.cautious_route_sample(row.route,row.bag,p)
  var grounded:bool=float(sample.get("climb",-1.))<0. and float(sample.get("jump",-1.))<0.
  if outdoors and grounded:
-  if guard_pos.distance_squared_to(sample.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(sample.position,guard_pos):_begin_retreat(row,shape,now)
+  if row.mode!="retreat" and guard_pos.is_finite():
+   var next:Dictionary=yard.cautious_route_sample(row.route,row.bag,minf(1.,p+.003))
+   var uncovered_close:bool=hidden(row) and guard_pos.distance_squared_to(sample.position)<CLOSE_M*CLOSE_M and yard.visitor_near_unblocked(sample.position,guard_pos)
+   if uncovered_close or (not hidden(row) and yard.visitor_confronted(sample.position,next.position,guard_pos)):_begin_retreat(row,shape,now)
  if watch.stage!="approach":return []
  var budget:=dt/maxf(1.,Watch.phase_seconds(watch,"approach"))
  if float(sample.get("jump",-1.))>=0.:budget*=3.1
@@ -419,7 +422,9 @@ static func step(n:Dictionary,yard:Node3D,outdoors:bool,guard_pos:Vector3,releas
      signals=_journey(row,shape,yard,now,dt,outdoors,guard_pos,obstacles,eye)
    if not was_cautious or row.route<0:
     # If cautious movement reaches the sack, the lift starts next frame.
-    w.front_guard=bool(n.get("front_guard",false)) if row.route<0 else outdoors;signals.append_array(Watch.tick(w,dt))
+    w.front_guard=outdoors
+    var exposure:int=yard.direct_contact(w,row.bag,guard_pos if outdoors else Vector3.INF) if row.route<0 else -1
+    signals.append_array(Watch.tick(w,dt,exposure))
   if "loss" in signals and not row.recorded:
    row.recorded=true
    if Watch.register_loss(n,int(row.bag)):

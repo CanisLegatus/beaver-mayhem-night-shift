@@ -110,7 +110,7 @@ static func free_shot(n:Dictionary,actor:Dictionary,hit:bool)->bool:
  if hit:Ledger.note_interception(n,"rifle")
  return true
 
-static func step(n:Dictionary)->Array[String]:
+static func step(n:Dictionary,sense:Callable=Callable())->Array[String]:
  var signals:Array[String]=[]
  var r:Dictionary=n.get("radio",{})
  if r.is_empty() or r.done or n.finished:return signals
@@ -136,7 +136,7 @@ static func step(n:Dictionary)->Array[String]:
   if a.index==0:
    var elapsed:=float(n.seconds)-float(a.seconds)
    a.front_guard=n.get("front_guard",false)
-   var cues:=Watch.tick(a,elapsed)
+   var cues:=Watch.tick(a,elapsed,int(sense.call(a,int(actor.bag))) if sense.is_valid() else -2)
    if cues.has("loss") and not actor.recorded:
     if Watch.register_loss(n,actor.bag):
      r.lost+=1;signals.append("loss")

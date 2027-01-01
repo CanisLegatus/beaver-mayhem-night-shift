@@ -1591,8 +1591,14 @@ func _wave_dog_cue(count:int)->void:
  if is_instance_valid(sound):sound.cue("dogs")
  if not _guard_asleep():_set_notice("Жучка сдержала налётчиков: %d."%count,AQUA)
 
+func _direct_exposure(w:Dictionary,bag:int)->int:
+ if not is_instance_valid(yard) or not is_instance_valid(head_look) or not is_instance_valid(head_look.walk):return -1
+ var walk=head_look.walk
+ if not walk.active or not walk.outdoor or not is_instance_valid(walk.body):return -1
+ return yard.direct_contact(w,bag,yard.to_local(walk.body.global_position))
+
 func _radio_events()->void:
- var cues:=GuardRadio.step(night)
+ var cues:=GuardRadio.step(night,_direct_exposure)
  if "radio" in cues:
   if is_instance_valid(supply.props):supply.props.play_radio_warning(int(night.seed),float(night.radio.begin))
   if not _guard_asleep():_set_notice("Thrashers Radio · "+GuardChatter.warning_text(night),GOLD)
@@ -2034,7 +2040,7 @@ func _process(dt:float)->void:
   if coffee_view:_coffee_controls()
   _guard_attention_visuals(was_asleep,dt)
  if guard_profile_enabled:_profile_slice("attention_power_tea")
- var cues:=GuardNight.tick(night,tick_time)
+ var cues:=GuardNight.tick(night,tick_time,_direct_exposure(night,int(night.get("current_bag",0))))
  if guard_profile_enabled:_profile_slice("watch_clock")
  if is_instance_valid(supply):
   # Evaluate the dispatch against the opening-frame satiety. In particular
