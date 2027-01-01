@@ -57,21 +57,30 @@ void fragment() {
      *(1.-smoothstep(14.5,17.,-s_elev))*(1.+.27*(1.-ray.y)));
  // Thin high ice layer; analytic extinction based on a decorrelated slice
  // through the observed-height range. Low clouds composite on top.
- float high_y=smoothstep(.15,.43,ray.y);
- float high_t=shell_distance(7200.,6371000.,ray.y);
- vec2 high_uv=(ray.xz*high_t-vec2(24.,12.)*weather_seconds)/14000.;
- vec2 sheared=vec2(dot(high_uv,vec2(.31,.95))*.85,dot(high_uv,vec2(-.95,.31))*2.2);
- float ice=texture(cloud_density,vec3(sheared,.863+world_seed*.031)).r;
- float ice_opacity=smoothstep(.55,.79,ice)*high_y*.19*smoothstep(.16,1.1,formation)*(1.-cloud_cover);
- vec3 ice_lit=(.023+.085*pow(max(0.,dot(ray,sun_direction)),6.))
-    *smoothstep(-10.,10.,s_elev)*vec3(.76,.86,1.);
- sky+=ice_opacity*ice_lit;
+ // Solar weight is uniform for this cache tile. At exactly zero the ice
+ // layer adds no radiance (it never attenuates the background). Skip its
+ // lookup, not the low-cloud density/opacity integration below.
+ float lit=smoothstep(-10.,10.,s_elev);
+ if (lit>0.) {
+  float high_y=smoothstep(.15,.43,ray.y);
+  float high_t=shell_distance(7200.,6371000.,ray.y);
+  vec2 high_uv=(ray.xz*high_t-vec2(24.,12.)*weather_seconds)/14000.;
+  vec2 sheared=vec2(dot(high_uv,vec2(.31,.95))*.85,dot(high_uv,vec2(-.95,.31))*2.2);
+  float ice=texture(cloud_density,vec3(sheared,.863+world_seed*.031)).r;
+  float ice_opacity=smoothstep(.55,.79,ice)*high_y*.19*smoothstep(.16,1.1,formation)*(1.-cloud_cover);
+  vec3 ice_lit=(.023+.085*pow(max(0.,dot(ray,sun_direction)),6.))
+     *lit*vec3(.76,.86,1.);
+  sky+=ice_opacity*ice_lit;
+ }
  vec3 emitted=vec3(0.);
  float trans=1.;
  if (ray.y>.034 && formation>.01) {
-  float lit=smoothstep(-10.,10.,s_elev);
-  vec3 beam=exp(-air_mass(s_elev+2.25)*vec3(.039,.071,.135));
-  float forward=pow(max(dot(ray,sun_direction),0.),8.);
+  vec3 beam=vec3(0.);
+  float forward=0.;
+  if (lit>0.) {
+   beam=exp(-air_mass(s_elev+2.25)*vec3(.039,.071,.135));
+   forward=pow(max(dot(ray,sun_direction),0.),8.);
+  }
   vec3 sky_fill=clear_radiance(56.,s_elev,0.)*.6+vec3(.00017,.00024,.00038);
   float radius=6371000.;
   float transition=smoothstep(1.,2.,formation);
@@ -97,19 +106,25 @@ void fragment() {
    float height=(altitude_m-base_m)/thick;
    float beta=cloud_density_at(p,height,wind,footprint);
    if (beta>.000003) {
-    vec3 towards=p+sun_direction*570.;
-    float beta_to_light=cloud_density_at(towards,height+sun_direction.y*570./thick,wind,footprint);
-    float self_shadow=exp(-570.*(.29*beta+.71*beta_to_light));
     float opacity=1.-exp(-beta*ds);
     // Entrainment and vertical variance make remote aerosol tint less uniform.
     vec3 neutral_fill=sky_fill+(.017+.014*height)*(1.-cloud_cover)*lit*vec3(.68,.82,1.);
-    vec3 grazing=beam*lit*(.014+.30*self_shadow+.15*forward*self_shadow);
-    // Broad warm shoulders and blue-violet undersides are optical scattering,
-    // never a texture baked with the yard lamps. No extra ray/texture lookup.
-    float shoulder=smoothstep(.22,.82,self_shadow);
     float late=1.-smoothstep(4.,24.,s_elev);
     neutral_fill*=mix(vec3(.85,.94,1.16),vec3(.76,.88,1.25),late);
-    grazing*=mix(vec3(.91,.97,1.09),mix(vec3(1.05,1.015,.95),vec3(1.13,.955,.81),late),shoulder);
+    vec3 grazing=vec3(0.);
+    // The lightward density lookup (up to two 3D samples) only modulates
+    // this direct solar component. Zero solar weight is an exact identity;
+    // even the faintest nonzero twilight uses the original complete work.
+    if (lit>0.) {
+     vec3 towards=p+sun_direction*570.;
+     float beta_to_light=cloud_density_at(towards,height+sun_direction.y*570./thick,wind,footprint);
+     float self_shadow=exp(-570.*(.29*beta+.71*beta_to_light));
+     grazing=beam*lit*(.014+.30*self_shadow+.15*forward*self_shadow);
+     // Broad warm shoulders and blue-violet undersides are optical scattering,
+     // never a texture baked with the yard lamps. No extra ray/texture lookup.
+     float shoulder=smoothstep(.22,.82,self_shadow);
+     grazing*=mix(vec3(.91,.97,1.09),mix(vec3(1.05,1.015,.95),vec3(1.13,.955,.81),late),shoulder);
+    }
     vec3 lighting=(neutral_fill+grazing)*mix(1.,.51,cloud_cover);
     emitted+=trans*opacity*lighting;
     trans*=1.-opacity;

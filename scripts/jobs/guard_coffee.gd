@@ -81,7 +81,8 @@ func camera_pose(cup_at:Vector3)->Transform3D:
  return Transform3D(Basis.looking_at(target-eye),eye)
 
 func light(enabled:bool)->void:
- task_light.light_energy=.81 if enabled else 0.
+ var energy:=.81 if enabled else 0.
+ if task_light.light_energy!=energy:task_light.light_energy=energy
 
 func begin()->bool:
  if phase!="idle":return false

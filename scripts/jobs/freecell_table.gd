@@ -1277,10 +1277,12 @@ func _apply_booth_light()->void:
  var enabled:bool=desk_lamp_on and powered
  var room_enabled:bool=lamp_on and powered
  var door_enabled:bool=powered and power_grid!=null and power_grid.is_on(6)
- shed_light.visible=enabled
- shed_light.light_energy=lerpf(.43,.62,local_darkness) if enabled else 0.0
- card_fill.visible=enabled
- card_fill.light_energy=TABLE_FILL_ENERGY if enabled else 0.0
+ if shed_light.visible!=enabled:shed_light.visible=enabled
+ var shed_energy:=lerpf(.43,.62,local_darkness) if enabled else 0.0
+ if shed_light.light_energy!=shed_energy:shed_light.light_energy=shed_energy
+ if card_fill.visible!=enabled:card_fill.visible=enabled
+ var fill_energy:=TABLE_FILL_ENERGY if enabled else 0.0
+ if card_fill.light_energy!=fill_energy:card_fill.light_energy=fill_energy
  cozy.set_lamp(enabled,local_darkness,powered,room_enabled,door_enabled)
  tea.coffee.light(enabled and coffee_view)
  if is_instance_valid(supply):
@@ -1291,7 +1293,7 @@ func _apply_booth_light()->void:
    if light.visible!=door_enabled:light.visible=door_enabled
    var energy:=1.09 if door_enabled else 0.
    if not is_equal_approx(light.light_energy,energy):light.light_energy=energy
- if is_instance_valid(alarm_face):alarm_face.visible=powered
+ if is_instance_valid(alarm_face) and alarm_face.visible!=powered:alarm_face.visible=powered
 
 func _tea_action()->void:
  if _checkin_required():return
@@ -2156,8 +2158,9 @@ func _profile_slice(label:String)->void:
 func _process(dt:float)->void:
  if is_instance_valid(card_game_host):_cards_spatial_step(dt)
  if night.is_empty() or receipt_sent or not is_visible_in_tree():return
- _flashlight_tick(dt)
  if guard_profile_enabled:guard_profile_mark=Time.get_ticks_usec()
+ _flashlight_tick(dt)
+ if guard_profile_enabled:_profile_slice("flashlight")
  deal_animation_left=maxf(0.,deal_animation_left-dt)
  if checkin_waiting():
   if is_instance_valid(zhuchka_link):zhuchka_link.observe(night,false,lamp_on,dt)
@@ -2253,7 +2256,7 @@ func _refresh_environment()->void:
  # Light is directional in both periods, rather than a saturated global wash.
  _blue_sky_bounce.light_color=Color("#dce1e4").lerp(Color("#b0c1d0"),transition)
  _blue_sky_bounce.light_energy=lerpf(lerpf(.42,.34,weather.rain),lerpf(.023,.011,weather.rain),night_exposure)
- _blue_sky_bounce.visible=true
+ if not _blue_sky_bounce.visible:_blue_sky_bounce.show()
  # Opposite hemisphere lobe: the first direction leaves the workshop's west
  # facade in shadow. A modest cool-neutral rim is exterior only, never a blue
  # global ambient wash or a shadow-map pass.
@@ -2264,7 +2267,8 @@ func _refresh_environment()->void:
   _night_sky_rim.light_specular=.13;_night_sky_rim.light_color=Color("#a4b9ca")
   space.add_child(_night_sky_rim)
  _night_sky_rim.light_energy=transition*lerpf(.018,.007,weather.rain)
- _night_sky_rim.visible=transition>.002
+ var rim_visible:=transition>.002
+ if _night_sky_rim.visible!=rim_visible:_night_sky_rim.visible=rim_visible
  var rain:float=weather.rain
  weather.sync_visual_exposure(transition,flashlight_on)
  var outage:bool=not yard.power_available
@@ -2287,10 +2291,16 @@ func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:boo
  sunlight.light_color=sky.surface_light.lerp(Color("#eacba4"),.15*(1.-transition)).lerp(Color("#a5c1df"),cloud_shade*.36)
  var sun_ground:float=smoothstep(-.833,24.,sky.solar_elevation)
  var moon_ground:float=sky.lunar_fraction*maxf(0.,sin(deg_to_rad(sky.lunar_elevation)))
- sunlight.light_energy=(.93*sun_ground+.014*moon_ground)*transmittance
+ var direct_energy:float=(.93*sun_ground+.014*moon_ground)*transmittance
+ if sunlight.light_energy!=direct_energy:sunlight.light_energy=direct_energy
+ # A mathematically zero direct beam cannot illuminate or cast a visible
+ # shadow. Keep every nonzero twilight/moon/day beam, with its original
+ # direction, cull mask, and shadow quality. No epsilon or time threshold.
+ var direct_visible:=direct_energy!=0.0
+ if sunlight.visible!=direct_visible:sunlight.visible=direct_visible
  # On mobile low quality the sun has no shadow map: restrict its direct
  # directional exposure to outside layers to prevent rays through walls.
- sunlight.light_cull_mask=1
+ if sunlight.light_cull_mask!=1:sunlight.light_cull_mask=1
  ambient.environment.background_color=Color("#7e7670").lerp(Color("#172a4a"),transition)
  # Ambient in Compatibility affects ALL materials equally, including those
  # behind opaque cabin walls. Keep this modest and almost neutral; directional
@@ -2299,8 +2309,8 @@ func _apply_sky_exposure(transition:float,rain:float,formation:float,_outage:boo
  ambient.environment.ambient_light_color=sky_fill.lerp(Color("#a2aab4"),transition)
  ambient.environment.ambient_light_energy=lerpf(lerpf(.30,.26,cloud_shade),lerpf(.014,.007,cloud_shade),night_exposure)
  if is_instance_valid(cozy):cozy.set_natural_window_light(1.-night_exposure,cloud_shade)
- ambient.environment.fog_enabled=true
- ambient.environment.fog_sky_affect=0.
+ if not ambient.environment.fog_enabled:ambient.environment.fog_enabled=true
+ if ambient.environment.fog_sky_affect!=0.:ambient.environment.fog_sky_affect=0.
  ambient.environment.fog_density=.00065+rain*.0038+cloud_shade*.00065
  ambient.environment.fog_light_color=Color("#c2cbd1").lerp(Color("#718298"),transition)*lerpf(.60,.095,night_exposure)
 

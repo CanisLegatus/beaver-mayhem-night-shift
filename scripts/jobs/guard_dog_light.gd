@@ -45,9 +45,12 @@ func setup(actor:Node3D,small_profile:bool,bed_mark:Vector3)->void:
 
 func update_value(desk_enabled:bool,darkness:float,powered:=true)->void:
  if not is_instance_valid(source):return
- source.light_color=Color("#b7c8ce").lerp(Color("#87aad1"),darkness)
- source.light_energy=lerpf(.26,.185,darkness)*(1.12 if not desk_enabled else .92) if powered else 0.
- source.visible=powered and not reduced
+ var color:=Color("#b7c8ce").lerp(Color("#87aad1"),darkness)
+ if source.light_color!=color:source.light_color=color
+ var energy:=lerpf(.26,.185,darkness)*(1.12 if not desk_enabled else .92) if powered else 0.
+ if source.light_energy!=energy:source.light_energy=energy
+ var live:=powered and not reduced
+ if source.visible!=live:source.visible=live
  _update_contact()
 
 func _process(_dt:float)->void:
