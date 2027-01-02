@@ -21,7 +21,7 @@ float local_visibility(vec3 p,vec3 camera_pos,mat4 camera_basis){
  float light=0.;
  if ((lamp_mask&1)!=0)light=max(light,lamp_visibility(p,vec3(2.36,3.35,-9.55),8.1));
  if ((lamp_mask&2)!=0)light=max(light,lamp_visibility(p,vec3(-7.21,3.70,-19.58),6.2));
- if ((lamp_mask&4)!=0)light=max(light,lamp_visibility(p,vec3(5.18,2.31,-18.43),6.7));
+ if ((lamp_mask&4)!=0)light=max(light,lamp_visibility(p,vec3(6.08,2.31,-18.43),6.7));
  if ((lamp_mask&8)!=0)light=max(light,lamp_visibility(p,vec3(7.21,3.70,-19.58),5.0));
  if ((lamp_mask&16)!=0)light=max(light,lamp_visibility(p,west_fixture_point,6.8));
  if ((lamp_mask&32)!=0)light=max(light,lamp_visibility(p,vec3(6.37,2.41,-1.005),6.8));

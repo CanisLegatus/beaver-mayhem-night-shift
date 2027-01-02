@@ -3,6 +3,7 @@ extends "res://tests/nightshift/story_phone_graph_live.gd"
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Group=preload("res://scripts/jobs/guard_raid_group.gd")
 const Enemy=preload("res://scripts/nightshift/enemy_director.gd")
+const Incident=preload("res://scripts/jobs/guard_coordinated_incident.gd")
 const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const Config=preload("res://scripts/nightshift/day_config.gd")
 const StoryClock=preload("res://scripts/jobs/guard_shift_policy.gd")
@@ -12,7 +13,7 @@ const Layout=preload("res://scripts/nightshift/newspaper_page_layout.gd")
 var save_path:="user://day3-live-%d.dat"%Time.get_ticks_usec()
 func actor(t)->Dictionary:
  for row:Dictionary in t.night.thief_group.actors:
-  if Group.observer(row) and not row.get("coordinator",false) and row.route==Enemy.route_index("north_tenement_rooftop_silhouette","observer"):return row
+  if Group.observer(row) and row.get("scene_role","")=="coordinator":return row
  return {}
 func advance_watch(g,t,end:float)->void:
  while float(t.night.seconds)<end-.000001:
@@ -109,7 +110,7 @@ func _test()->void:
  if not ck(await wait_for(func():return story_status(t,"palych_hello")=="done" and not hud.graph_active),"Palych hangs up remotely"):return
  var warning:float=StoryClock.at_clock("02:00",Night.duration(t.night),t.night.clock_profile)
  advance_watch(g,t,warning-.001)
- if not ck(story_status(t,"palych_warning")=="pending" and actor(t).is_empty(),"warning and observer not early"):return
+ if not ck(story_status(t,"palych_warning")=="pending" and actor(t).is_empty(),"warning and coordinator not early"):return
  advance_watch(g,t,warning)
  if not ck(Night.clock(t.night)=="02:00" and DayDirector.call_status(t.night).id=="palych_warning","exact 02:00 warning"):return
  if not ck(focus_phone(t) and t.head_look.primary.text=="Снять трубку","real warning pickup"):return
@@ -119,34 +120,34 @@ func _test()->void:
  if not ck(await wait_for(func():return view(t).node=="warn_detail" and hud.graph_choices._buttons.is_empty()),"chosen warning branch ends remotely"):return
  advance_watch(g,t,float(t.night.seconds)+7.)
  if not ck(await wait_for(func():return story_status(t,"palych_warning")=="done" and not hud.graph_active),"warning ends without invented player answer"):return
- var due:float=Enemy.events_of(t.night,"observer")[0].at
- var idx:=Enemy.route_index("north_tenement_rooftop_silhouette","observer")
+ var due:float=Enemy.events_of(t.night,"coordinator")[0].at
+ var idx:int=t.yard.coordinator_route_ids()[posmod(hash([t.night.seed,"day3_neighbor_roof"]),t.yard.coordinator_route_ids().size())]
  var shape:Dictionary=t.yard.cautious_shape(idx,-1)
  # Real external viewpoint; the back-of-house path cannot materialize in view.
  var walk=t.head_look.walk
  walk.set_physics_process(false);t.head_look.set_process(false)
- pose_roof_view(t,shape.points[10]+Vector3.UP*.85)
+ pose_roof_view(t,shape.points[-1]+Vector3.UP*.85)
  advance_watch(g,t,due-.001)
- if not ck(actor(t).is_empty() and t.night.thief_group.scout_index==0,"roof actor absent before appointment"):return
+ if not ck(actor(t).is_empty() and not t.night.has(Incident.KEY),"roof actor absent before appointment"):return
  advance_watch(g,t,due)
- if not ck(Night.clock(t.night)=="02:30" and t.night.thief_group.scout_plan==[int(due)],"exact civil 02:30 due time"):return
+ if not ck(Night.clock(t.night)=="02:30" and t.night.thief_group.scout_plan.is_empty() and t.night[Incident.KEY].event_id=="day3_neighbor_roof","exact civil 02:30 due time"):return
  var first_spawn:=-1.
- var first_visible:=-1.
+ var first_cue:=-1.
  var first_roof:=-1.
- for i in range(200):
+ for i in range(1200):
   var row:=actor(t)
   if not row.is_empty():
    if first_spawn<0:first_spawn=t.night.seconds
    var sample:Dictionary=t.yard.cautious_route_sample(row.route,-1,float(row.watch.progress))
    var model:Node3D=t.raid_cast.body(row.id)
-   if sample.position.y>6.8 and is_instance_valid(model):
+   if row.mode=="look" and sample.position.y>3. and is_instance_valid(model):
     if first_roof<0:first_roof=t.night.seconds
-    if pose_roof_view(t,sample.position+Vector3.UP*.85):
-     first_visible=t.night.seconds;break
+    if t.night[Incident.KEY].phase=="signal" and t.supply.props.scout_cue_count==1:
+     first_cue=t.night.seconds;break
   advance_watch(g,t,float(t.night.seconds)+.1)
- if not ck(first_spawn>=due and first_visible>=first_roof and first_roof>=first_spawn and not actor(t).is_empty(),"actual observer reaches neighboring roof and real view ray"):return
- print("ROOF_OBSERVER due=",due," spawn=",first_spawn," roof=",first_roof," visible=",first_visible," civil=",Night.clock(t.night))
- if not ck(Night.valid(bytes_to_var(var_to_bytes(t.night))) and t.night.thief_group.scout_index==1,"one authored scenic observer, real save-valid"):return
+ if not ck(first_spawn>=due and first_cue>=first_roof and first_roof>=first_spawn and not actor(t).is_empty(),"actual coordinator reaches neighboring roof and sends physical radio cue"):return
+ print("ROOF_COORDINATOR due=",due," spawn=",first_spawn," roof=",first_roof," radio_cue=",first_cue," civil=",Night.clock(t.night))
+ if not ck(Night.valid(bytes_to_var(var_to_bytes(t.night))) and t.night[Incident.KEY].radio_sent and t.supply.props.scout_cue_count==1,"one authored coordinator, radio cue, real save-valid"):return
  g.saving_allowed=false;g.queue_free();await process_frame;await process_frame;DirAccess.remove_absolute(save_path)
  print("NIGHTSHIFT_DAY3_LIVE ",checks,"/ ",checks)
  quit()

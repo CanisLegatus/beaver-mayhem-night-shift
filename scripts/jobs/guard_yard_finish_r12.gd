@@ -46,7 +46,7 @@ static func _foliage()->ShaderMaterial:
 static func _hide_old_leaves(root:Node)->void:
  for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
   var n:=String(mesh.name).to_lower()
-  if n.ends_with("leaves") or n.ends_with("leaf2") or n.ends_with("leaf3") or n.ends_with("flower") or n.ends_with("yellowflower") or n.begins_with("batched distant desaturated tree"):
+  if n.ends_with("leaves") or n.ends_with("leaf2") or n.ends_with("leaf3") or n.ends_with("flower") or n.ends_with("yellowflower") or n.begins_with("batched distant desaturated tree") or n.ends_with("· bark") or n.ends_with("· barkwhite") or n=="batched distant tree bark":
    mesh.hide()
 
 # Static sculpted vegetation is authored offline (tools/nightshift/art/bake_foliage.gd).

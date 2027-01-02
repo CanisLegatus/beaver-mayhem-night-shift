@@ -127,7 +127,7 @@ static func step(n:Dictionary,yard:Node3D,beam:SpotLight3D,beam_enabled:bool,due
  var dt:=clampf(now-float(s.last_eval),0.,1.);s.last_eval=now
  match String(s.phase):
   "pending":
-   if now>float(s.deadline) or Watch.visit_count(n)-int(n.index)<int(s.wave_count):
+   if now>float(s.deadline):
     _finish(s,"averted");return
    if s.scout_route<0:
     var roofs:Array[int]=yard.coordinator_route_ids()

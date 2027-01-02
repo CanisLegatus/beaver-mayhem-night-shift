@@ -22,7 +22,8 @@ func _initialize()->void:
   var path:="res://assets/nightshift/art/minigames_ui/"+basename+".res"
   var e:=ResourceSaver.save(n.mesh,path,ResourceSaver.FLAG_COMPRESS)
   if e!=OK:failed=true;push_error("save "+path)
-  tris+=n.mesh.surface_get_array_len(0)/3;count+=1
+  var indices:int=n.mesh.surface_get_array_index_len(0)
+  tris+=(indices if indices>0 else n.mesh.surface_get_array_len(0))/3;count+=1
  print("BAKED leaf batches=",count," tris=",tris," build_us=",elapsed)
  yard.free()
  quit(1 if failed or count!=8 else 0)

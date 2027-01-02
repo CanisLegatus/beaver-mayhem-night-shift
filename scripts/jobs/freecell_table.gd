@@ -717,6 +717,7 @@ func _build_scene()->void:
   craft.mount(space,"reading_lamp",Vector3(6.05,1.04,-1.21),Vector3(1.63,.65,1.56))
  else:
   booth=preload("res://assets/jobs/guard/keeper-shell-r11.glb").instantiate() as Node3D
+  preload("res://scripts/jobs/guard_yard_prop_fix.gd").shell(booth)
   space.add_child(booth)
   cozy=GuardCozy.new();space.add_child(cozy);cozy.setup(booth,low_quality)
   # One common physical card pool, shared by every desk/side-table session.

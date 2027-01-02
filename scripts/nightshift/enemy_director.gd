@@ -117,6 +117,28 @@ static func _reserve(e:Dictionary,raids:Array,slots:int)->bool:
  e.options.reserved_visits=indices
  return true
 
+# Guaranteed encounters use the ordinary headcount. If the random shift
+# placed all visits too early, move only the final necessary appointments
+# into the legal late window before freezing the plan. Random coordinators
+# never modify the schedule; explicit thief timelines are never rewritten.
+static func _fit_guaranteed_wave(profile:Dictionary,raids:Array,span:float)->Array:
+ if profile.get("policies",{}).get("thief",{}).get("mode")!="legacy":return raids
+ var result:=raids
+ for event:Dictionary in profile.get("timeline",[]):
+  if event.kind!="coordinator":continue
+  var wave:=int(event.get("options",{}).get("wave_count",profile.policies.coordinator.get("options",{}).get("wave_count",2)))
+  var probe:=_event(event.id,event.kind,event.at,1,"",true,{"wave_count":wave})
+  if _reserve(probe,result,result.size()):continue
+  # The minimum gap is the original raid scheduler's 38-second spacing.
+  # An author placing an incident too late for its wave gets a config error.
+  var last:=int(span)-END_MARGIN
+  if result.size()<wave or last-SPACING.thief*(wave-1)<=int(event.at)+60:continue
+  result=result.duplicate(true)
+  for i in range(wave):
+   var index:=result.size()-wave+i
+   result[index][0]=last-SPACING.thief*(wave-1-i)
+ return result
+
 static func _build_streams(result:Dictionary)->void:
  var streams:Dictionary={};var cursor:Dictionary={}
  for kind:String in KINDS:streams[kind]=[];cursor[kind]=0
@@ -230,10 +252,13 @@ static func ensure(night:Dictionary,override:Dictionary={})->Dictionary:
   night[KEY]=_inert(day,seed_value,span);return night[KEY]
  var raids:Array=night.get("raids",[])
  var selected:=Profiles.for_day(day,span,ShiftPolicy.authored(night),int(night.get("clock_profile",ShiftPolicy.CLOCK_PROFILE))) if override.is_empty() else override
+ # Fit only the fresh authored guarantee; an in-flight save never changes.
+ if validate_profile(selected,span).is_empty():raids=_fit_guaranteed_wave(selected,raids,span)
  var plan:=build(day,seed_value,span,raids.size(),selected,raids)
  if not plan.errors.is_empty():push_warning("Night Shift enemy director: "+str(plan.errors))
  if not valid(plan):plan=_inert(day,seed_value,span)
  night[KEY]=plan
+ if plan.errors.is_empty() and plan.modes.thief=="legacy":night.raids=raids
  if plan.modes.thief!="legacy":
   # Pure authored appointments are converted once into the existing row
   # format. Physical actor lifecycle, guard accounting and dog remain intact.

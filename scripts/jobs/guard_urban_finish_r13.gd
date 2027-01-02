@@ -1,6 +1,7 @@
 extends RefCounted
 ## Physical background architecture only: project-shared exterior PBR
 ## maps, exact near apartment window/footprint contract and daylight glass.
+const RoofEaves=preload("res://scripts/jobs/guard_roof_eaves.gd")
 const ROOT:="res://assets/jobs/guard/r13/"
 static var cache:Dictionary={}
 
@@ -69,6 +70,7 @@ static func apply(root:Node)->void:
     cache[key]=m
    mesh.set_surface_override_material(i,cache[key])
   mesh.set_meta("urban_r13",true)
+ RoofEaves.apply(root)
 
 static func mount_near(parent:Node3D,id:int,at:Vector3,scale_:Vector3,yaw:float)->Node3D:
  var file:="street-tenement-r13-a.glb" if id==0 else "street-tenement-r13-b.glb"

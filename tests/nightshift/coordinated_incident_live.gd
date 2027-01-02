@@ -8,6 +8,7 @@ const Radio=preload("res://scripts/jobs/guard_radio_wave.gd")
 const Incident=preload("res://scripts/jobs/guard_coordinated_incident.gd")
 const Director=preload("res://scripts/nightshift/enemy_director.gd")
 const Profiles=preload("res://scripts/nightshift/enemy_director_profiles.gd")
+const DayDirector=preload("res://scripts/nightshift/day_director.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
 const Stock=preload("res://scripts/jobs/guard_supply.gd")
 const Raccoons=preload("res://scripts/jobs/guard_raccoon_state.gd")
@@ -38,16 +39,17 @@ func frames(k:=2)->void:
 func mount()->void:
  if is_instance_valid(t):
   t.get_parent().queue_free();await frames()
- var hand:=Night.create_shift(0,1234);n=hand.night
- n[Campaign.KEY]=Campaign.create(1)
- n.raids=[[360,13,9,1,1,20,-40],[540,13,9,2,2,10,-20],[720,13,9,3,3,0,10]]
+ # Choose a real quiet Day3 seed so the two reserved visits are still
+ # available and the actual authored scene can be tested independently.
+ var actual_seed:=0
+ while Night.shift_budget(actual_seed).total!=2 or Night.shift_budget(actual_seed).radio!=0:actual_seed+=1
+ var hand:=Night.create_shift(0,actual_seed);n=hand.night
+ n[Campaign.KEY]=Campaign.create(3)
+ var story:=DayDirector.ensure(n)
+ var plan:Dictionary=n.get(Director.KEY,{})
+ ck(DayDirector.valid(story) and plan.errors.is_empty() and Director.valid(plan),"actual Day3 director valid")
+ ck(Director.events_of(n,"coordinator").size()==1 and Director.events_of(n,"observer").is_empty(),"one ordinary coordinator type, no scenic duplicate")
  n.radio={};n.chatter=[];n.raccoons=Raccoons.seed_state(n.seed,2,800.)
- var profile:=Profiles.named("classic")
- profile.policies.observer.enabled=false
- profile.policies.coordinator.chance=0.
- profile.timeline=[{"id":"test-guaranteed","kind":"coordinator","at":32,"count":1,"options":{"wave_count":2,"flashlight_hold":2.}}]
- var plan:=Director.ensure(n,profile)
- ck(plan.errors.is_empty() and Director.valid(plan),"actual configured director plan valid")
  var host:=HostContext.new();root.add_child(host);host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  t=Table.new();host.add_child(t);t.supply_stock=Stock.fresh();t.supply_stock.satiety=65.
  t.durak_wallet.assign([func():return 100,func(_delta):return true]);t.setup(hand,func(_action):pass,false)
@@ -61,10 +63,11 @@ func mount()->void:
  if is_instance_valid(t.camera_tween):t.camera_tween.kill()
  t.weather.plan.kind="clear";t.power_grid.state.mask=511;t._sync_breaker_bank(true)
  t.weather.observe(n.seconds);t._refresh_environment()
- advance(31.)
+ var due:float=Director.events_of(n,"coordinator")[0].at
+ advance(due-1.)
  ck(not n.has(Incident.KEY),"guaranteed event not fired early")
  advance(1.)
- ck(n.has(Incident.KEY) and n.enemy_director.fired==["test-guaranteed"],"configured event accepted by mounted scene at exact time")
+ ck(n.has(Incident.KEY) and n.enemy_director.fired==["day3_neighbor_roof"] and Night.clock(n)=="02:30","configured event accepted by mounted scene at exact time")
 
 func advance(dt:float)->void:
  t._flashlight_tick(dt)

@@ -41,7 +41,7 @@ func _initialize()->void:
  day.campaign=Campaign.create(3)
  var plan:=Director.ensure(day,{"calls":[{"id":"second_night","time":"02:00","cycle":1,"caller":"Палыч","text":"Контроль."}],"weather":{"mode":"scripted","initial":"clear","changes":[{"time":"12:00","cycle":2,"state":"rain"}]}})
  ck(Director.valid(plan) and Watch.valid(day) and Watch.actor_base(day)==1000 and day.raids.size()>24,"actual 1000-minute authored chapter valid")
- ck(plan.events[0].at==Clock.at_clock("02:00",span,profile,1) and E.events_of(day,"observer")[0].at==681,"first observer and second-night call kept")
+ ck(plan.events[0].at==Clock.at_clock("02:00",span,profile,1) and E.events_of(day,"coordinator")[0].at==681,"first observer and second-night call kept")
  ck(day.weather_script.changes[0].seconds==Clock.at_clock("12:00",span,profile,2),"daytime weather at third cycle")
  for i in [0,1,10,41]:
   var offset:=float(i)*Clock.DAY_SECONDS
@@ -78,10 +78,10 @@ func _initialize()->void:
   ck(Watch.valid(bytes_to_var(var_to_bytes(wave)),true),"group radio IDs restore after disk-shaped serialization")
  G.attach(day)
  CheckIn.begin(day.checkin,func():return 250,func(_delta):return false)
- Watch.tick(day,float(day.thief_group.scout_plan[0]))
- var route:=E.route_index("north_tenement_rooftop_silhouette","observer")
- G._spawn_observer(day,day.thief_group,0,route,day.thief_group.scout_plan[0])
- ck(day.thief_group.actors[0].id==1005 and Watch.valid(day,true),"actual neighboring roof observer has separate long-watch ID")
+ var event:Dictionary=E.events_of(day,"coordinator")[0]
+ Watch.tick(day,float(event.at))
+ var events:=E.pop_due(day,"coordinator")
+ ck(day.thief_group.scout_plan.is_empty() and events.size()==1 and Inc.scout_id(day)==1009 and Watch.valid(day,true),"real long-watch coordinator uses separate identity, no decorative observer")
  var rain:=Weather.cycle_forecast(19,span)
  ck(rain.cycles.size()==42 and rain==Weather.cycle_forecast(19,span),"deterministic forecast per civil cycle")
  for i in 42:

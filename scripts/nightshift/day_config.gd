@@ -38,7 +38,7 @@ const DAYS:={
      "warn_quiet":{"text":"Вот и ладно. Только не гадай раньше времени. Сиди в сторожке, смотри в окно. Утром поговорим.","end":"remote","duration":6.2}
     }}}
   ],
-  "enemies":{"timeline":[{"id":"day3_neighbor_roof", "kind":"observer", "time":"02:30", "route_id":"north_tenement_rooftop_silhouette"}]}
+  "enemies":{"timeline":[{"id":"day3_neighbor_roof", "kind":"coordinator", "time":"02:30"}]}
  }
 }
 static func merge(base:Dictionary,patch:Dictionary)->Dictionary:

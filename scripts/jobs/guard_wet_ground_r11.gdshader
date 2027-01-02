@@ -123,7 +123,7 @@ void fragment(){
  // road paint. The astronomical sky itself remains unchanged above the yard.
  sky*=mix(1.,.075,night);
  float g=((lamp_mask & 1) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(2.36,3.35,-9.55),.94) : 0.);
- g+=((lamp_mask & 4) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(5.18,2.31,-18.43),.60) : 0.);
+ g+=((lamp_mask & 4) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(6.08,2.31,-18.43),.60) : 0.);
  g+=((lamp_mask & 2) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(-7.21,3.70,-19.58),.68) : 0.);
  g+=((lamp_mask & 8) != 0 && world_pos.z < -3. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,vec3(7.21,3.70,-19.58),.68) : 0.);
  g+=((lamp_mask & 16) != 0 && world_pos.z > -5. ? lamp_reflect(world_pos,reflection,CAMERA_POSITION_WORLD,west_fixture_point,.86) : 0.);

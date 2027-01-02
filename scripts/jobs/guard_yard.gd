@@ -123,6 +123,7 @@ func update_traffic(seconds:float)->void:
 func setup(_high_quality:=true)->void:
  var facility:=preload("res://assets/jobs/guard/waste-yard.glb").instantiate()
  facility.name="waste-yard"
+ preload("res://scripts/jobs/guard_yard_prop_fix.gd").yard(facility)
  # Lossless packaging split: original foliage geometry stays under the
  # exact authored yard root, with the same transforms and materials.
  var foliage:=preload("res://assets/jobs/guard/waste-yard-r11-foliage.glb").instantiate()
@@ -151,7 +152,7 @@ func setup(_high_quality:=true)->void:
  # Street-left pool and the small actual gate head. The existing two SpotLight
  # budget is retained; the right street fixture is a single local omni.
  _yard_spot(Vector3(-7.21,3.70,-19.58),Vector3(-4.75,.10,-16.90),Color("#ffe0ae"),39.)
- _yard_spot(Vector3(5.18,2.31,-18.43),Vector3(5.1,.03,-17.29),Color("#ffd7a0"),48.)
+ _yard_spot(Vector3(6.08,2.31,-18.43),Vector3(5.1,.03,-17.29),Color("#ffd7a0"),48.)
  street_lamp=OmniLight3D.new();street_lamp.name="RightStreetPole";street_lamp.position=Vector3(7.21,3.70,-19.58)
  street_lamp.light_color=Color("#ffcf90");street_lamp.omni_range=4.8;street_lamp.omni_attenuation=1.65;street_lamp.shadow_enabled=false
  add_child(street_lamp)
@@ -404,7 +405,7 @@ func _split_front_lenses(facility:Node3D)->void:
  var arrays:Array=lens.mesh.surface_get_arrays(0)
  var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
  var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
- var sockets:Array[Vector3]=[Vector3(2.36,3.35,-9.55),Vector3(-7.21,3.70,-19.58),Vector3(5.18,2.31,-18.43),Vector3(7.21,3.70,-19.58)]
+ var sockets:Array[Vector3]=[Vector3(2.36,3.35,-9.55),Vector3(-7.21,3.70,-19.58),Vector3(6.08,2.31,-18.43),Vector3(7.21,3.70,-19.58)]
  var groups:Array=[PackedInt32Array(),PackedInt32Array(),PackedInt32Array(),PackedInt32Array()]
  for k in range(0,indices.size(),3):
   var at:Vector3=(verts[indices[k]]+verts[indices[k+1]]+verts[indices[k+2]])/3.

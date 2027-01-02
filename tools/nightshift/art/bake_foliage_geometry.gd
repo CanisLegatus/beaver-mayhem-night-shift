@@ -100,59 +100,99 @@ static func _leaf(st:SurfaceTool,root:Vector3,tip:Vector3,width:float,co:Color,f
      st.set_uv(Vector2(u+(2. if petal else 0.),flex*t))
      st.add_vertex(points[key.x][key.y])
 
-# Rounded, connected canopy lobes (smooth ellipsoidal normals), rather
-# than many disconnected diamond facets. Triangle budget stays comparable:
-# 48 tris/lobe, 8-11 lobes for nearby trees, 5 for distant backdrops.
-static func _crown_vertex(st:SurfaceTool,origin:Vector3,radii:Vector3,n:Vector3,tone:Color,offset:float)->void:
- var theta:=atan2(n.z,n.x)
- var bend:=1.+(.11*sin(4.*theta+offset+n.y*.74)+.05*cos(3.*theta-offset))*(1.-absf(n.y))
- var shape:=Vector3(n.x*bend+.09*n.y*sin(offset),n.y*(1.+.065*cos(theta*3.+offset)),n.z*bend+.055*n.y*cos(offset))
- st.set_normal((shape/radii).normalized())
- var c:=tone.lerp(Color("#315848"),maxf(0.,-n.y)*.31).lerp(Color("#9bb15e"),maxf(0.,n.y)*.16)
- st.set_color(c.darkened(maxf(0.,-.14*n.y)).lightened(maxf(0.,.09*n.y)))
- st.set_uv(Vector2(0.,.78+.22*n.y))
- st.add_vertex(origin+shape*radii)
+# Hand-built foliage: tapered forked trunk, fine branch ends hidden inside
+# discrete sprays of folded individual blades. Opaque triangles, one existing
+# material, no alpha / billboard tricks; diameter and height follow old trees.
+static func _bough(st:SurfaceTool,a:Vector3,b:Vector3,r0:float,r1:float,seed:float,sides:int=7)->void:
+ var axis:=(b-a).normalized()
+ var x:=axis.cross(Vector3.FORWARD).normalized()
+ if x.length_squared()<.2:x=axis.cross(Vector3.RIGHT).normalized()
+ var y:=axis.cross(x).normalized()
+ for k in sides:
+  var t:=float(k)*TAU/sides+seed
+  var q:=t+TAU/sides
+  var n0:=cos(t)*x+sin(t)*y
+  var n1:=cos(q)*x+sin(q)*y
+  for i:int in [0,2,1,1,2,3]:
+   var top:=i>=2
+   var normal:=n0 if i%2==0 else n1
+   st.set_normal(normal)
+   st.set_color(Color("#463e30").lerp(Color("#807357"),.32+.25*sin(t*2.7+seed)))
+   st.set_uv(Vector2(4.,0.))
+   st.add_vertex((b if top else a)+normal*(r1 if top else r0))
 
-static func _crown(st:SurfaceTool,at:Vector3,radii:Vector3,tone:Color,angle:float,segs:=8)->void:
- var rows:Array=[]
- for elevation:float in [-PI/4.,0.,PI/4.]:
-  var row:Array[Vector3]=[]
-  for k in segs:
-   var theta:=angle+float(k)*TAU/float(segs)
-   row.append(Vector3(cos(theta)*cos(elevation),sin(elevation),sin(theta)*cos(elevation)))
-  rows.append(row)
- for k in segs:
-  var j:=(k+1)%segs
-  for n:Vector3 in [Vector3.DOWN,rows[0][j],rows[0][k],Vector3.UP,rows[2][k],rows[2][j]]:
-   _crown_vertex(st,at,radii,n,tone,angle)
-  for ring in 2:
-   for n:Vector3 in [rows[ring][k],rows[ring][j],rows[ring+1][j],rows[ring][k],rows[ring+1][j],rows[ring+1][k]]:
-    _crown_vertex(st,at,radii,n,tone,angle)
+static func _tree_blade(st:SurfaceTool,foot:Vector3,axis:Vector3,width:float,length:float,roll:float,tone:Color,normal_bias:Vector3)->void:
+ var along:=axis.normalized()
+ var across:=along.cross(Vector3.UP).normalized()
+ if across.length_squared()<.2:across=along.cross(Vector3.RIGHT).normalized()
+ across=across.rotated(along,roll)
+ var normal:=along.cross(across).normalized()
+ # Six-point ovate outline, arched shoulders and a restrained midrib.
+ # Deliberately round rather than the giant flat angular leaves of R12.
+ var mid:=foot+along*length*.49
+ var ridge:=mid+normal*width*.27
+ var up:=foot+along*length-normal*width*.12
+ var lo:=foot+along*length*.29
+ var hi:=foot+along*length*.70
+ var verts:=[foot,lo-across*width*.84,hi-across*width*.77,up,hi+across*width*.77,lo+across*width*.84,ridge]
+ var acrosses:=[0.,-1.,-.8,0.,.8,1.,0.]
+ var times:=[0.,.29,.70,.97,.70,.29,.49]
+ for k:int in [0,1,6,1,2,6,2,3,6,3,4,6,4,5,6,5,0,6]:
+  var curved:Vector3=(normal+across*acrosses[k]*.32+along*(times[k]-.49)*.28+normal_bias*.58).normalized()
+  st.set_normal(curved)
+  st.set_color(tone.darkened(.055*absf(acrosses[k])+.08*(1.-times[k])).lightened(times[k]*.09))
+  st.set_uv(Vector2(.5+acrosses[k]*.4,times[k]))
+  st.add_vertex(verts[k])
 
-static func _tree(st:SurfaceTool,at:Vector3,h:float,rng:RandomNumberGenerator,detail:int)->void:
- var tone:=Color("#386755").lerp(Color("#728d47"),rng.randf_range(.15,.55))
+static func _tree(st:SurfaceTool,at:Vector3,h:float,source:RandomNumberGenerator,detail:int)->void:
+ # Isolate random streams: existing flower beds retain the exact seed and
+ # placements from the previous bake. Two initial + six rolls per old lobe.
+ var rng:=RandomNumberGenerator.new();rng.seed=source.state
+ var old_lobes:=7 if detail>=40 else (6 if detail>=24 else 4)
+ for i in 2+6*old_lobes:source.randf()
+ var tint:=Color("#446f40").lerp(Color("#719547"),rng.randf_range(.04,.64))
  var yaw:=rng.randf_range(0.,TAU)
- # Central crown carries the visual mass. Neighbour lobes overlap rather
- # than leaving sky gaps; shoulder and top vary naturally by tree seed.
- _crown(st,at+Vector3(0,h*.69,0),Vector3(h*.257,h*.265,h*.231),tone,yaw)
- var lobes:=7 if detail>=40 else (6 if detail>=24 else 4)
- for i in lobes:
-  var a:=yaw+TAU*float(i)/float(lobes)
-  var top:=i%3==0
-  var r:=h*rng.randf_range(.145,.215)
-  var layer:=h*(.79 if top else .61)+h*rng.randf_range(-.035,.035)
-  var reach:=h*(.12 if top else .19)
-  var pivot:=at+Vector3(cos(a)*reach,layer,sin(a)*reach)
-  var v:=tone.lerp(Color("#73974f"),rng.randf_range(.0,.27))
-  _crown(st,pivot,Vector3(r*rng.randf_range(.88,1.17),r*rng.randf_range(.65,.94),r*rng.randf_range(.76,1.03)),v,a,10 if detail>=40 else 8)
-  # Selected exposed lobe edges carry three sculpted leaf clusters, as
-  # silhouettes that emerge from the crown instead of floating leaf cards.
-  if detail>=40 and i%2==0:
-   for k in 3:
-    var theta:=a+float(k-1)*.52
-    var foot:=pivot+Vector3(cos(theta)*r*.47,r*.17,sin(theta)*r*.47)
-    var tip:=pivot+Vector3(cos(theta)*r*1.12,r*(.42+.12*k),sin(theta)*r*1.12)
-    _leaf(st,foot,tip,r*.28,v.lightened(.04),.87,false)
+ var spread:=rng.randf_range(.89,1.08)
+ var lean:=Vector3(cos(yaw),0,sin(yaw))*h*rng.randf_range(.015,.06)
+ var trunk:=at+Vector3.UP*h*.39+lean*.55
+ var fork:=at+Vector3.UP*h*.63+lean
+ _bough(st,at,trunk,h*.048,h*.029,yaw)
+ _bough(st,trunk,fork,h*.029,h*.014,yaw+.4)
+ _bough(st,fork,at+Vector3.UP*h*.87+lean,h*.014,h*.003,yaw+.6)
+ var branch_count:=16 if detail>=24 else 10
+ var spray_count:=4 if detail>=40 else 3
+ var leaf_count:=11 if detail>=40 else (10 if detail>=24 else 7)
+ for j in branch_count:
+  var a:=yaw+float(j)*2.399963+rng.randf_range(-.20,.20)
+  var radial:=Vector3(cos(a),0,sin(a))
+  var tangent:=Vector3(-sin(a),0,cos(a))
+  var height:=float(j)/float(branch_count-1)
+  var base:=trunk.lerp(fork,height*.85)
+  # Lower branches wider; higher sprays taper into an asymmetric dome.
+  var ring:=sin(lerpf(.72,2.63,height))*h*.24*spread
+  var center:=at+lean*height+radial*ring+Vector3.UP*h*lerpf(.53,.87,height)
+  center+=tangent*rng.randf_range(-.035,.035)*h
+  var elbow:=base.lerp(center,.64)-Vector3.UP*h*.025
+  _bough(st,base,elbow,h*lerpf(.016,.006,height),h*.006,a,6)
+  _bough(st,elbow,center,h*.006,h*.0025,a+.4,5)
+  for k in spray_count:
+   var az:=a+float(k)*TAU/float(spray_count)+rng.randf_range(-.35,.35)
+   var outward:=Vector3(cos(az),rng.randf_range(-.27,.39),sin(az)).normalized()
+   var tip:=center+outward*h*rng.randf_range(.055,.105)+Vector3.UP*h*.025
+   _bough(st,center,tip,h*.003,h*.0007,az,4)
+   # Fern-like loose sprays; leaf bases lie along the same twig. Overlap is
+   # controlled by length / density, while crown edges remain leafy.
+   for i in leaf_count:
+    var f:=.15+.77*float(i/2)/maxf(1.,float(leaf_count/2-1))
+    var foot:=center.lerp(tip,f)+Vector3.UP*h*rng.randf_range(-.008,.012)
+    var side:=1. if i%2==0 else -1.
+    var angled:=outward.rotated(Vector3.UP,side*rng.randf_range(.5,1.65))
+    angled.y=rng.randf_range(-.62,.45)
+    var length:=h*rng.randf_range(.070,.103)
+    var width:=length*rng.randf_range(.29,.42)
+    var color:=tint.lerp(Color("#315848"),rng.randf_range(.02,.26)*(1.-height)).lerp(Color("#9bb15e"),rng.randf_range(.02,.37)*(.55+.45*height))
+    color=color.lightened(rng.randf_range(0.,.10)).darkened(rng.randf_range(0.,.11))
+    _tree_blade(st,foot,angled,width,length,rng.randf_range(-.7,.7),color,(foot-(at+Vector3.UP*h*.67)).normalized())
 
 # Thin tapered stalk gives blossoms a continuous visible attachment.
 # Four sides, only eight triangles per flowering stem.
@@ -289,7 +329,10 @@ static func _flower_eye(st:SurfaceTool,base:Vector3,r:float,yaw:float)->void:
 static func _commit(root:Node3D,st:SurfaceTool,label:String,limit:=60.)->void:
  var mesh:=MeshInstance3D.new()
  mesh.name=label+" leaves" # existing walker excludes leaf geometry from collision.
- mesh.mesh=st.commit()
+ if label!="R12 workshop gardens":
+  st.index()
+  mesh.mesh=st.commit(null,Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+ else:mesh.mesh=st.commit()
  mesh.material_override=_foliage()
  mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  mesh.visibility_range_end=limit

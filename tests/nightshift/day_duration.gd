@@ -59,12 +59,14 @@ func _initialize()->void:
     ck(restored.radio==n.radio and Watch.valid(restored,true),"four live radio actors and duration survive save")
    total+=int(budget.total)
   var n:=Watch.create_shift(0,73,span).night as Dictionary
-  n.campaign=Campaign.create(3)
-  var plan:=Director.ensure(n)
+  n.campaign=Campaign.create(3 if minutes>=14 else 2)
+  # A shorter authoring window may not allow the full 02:30 incident.
+  # Use an independently timed, compatible day to exercise its clock.
+  var plan:=Director.ensure(n,{} if minutes>=14 else {"calls":[{"id":"intro","time":"21:30","text":"Тест"},{"id":"warning","time":"02:00","text":"Тест"}]})
   ck(Director.valid(plan) and Watch.valid(n) and plan.span==span,"compiled real story day at %d minutes"%minutes)
-  var observer:=Enemy.events_of(n,"observer")
+  var observer:=Enemy.events_of(n,"coordinator")
   var due:=Clock.at_clock("02:30",span,n.clock_profile)
-  ck(observer.size()==1 and float(observer[0].at)>=due-.00001 and float(observer[0].at)-due<1.,"02:30 observer appointment rounded forward <1 real second at %d minutes"%minutes)
+  ck((minutes<14 and observer.all(func(e):return not e.guaranteed)) or (minutes>=14 and observer.size()==1 and float(observer[0].at)>=due-.00001 and float(observer[0].at)-due<1.),"02:30 observer appointment rounded forward <1 real second at %d minutes"%minutes)
   for i in [0,1]:
    var stamp:String=["21:30","02:00"][i]
    ck(Watch.clock({"seconds":plan.events[i].at,"span":span,"clock_profile":n.clock_profile})==stamp,"story call keeps HH:MM at %d minutes"%minutes)
