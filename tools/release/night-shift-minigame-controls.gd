@@ -80,6 +80,8 @@ func _test()->void:
  root.size=Vector2i(1200,540)
  var g=load("res://scenes/main.tscn").instantiate();root.add_child(g);current_scene=g
  if not ck(await wait_for(func():return is_instance_valid(g.menu)),"actual front menu"):return
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  g.menu.start_requested.emit()
  if not ck(await wait_for(func():return g.mode=="apartment"),"actual apartment"):return
  var apt=g.home_room

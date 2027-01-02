@@ -74,6 +74,8 @@ func _test()->void:
   actual.cancel()
   if not expect(await wait_for(func():return game.mode=="menu" and is_instance_valid(game.menu)),id+" closes to public title"):quit(1);return
   await frames(4)
+ # Established profile for ordinary-watch captures; prologue has its own fixture.
+ game.profile_started=true
  if not await click("NewShift"):quit(1);return
  if not expect(await wait_for(func():return game.mode=="apartment" and is_instance_valid(game.home_room),60000),"actual apartment before shift"):quit(1);return
  var apt=game.home_room

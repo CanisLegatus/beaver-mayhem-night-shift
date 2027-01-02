@@ -31,6 +31,8 @@ func _run()->void:
  root.size=Vector2i(1200,540)
  g=load("res://scenes/main.tscn").instantiate()
  g.saving_allowed=false;root.add_child(g);await frames(3)
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  var start:Button=g.menu.find_child("NewShift",true,false)
  if not is_instance_valid(start):ck(false,"actual NewShift");quit(1);return
  var p:=start.get_global_rect().get_center()

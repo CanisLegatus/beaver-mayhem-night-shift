@@ -115,6 +115,8 @@ func run()->void:
  root.add_child(g)
  await frames(5)
  g.saving_allowed=false
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  var new_button=g.menu.find_child("NewShift",true,false)
  ck(is_instance_valid(new_button),"actual NewShift button")
  if is_instance_valid(new_button):await tap(new_button.get_global_rect().get_center())

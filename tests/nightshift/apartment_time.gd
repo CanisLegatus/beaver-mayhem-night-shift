@@ -23,6 +23,8 @@ func _run()->void:
  ck(close(TimeModel.hour(18.,360.),0.),"00:00")
  g=load("res://scenes/main.tscn").instantiate()
  g.saving_allowed=false;root.add_child(g);await frames()
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  var b:Button=g.menu.find_child("NewShift",true,false)
  if not is_instance_valid(b):ck(false,"actual NewShift");quit(1);return
  var p:=b.get_global_rect().get_center()

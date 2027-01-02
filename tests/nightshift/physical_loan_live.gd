@@ -47,6 +47,8 @@ func _test()->void:
  var g=load("res://scenes/main.tscn").instantiate();root.add_child(g);current_scene=g
  if not ck(await wait_for(func():return is_instance_valid(g.menu)),"actual front menu"):return
  for i in 8:await process_frame
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  if target_day()==1:await tap(g.menu._new)
  else:
   g.campaign_day=target_day();g.serial=target_day()-1;g.completed=target_day()-1

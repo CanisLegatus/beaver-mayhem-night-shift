@@ -63,6 +63,8 @@ func _test()->void:
  var g=load("res://scenes/main.tscn").instantiate()
  g.save_path=save_path;g.saving_allowed=false;root.add_child(g);current_scene=g
  if not ck(await wait_for(func():return is_instance_valid(g.menu)),"actual title menu"):return
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  g.menu.start_requested.emit()
  var t=await preload("res://tests/nightshift/owned_guard_fixture.gd").enter(self,g,true)
  if not ck(is_instance_valid(t) and t.night.seconds==0.,"real warmed guard"):return

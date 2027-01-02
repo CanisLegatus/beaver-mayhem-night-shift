@@ -26,6 +26,8 @@ func run()->void:
  var game=load("res://scenes/main.tscn").instantiate()
  root.add_child(game)
  await process_frame
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  await tap(game.menu.find_child("NewShift",true,false))
  if not await wait_for(func():return game.mode=="apartment"):
   check(false,"real apartment opened");quit(1);return

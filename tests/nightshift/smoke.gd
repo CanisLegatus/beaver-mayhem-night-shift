@@ -39,6 +39,8 @@ func _test()->void:
  expect(not ResourceLoader.exists("res://scripts/game.gd") and not ResourceLoader.exists("res://scripts/world/world_runtime.gd"),"world and faction engine absent")
  expect(Cards.descriptors().size()==17 and Puzzles.rows().size()==21,"38 games")
  expect(Books.CARD_IDS.size()==18 and Books.INTELLECTUAL_IDS.size()==21,"39 guides")
+ # Existing watch integration; Day 0 is covered by the new physical and packed routes.
+ g.profile_started=true
  g.menu.start_requested.emit()
  expect(await wait_for(func():return g.mode=="apartment" and is_instance_valid(g.home_room),60000),"new watch opens warmed playable apartment")
  if not is_instance_valid(g.home_room):quit(1);return

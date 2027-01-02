@@ -177,6 +177,8 @@ func _probe()->void:
  root.add_child(instance);current_scene=instance
  if not check(await wait_for(func():return instance.mode=="menu" and is_instance_valid(instance.menu)),"real front menu"):return
  if not check(not instance.saving_allowed,"isolated QA profile"):return
+ # This regression starts an established profile; Day 0 has its own live route.
+ instance.profile_started=true
  instance.menu.start_requested.emit()
  if not await leave_apartment(instance,1):return
  if not await brief(instance):return

@@ -35,7 +35,7 @@ func _view(name:String,eye:Vector3,toward:Vector3,enter:Callable=Callable())->Di
  return {"name":name,"eye":eye,"toward":toward,"enter":enter,"restore":_restore if enter.is_valid() else Callable()}
 
 func _views()->Array[Dictionary]:
- return [
+ var views:Array[Dictionary]=[
   _view("Спальня и мебель",Vector3(.0,1.56,1.30),Vector3(-.2,1.06,-1.7)),
   _view("Обратный ракурс спальни",Vector3(.25,1.56,-.92),Vector3(-.45,1.2,1.85)),
   _view("Газета и печатные поверхности",Vector3(-1.24,1.56,1.21),Vector3(-1.82,.55,1.34)),
@@ -48,6 +48,12 @@ func _views()->Array[Dictionary]:
   _view("Выключатели и входная дверь",Vector3(-.25,1.56,4.67),Vector3(-.9,1.06,5.60),_fixture_variant.bind(saved_hour,true,true,true)),
   {"name":"Первый кадр квартиры","presentation":true}
  ]
+ if not room.prologue_state.is_empty():
+  # Warm the actual convex glass and Bakelite receiver at close range. They
+  # are already mounted in the real apartment, not duplicate staging assets.
+  views.insert(views.size()-1,_view("Домашняя почта",Vector3(-.23,1.162,-.858),Vector3(-.23,1.162,-1.215)))
+  views.insert(views.size()-1,_view("Домашний телефон",Vector3(-.85,1.56,4.52),Vector3(-1.46,.82,4.34)))
+ return views
 
 func _audio(cover:Control)->bool:
  var warm:=AudioWarm.new()

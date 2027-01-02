@@ -14,6 +14,8 @@ func wait_motion(t:Control)->float:
 func _test()->void:
  root.size=Vector2i(960,540)
  var g=load("res://scenes/main.tscn").instantiate();g.saving_allowed=false;root.add_child(g);current_scene=g;await process_frame
+ # This regression starts an established profile; Day 0 has its own live route.
+ g.profile_started=true
  g.menu.start_requested.emit()
  var t=await preload("res://tests/nightshift/owned_guard_fixture.gd").enter(self,g,true)
  if not is_instance_valid(t):quit(1);return

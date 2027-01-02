@@ -51,6 +51,8 @@ func run()->void:
  Input.emulate_mouse_from_touch=false
  root.size=Vector2i(1200,540)
  var game=load("res://scenes/main.tscn").instantiate();root.add_child(game)
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  await frames();await tap(game.menu.find_child("NewShift",true,false))
  if not await wait_for(func():return game.mode=="apartment"):check(false,"real apartment opened");quit(1);return
  var room=game.home_room

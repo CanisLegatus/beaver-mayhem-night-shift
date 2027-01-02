@@ -72,6 +72,8 @@ func _test()->void:
  var before_exercise:Dictionary=game.inventory.snapshot().duplicate(true)
  game._intellectual_exercise({"game":"fifteen","seed":92,"variant":"","options":{}})
  expect(game.inventory.snapshot()==before_exercise,"standalone exercise cannot mint/alter owned game kits")
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  var b:Button=game.menu.find_child("NewShift",true,false)
  if not expect(is_instance_valid(b) and not b.disabled,"real NewShift"):quit(1);return
  await tap(b)

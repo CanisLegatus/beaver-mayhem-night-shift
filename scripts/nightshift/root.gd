@@ -3,6 +3,7 @@ const AtomicVariant=preload("res://scripts/systems/atomic_variant_file.gd")
 ## Standalone Night Shift entry: the world and faction systems are not loaded.
 const Night=preload("res://scripts/jobs/guard_night.gd")
 const Campaign=preload("res://scripts/nightshift/campaign.gd")
+const Prologue=preload("res://scripts/nightshift/prologue.gd")
 const DayConfig=preload("res://scripts/nightshift/day_config.gd")
 const DayDirector=preload("res://scripts/nightshift/day_director.gd")
 const CampaignLoan=preload("res://scripts/nightshift/campaign_loan.gd")
@@ -25,6 +26,9 @@ var money:=250
 var serial:=0
 var completed:=0
 var campaign_day:=1
+# Day 0 is a home chapter, not a paid watch; existing campaign IDs stay 1–3.
+var prologue_state:Dictionary={}
+var profile_started:=false
 var safe_repeat_serial:=0
 var safe_digits:=""
 var safe_display:Label
@@ -103,6 +107,8 @@ func _handle_back()->void:
   if table.has_meta("guard_warming"):return
   if is_instance_valid(guard_manual):guard_manual.close_reader();return
   _guard_action("back");return
+ if mode=="apartment" and is_instance_valid(home_room) and home_room.has_method("has_open_computer") and home_room.has_open_computer():
+  home_room.close_computer();return
  if mode=="apartment" and is_instance_valid(home_room) and home_room.has_method("has_open_newspaper") and bool(home_room.call("has_open_newspaper")):
   home_room.call("close_newspaper");return
  if mode in ["apartment","intro"]:
@@ -133,6 +139,7 @@ func show_menu()->void:
  _dispose(day_intro);day_intro=null
  current_request+=1
  if is_instance_valid(active_loader):end_loading(active_loader)
+ _capture_prologue_clock()
  _dispose(home_room);home_room=null;_dispose(library);library=null
  if is_instance_valid(table):
   if mode=="shift":_capture_shift()
@@ -141,7 +148,11 @@ func show_menu()->void:
  _restore_technical_profile()
  _clear_menu();mode="menu";sound.set_menu(true)
  menu=load("res://scripts/nightshift/front_menu.gd").new()
- menu.configure(not shift.is_empty(),"Кошелёк $%d · Смен %d · День %d"%[money,completed,campaign_day])
+ var at_home:=not prologue_state.is_empty() and shift.is_empty()
+ var fresh_profile:=not profile_started and serial==0 and shift.is_empty() and not at_home
+ var shown_day:=0 if Prologue.active(prologue_state) else campaign_day
+ menu.configure(not shift.is_empty() or at_home,"Кошелёк $%d · Смен %d · День %d"%[money,completed,shown_day])
+ menu.configure_home_story(at_home,fresh_profile)
  var games:Array=[{"id":"chess","label":"Шахматы"},{"id":"go","label":"Го"},{"id":"billiards","label":"Бильярд"},{"id":"twenty_one","label":"21 / Очко"},{"id":"jigota","label":"Джигота"},{"id":"kitchen","label":"Кухня"},{"id":"library","label":"Библиотека"}]
  if ResourceLoader.exists(ROOMS.backgammon):games.insert(4,{"id":"backgammon","label":"Нарды"})
  menu.configure_games(games)
@@ -165,12 +176,19 @@ func start_shift()->void:
  # The menu confirms discarding any saved watch before emitting start_requested.
  # Keep the independent account, stock, game/book data and campaign day.
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity):return
+ if not prologue_state.is_empty() and shift.is_empty():
+  _show_apartment("day");return
+ if not profile_started and serial==0 and shift.is_empty():
+  profile_started=true;prologue_state=Prologue.fresh()
+  if profile_id.is_empty():profile_id=Crypto.new().generate_random_bytes(16).hex_encode()
+  save_local();_show_apartment("day");return
+ profile_started=true
  if not shift.is_empty():CampaignLoan.withdraw(shift.night,inventory,card_games)
  shift={};chapter_pending=false;apartment_fixtures={}
  save_local();_show_apartment("evening")
 func start_test_day(day:int)->void:
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity) or is_instance_valid(active_loader):return
- if technical_day!=0 or Campaign.day(day)!=day:return
+ if technical_day!=0 or (day!=0 and Campaign.day(day)!=day):return
  _finish_save_worker()
  # Preserve original object identity, including an unfinished real shift,
  # card sessions and the personal inventory. Don't clone through untrusted
@@ -180,13 +198,16 @@ func start_test_day(day:int)->void:
   "jigota_charge":jigota_charge,"jigota_previous_maze":jigota_previous_maze,"apartment_fixtures":apartment_fixtures,
   "manual_bookmark":manual_bookmark,"kitchen_sim":kitchen_sim,"chapter_pending":chapter_pending,
   "profile_id":profile_id,"saving_allowed":saving_allowed,"save_elapsed":save_elapsed,
-  "safe_repeat_serial":safe_repeat_serial,"safe_digits":safe_digits}
- technical_day=day;saving_allowed=false
- money=250;serial=day-1;completed=0;campaign_day=day;shift={};chapter_pending=false
+  "safe_repeat_serial":safe_repeat_serial,"safe_digits":safe_digits,"prologue_state":prologue_state,"profile_started":profile_started}
+ technical_day=-1 if day==0 else day;saving_allowed=false
+ money=250;serial=maxi(0,day-1);completed=0;campaign_day=maxi(1,day);shift={};chapter_pending=false
+ profile_started=true;prologue_state=Prologue.fresh() if day==0 else {}
  guard_stock=GuardSupply.fresh();card_games=CardStore.fresh();inventory=Inventory.new()
  jigota_charge=Charge.new();jigota_charge.refill();jigota_previous_maze="";apartment_fixtures={}
  manual_bookmark=0;kitchen_sim=null;save_elapsed=0.;safe_repeat_serial=0;safe_digits=""
  profile_id=Crypto.new().generate_random_bytes(16).hex_encode()
+ if day==0:
+  _show_apartment("day");return
  # Testing enters the selected day at the same real first guard frame as
  # the normal apartment departure, complete with briefing, loan and intro.
  _begin_campaign_shift()
@@ -199,6 +220,7 @@ func _restore_technical_profile()->void:
  jigota_charge=prior.jigota_charge;jigota_previous_maze=prior.jigota_previous_maze;apartment_fixtures=prior.apartment_fixtures
  manual_bookmark=prior.manual_bookmark;kitchen_sim=prior.kitchen_sim;chapter_pending=prior.chapter_pending
  profile_id=prior.profile_id;save_elapsed=prior.save_elapsed;safe_repeat_serial=prior.safe_repeat_serial;safe_digits=prior.safe_digits
+ prologue_state=prior.prologue_state;profile_started=prior.profile_started
  saving_allowed=prior.saving_allowed;technical_day=0;_technical_return={}
 
 func _return_to_front()->void:
@@ -230,6 +252,8 @@ func _show_apartment(phase:String)->void:
  home_room.preparing=true
  home_room.configure(campaign_day,low_quality,phase,maxi(1,serial+1))
  home_room.fixture_state=apartment_fixtures.duplicate(true)
+ home_room.prologue_state=prologue_state.duplicate(true)
+ home_room.prologue_changed.connect(_prologue_changed)
  home_room.fixtures_changed.connect(func(state:Dictionary):apartment_fixtures=state.duplicate(true))
  home_room.exit_requested.connect(_depart_apartment,CONNECT_DEFERRED|CONNECT_ONE_SHOT)
  add_child(home_room)
@@ -248,11 +272,19 @@ func _show_apartment(phase:String)->void:
  _install_pause_hud(owner,true)
  end_loading(cover)
 
+# The view drives physical milestones; root owns the durable state.
+func _prologue_changed(state:Dictionary)->void:
+ if not Prologue.transition(prologue_state,state):return
+ prologue_state=Prologue.restore(state)
+ save_local()
+
 func _depart_apartment()->void:
- if mode!="apartment" or not is_instance_valid(home_room):return
+ if mode!="apartment" or not is_instance_valid(home_room) or Prologue.active(prologue_state):return
  _begin_campaign_shift()
 
 func _begin_campaign_shift()->void:
+ if Prologue.active(prologue_state):return
+ prologue_state={};profile_started=true
  serial+=1
  var seed:=randi_range(1,0x7ffffffe)
  shift=Night.create_shift(posmod(seed,10000),seed,DayConfig.duration_seconds(campaign_day))
@@ -524,18 +556,22 @@ func start_new_game()->void:
  if mode!="menu" or is_instance_valid(table) or is_instance_valid(activity) or is_instance_valid(active_loader):return
  _finish_save_worker()
  money=250;serial=0;completed=0;campaign_day=1;shift={};chapter_pending=false
+ profile_started=true;prologue_state=Prologue.fresh();apartment_fixtures={}
  guard_stock=GuardSupply.fresh();card_games=CardStore.fresh();inventory=Inventory.new()
  jigota_charge=Charge.new();jigota_charge.refill();jigota_previous_maze=""
  manual_bookmark=0;kitchen_sim=null;save_elapsed=0.
  profile_id=Crypto.new().generate_random_bytes(16).hex_encode()
- start_shift()
+ save_local();_show_apartment("day")
 
 func backgammon_save_path()->String:
  if profile_id.is_empty():return "user://nightshift-backgammon-v1.dat"
  return "user://nightshift-backgammon-v1-"+profile_id+".dat"
 
 func continue_shift()->void:
- if shift.is_empty():start_shift();return
+ if shift.is_empty():
+  if not prologue_state.is_empty():_show_apartment("day")
+  else:start_shift()
+  return
  _mount_shift(chapter_pending)
 func _mount_shift(chapter_intro:=false)->void:
  if is_instance_valid(table) or is_instance_valid(activity) or shift.is_empty():return
@@ -752,8 +788,19 @@ func end_loading(screen:Control)->void:
  if not is_instance_valid(screen):return
  if active_loader==screen:active_loader=null
  _dispose(screen)
+func _capture_prologue_clock()->void:
+ if mode!="apartment" or prologue_state.is_empty() or not is_instance_valid(home_room):return
+ var hour:float=home_room._clock_hour()
+ if is_finite(hour) and hour>=0.0 and hour<24.0:prologue_state.clock_hour=hour
+
 func snapshot()->Dictionary:
- return {"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"chapter_pending":chapter_pending,"apartment_fixtures":apartment_fixtures.duplicate(true),"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
+ _capture_prologue_clock()
+ var data:Dictionary={"schema":1,"profile_id":profile_id,"money":money,"serial":serial,"completed":completed,"campaign_day":campaign_day,"chapter_pending":chapter_pending,"apartment_fixtures":apartment_fixtures.duplicate(true),"shift":shift.duplicate(true),"guard_stock":guard_stock.duplicate(true),"card_games":card_games.duplicate(true),"inventory":inventory.snapshot(),"jigota_charge":jigota_charge.expires_at,"jigota_previous_maze":jigota_previous_maze,"manual_bookmark":manual_bookmark,"kitchen":kitchen_sim.save_snapshot() if kitchen_sim!=null else {}}
+ if not prologue_state.is_empty():data["prologue"]=prologue_state.duplicate(true)
+ # Do not silently skip the new chapter just because the user closed a fresh
+ # title screen. Legacy profile files (without this flag) remain unchanged.
+ if not profile_started and serial==0 and shift.is_empty() and profile_id.is_empty():data["unstarted"]=true
+ return data
 # Autosave does not perform I/O in the active shift. The main thread takes a
 # pure Variant snapshot; the worker owns only immutable data and path strings.
 # At explicit checkpoints join the worker before writing the newest version.
@@ -788,6 +835,9 @@ func restore_local()->void:
  profile_id=saved_profile if saved_profile.length()==32 and saved_profile.is_valid_hex_number(false) else ""
  money=clampi(int(data.get("money",250)),0,100000000);serial=maxi(0,int(data.get("serial",0)));completed=clampi(int(data.get("completed",0)),0,serial)
  campaign_day=Campaign.day(int(data.get("campaign_day",1)))
+ profile_started=data.get("unstarted",false)!=true
+ prologue_state=Prologue.restore(data.get("prologue",{})) if serial==0 and campaign_day==1 else {}
+ if serial==0 and campaign_day==1 and data.has("prologue") and prologue_state.is_empty():prologue_state=Prologue.fresh()
  apartment_fixtures=data.get("apartment_fixtures",{}).duplicate(true) if data.get("apartment_fixtures",{}) is Dictionary else {}
  guard_stock=GuardSupply.restore(data.get("guard_stock"));card_games=CardStore.restore(data.get("card_games"));inventory.restore(data.get("inventory",{}) if data.get("inventory") is Dictionary else {})
  jigota_charge.restore(data.get("jigota_charge"));jigota_previous_maze=str(data.get("jigota_previous_maze",""));manual_bookmark=maxi(0,int(data.get("manual_bookmark",0)))
@@ -799,6 +849,7 @@ func restore_local()->void:
    if not Campaign.valid(saved.night[Campaign.KEY]):saved.night.erase(Campaign.KEY)
    else:Campaign.upgrade(saved.night)
   saved.night.delivery=GuardSupply.restore_order(saved.night.get("delivery"),guard_stock,float(saved.night.seconds));shift=saved
+  prologue_state={};profile_started=true
   chapter_pending=data.get("chapter_pending",false)==true and not bool(saved.night.finished) and saved.night.get("checkin",{}).get("phase")=="waiting"
 func book_take(id:String)->bool:return inventory.take_card_book(id)
 func book_owned(id:String)->bool:return inventory.owns_card_book(id)

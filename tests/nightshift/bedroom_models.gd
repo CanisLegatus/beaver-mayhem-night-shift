@@ -53,6 +53,8 @@ func _test()->void:
  game.saving_allowed=false
  root.add_child(game)
  await frames(6)
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  var new:Button=game.menu.find_child("NewShift",true,false)
  if not check(new!=null and not new.disabled,"real NewShift entry"):quit(1);return
  await click_button(new)

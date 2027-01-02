@@ -20,6 +20,8 @@ const INK := Color("#172944")
 const TEAL := Color("#93cebf")
 const PREFS_PATH := "user://night_shift_menu.cfg"
 var save_available := false
+var home_story_available:=false
+var fresh_profile_available:=false
 var save_summary := ""
 var _art: TextureRect
 var _shade: TextureRect
@@ -56,6 +58,11 @@ func configure(can_continue: bool, saved_summary: String = "") -> void:
  if is_node_ready():
   _update_save()
 
+func configure_home_story(at_home:bool,fresh:bool)->void:
+ home_story_available=at_home
+ fresh_profile_available=fresh
+ if is_node_ready():_update_save()
+
 func configure_games(games: Array) -> void:
  _games = games.duplicate(true)
  if is_node_ready() and _hub_button:_hub_button.disabled=_busy or _games.is_empty()
@@ -72,7 +79,7 @@ func set_continue_available(available: bool, summary: String = "") -> void:
 func set_busy(value: bool) -> void:
  _busy = value
  if _new:
-  _new.disabled = value
+  _new.disabled = value or home_story_available
   _new_game.disabled = value
   _continue.disabled = value or not save_available
   _settings_button.disabled = value
@@ -234,9 +241,12 @@ func _button(id: String, caption: String, primary: bool, action: Callable) -> Bu
  return b
 
 func _update_save() -> void:
- _new.disabled = _busy
+ _new.disabled = _busy or home_story_available
+ _new.visible = not home_story_available
+ _new.text = "Начать игру" if fresh_profile_available else "Новая смена"
  _new_game.disabled = _busy
  _continue.disabled = not save_available or _busy
+ _continue.text = "Продолжить историю" if home_story_available else "Продолжить смену"
  _save_label.text = save_summary if save_available and not save_summary.is_empty() else ("Ночная вахта сохранена" if save_available else "Пока нет сохранённой смены")
 
 func _layout() -> void:
@@ -317,17 +327,21 @@ func _show_technical_days()->void:
   item.tooltip_text=Campaign.title(day)
   item.size_flags_horizontal=Control.SIZE_EXPAND_FILL
   choices.add_child(item)
- v.add_child(_body_label("Отдельные главы: 1–%d. После последней главы её задание повторяется."%final_day))
+ var prologue_button:=_button("TestDay0","День 0 · Пролог",false,_emit_test_day.bind(0))
+ prologue_button.tooltip_text="Квартира, письмо и первый звонок"
+ prologue_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ choices.add_child(prologue_button)
+ v.add_child(_body_label("Пролог и главы 1–%d. После последней главы её задание повторяется."%final_day))
  v.add_child(_button("Back","Назад",true,_return_to_menu))
 
 func _emit_test_day(day:int)->void:
- if _busy or Campaign.day(day)!=day:return
+ if _busy or (day!=0 and Campaign.day(day)!=day):return
  _close_detail()
  set_busy(true)
  test_day_requested.emit(day)
 
 func _request_start(resume: bool) -> void:
- if _busy or (resume and not save_available): return
+ if _busy or (resume and not save_available) or (not resume and home_story_available): return
  if not resume and save_available:
   var v:=_modal("Начать новую смену?")
   v.add_child(_body_label("Текущая смена и её незавершённые события будут потеряны. Кошелёк, припасы, книги и остальные накопленные данные сохранятся."))

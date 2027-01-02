@@ -281,3 +281,28 @@ $15 за каждую победу и доклад. Дефолтная слож�
 Дни 1–2, их формулировки, выплаты, график обычных визитов и прежние
 материалы чтения не изменены. Проверка: `day_director.gd`,
 `technical_day_menu_live.gd`, `day3_story_live.gd`.
+
+### Day 0 — home prologue
+
+The first play of a new profile (including the first Start Game press) is an
+apartment chapter, not a paid watch. Its durable value-only state is
+`{schema:1, phase:"bed", clock_hour:9.0}`. Its ordered milestones are
+`bed → unread → ringing → hired → complete`. The real apartment interaction
+commits each milestone; exit is rejected until complete. The phone call is
+not marked finished until the dialogue finishes. The saved prologue is
+removed when the first real shift is created. The ordinary Day 1 Fifteen
+mission, loan, guard warmup and check-in remain unchanged. Existing saves
+without the prologue field continue as before.
+
+The main menu offers Continue Story while the prologue is saved. The
+technical menu includes Day 0 as a disposable in-memory profile, using the
+same apartment and then the same first watch. Its progress never writes to the
+normal save. The apartment civil clock remains separate from the watch clock.
+
+The home correspondence and remote-ending call are authored in
+`scripts/nightshift/apartment_story_data.gd` (MAIL, LETTER_CALL_DELAY, CALL_GRAPH).
+`apartment_crt.gd` draws a retained TUI on the actual curved screen; tapping the last
+page acknowledgement marks the letter read, while opening the inbox/first page does
+not. The physical phone uses the existing recorded bell, pickup, mumbling and hangup.
+The existing guard eyelid shader is shared with the bed pose; camera/touch ownership
+remains on the apartment controller.

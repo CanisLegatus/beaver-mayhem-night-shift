@@ -75,6 +75,8 @@ func run()->void:
  game=load("res://scenes/main.tscn").instantiate()
  game.saving_allowed=false
  root.add_child(game);await frames(4)
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  var start:Button=game.menu.find_child("NewShift",true,false)
  ck(is_instance_valid(start),"real public menu start button")
  await tap(start)

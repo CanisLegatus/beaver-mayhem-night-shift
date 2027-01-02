@@ -37,8 +37,8 @@ func _ready()->void:
  pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
  pause_button.offset_left=-50.;pause_button.offset_right=-6.
  pause_button.offset_top=4.;pause_button.offset_bottom=48.
- if test_day>0:
-  test_badge=Label.new();test_badge.name="TechnicalTestBadge";test_badge.text="ТЕСТ · ДЕНЬ %d"%test_day
+ if test_day!=0:
+  test_badge=Label.new();test_badge.name="TechnicalTestBadge";test_badge.text="ТЕСТ · ДЕНЬ %d"%maxi(0,test_day)
   test_badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
   test_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;test_badge.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
   test_badge.add_theme_font_override("font",HEAVY);test_badge.add_theme_font_size_override("font_size",14)
@@ -57,11 +57,11 @@ func _ready()->void:
  var title:=Label.new();title.text="ПАУЗА";title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  title.add_theme_font_override("font",HEAVY);title.add_theme_font_size_override("font_size",29)
  title.add_theme_color_override("font_color",GOLD);content.add_child(title)
- var note:=Label.new();note.text="Тестовая смена. Прогресс не сохраняется." if test_day>0 else ("Время и движение остановлены." if apartment_mode else "Время смены остановлено.");note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ var note:=Label.new();note.text="Тестовый режим. Прогресс не сохраняется." if test_day!=0 else ("Время и движение остановлены." if apartment_mode else "Время смены остановлено.");note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  note.add_theme_font_override("font",TEXT);note.add_theme_font_size_override("font_size",16)
  note.add_theme_color_override("font_color",PAPER);content.add_child(note)
  resume_button=_button("ResumeShift","Продолжить" if apartment_mode else "Продолжить смену",19,resume_requested.emit);content.add_child(resume_button)
- menu_button=_button("SaveAndMenu","Выйти из теста" if test_day>0 else "Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
+ menu_button=_button("SaveAndMenu","Выйти из теста" if test_day!=0 else "Сохранить и в меню",17,menu_requested.emit);content.add_child(menu_button)
  set_paused(false)
 
 func _request_pause()->void:

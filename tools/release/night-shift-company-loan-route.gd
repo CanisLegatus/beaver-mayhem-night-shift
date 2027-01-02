@@ -282,6 +282,8 @@ func _probe()->void:
  if not check(own_session.start("freecell","classic",31337,{"mode":"random"},CardStats.allocate(instance.card_games.statistics)),"valid personal solitaire session"):return
  personal_solo={"session":own_session.data,"escrow":0,"settled":false}
  instance.card_games.slots["guard:kit:%s:solo"%personal_deck_id]=personal_solo.duplicate(true)
+ # This regression starts an established profile; Day 0 has its own live route.
+ instance.profile_started=true
  instance.menu.start_requested.emit()
  if not await leave_apartment(instance,1):return
  if not await brief(instance):return

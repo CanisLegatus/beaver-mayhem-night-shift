@@ -891,16 +891,7 @@ func _build_controls()->void:
   diagnostic_confirm.hide()
   eyelids=ColorRect.new();eyelids.size=S;eyelids.color=Color(0,0,0,0)
   # Curved lids converge on the optical centre instead of dimming the entire screen.
-  var lid_shader:=Shader.new()
-  lid_shader.code="""shader_type canvas_item;
-uniform float closure : hint_range(0.0, 1.0) = 0.0;
-void fragment() {
- float x = abs(UV.x - .5) * 2.0;
- float aperture = (1.0 - closure) * (.57 - .07*x*x);
- float d = abs(UV.y - .51);
- float lid = smoothstep(aperture-.025, aperture+.025, d);
- COLOR = vec4(0.0, 0.0, 0.0, closure <= .001 ? 0.0 : (closure >= .995 ? 1.0 : lid));
-}"""
+  var lid_shader:=preload("res://scripts/systems/eyelid.gdshader")
   lid_material=ShaderMaterial.new();lid_material.shader=lid_shader;eyelids.material=lid_material
   eyelids.z_index=50;eyelids.mouse_filter=Control.MOUSE_FILTER_IGNORE
   add_child(eyelids)

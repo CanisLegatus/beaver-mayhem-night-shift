@@ -59,6 +59,8 @@ func _test()->void:
  await frames(4)
  var isolated:="user://ns-apartment-pause-%d.dat"%Time.get_ticks_usec()
  game.save_path=isolated;game.saving_allowed=true
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  var b:Button=game.menu.find_child("NewShift",true,false)
  if not expect(b!=null and not b.disabled,"menu NewShift"):quit(1);return
  await mouse_click(b)

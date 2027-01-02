@@ -34,6 +34,8 @@ func _test()->void:
  DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://apartment-exterior-review"))
  game=load("res://scenes/main.tscn").instantiate()
  game.saving_allowed=false;root.add_child(game);await frames(4)
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  var b:Button=game.menu.find_child("NewShift",true,false)
  ck(is_instance_valid(b),"actual public start")
  if not is_instance_valid(b):quit(1);return

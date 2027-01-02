@@ -223,7 +223,10 @@ func _enter_watch(instance)->bool:
  if not _check(instance.mode=="apartment" and is_instance_valid(instance.home_room),"new shift enters warmed physical apartment"):return false
  var room=instance.home_room
  if not _check(room.warmup_report.get("ready",false) and room.enabled and not room.preparing,"packed first playable apartment prepared"):return false
- if not _check(absf(room._clock_hour()-18.)<.1,"packed apartment begins at 18:00"):return false
+ if not room.prologue_state.is_empty():
+  if not await _finish_prologue(room):return false
+ else:
+  if not _check(absf(room._clock_hour()-18.)<.1,"packed established apartment begins at 18:00"):return false
  room.body.position=Vector3(-.84,0.,4.57);room.yaw=PI;room.pitch=0.;room._apply_look()
  await physics_frame;await physics_frame
  if not _check(room.interact(),"apartment door actual ray/action"):return false
@@ -236,6 +239,46 @@ func _enter_watch(instance)->bool:
  if not _check(instance.mode=="shift" and is_instance_valid(instance.table),"day title enters physical guard"):return false
  for i in 12:await process_frame
  return true
+
+func _wait_prologue(pred:Callable,ms:=20000)->bool:
+ var deadline:=Time.get_ticks_msec()+ms
+ while Time.get_ticks_msec()<deadline:
+  if pred.call():return true
+  await process_frame
+ return pred.call()
+
+func _focus_home(room,feet:Vector3,target:Vector3,key:String)->bool:
+ room.reset_input();room.body.position=feet;room.foot_bob=0.
+ var d:Vector3=(target-(feet+Vector3.UP*room.EYE)).normalized()
+ room.yaw=atan2(-d.x,-d.z);room.pitch=asin(d.y);room._apply_look()
+ await physics_frame;await physics_frame
+ return room._context_target(room.surface.size*.5)==key and room.interact()
+
+func _home_key(key:Key)->void:
+ var e:=InputEventKey.new();e.keycode=key;e.pressed=true;root.push_input(e,true)
+ await process_frame
+ e=InputEventKey.new();e.keycode=key;e.pressed=false;root.push_input(e,true)
+ await process_frame
+
+func _finish_prologue(room)->bool:
+ if not _check(room.prologue_state.phase=="bed" and absf(room._clock_hour()-9.)<.1 and room.story.in_bed,"packed Day 0 first playable bed at 09:00"):return false
+ if not await _wait_prologue(func():return room.story.pose_mode.is_empty()):return false
+ if not _check(room.interact() and await _wait_prologue(func():return room.prologue_state.phase=="unread" and not room.story.camera_owned()),"physical wake and stand"):return false
+ if not _check(await _focus_home(room,Vector3(-.84,0.,4.57),Vector3(-.84,1.56,5.60),"door") and not room.exiting,"Day 0 door remains locked"):return false
+ if not _check(await _focus_home(room,Vector3(-.46,0.,-.48),Vector3(-.23,1.162,-1.215),"computer"),"reach actual CRT"):return false
+ if not await _wait_prologue(func():return room.story.pose_mode.is_empty()):return false
+ for expected:String in ["inbox","letter1","letter2","inbox"]:
+  await _home_key(KEY_1)
+  if not _check(room.story.crt.page==expected,"packed TUI "+expected):return false
+ if not _check(room.prologue_state.phase=="ringing","reading entire letter unlocks incoming call"):return false
+ await _home_key(KEY_ESCAPE)
+ if not await _wait_prologue(func():return not room.story.camera_owned() and room.story.ring.playing):return false
+ if not _check(await _focus_home(room,Vector3(-.78,0.,4.34),Vector3(-1.46,.823,4.34),"home_phone"),"actual home phone answered"):return false
+ if not _check(await _wait_prologue(func():return room.prologue_state.phase=="hired" and not room.story.camera_owned()),"EvoCorp remote call concludes"):return false
+ if not _check(await _focus_home(room,Vector3(-.79,0.,-.25),Vector3(-1.65,.70,-.21),"bed"),"physical sleep action"):return false
+ if not _check(await _wait_prologue(func():return room.prologue_state.phase=="complete" and room.story.in_bed and room.story.pose_mode.is_empty()),"wake on Day I; door unlocked"):return false
+ if not _check(absf(room._clock_hour()-9.)<.1 and room.interact(),"next morning 09:00 and stand"):return false
+ return await _wait_prologue(func():return not room.story.camera_owned())
 
 func _check(ok:bool,label:String)->bool:
  if not ok:printerr("FAIL packed audio: ",label)

@@ -69,6 +69,8 @@ func _run()->void:
  game=load("res://scenes/main.tscn").instantiate()
  game.saving_allowed=false;root.add_child(game)
  await physics(4)
+ # This regression starts an established profile; Day 0 has its own live route.
+ game.profile_started=true
  var start:Button=game.menu.find_child("NewShift",true,false)
  if not is_instance_valid(start):check(false,"new game button");quit(1);return
  var p:=start.get_global_rect().get_center()

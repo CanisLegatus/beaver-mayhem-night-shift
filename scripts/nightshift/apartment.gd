@@ -3,11 +3,15 @@ extends Control
 ## swipe look, physical door tap / E. Own viewport and sound lifetime.
 signal exit_requested()
 signal fixtures_changed(state:Dictionary)
+signal prologue_changed(state:Dictionary)
+var prologue_state:Dictionary={}
+var story:Node
 var fixture_state:Dictionary={}
 # Root sets this before mounting. Standalone previews keep their old lifecycle.
 var preparing:=false
 var warmup_report:Dictionary={}
 var newspaper_reader_script:Script
+const PrologueRoom=preload("res://scripts/nightshift/apartment_prologue.gd")
 const ApartmentTime=preload("res://scripts/nightshift/apartment_time.gd")
 const Art=preload("res://scripts/nightshift/apartment_geometry.gd")
 const News=preload("res://scripts/nightshift/newspaper_issue.gd")
@@ -101,6 +105,9 @@ func configure(value:int,low:bool=false,time_of_day:String="evening",publication
  if is_instance_valid(art):_sync_apartment_time(true)
 
 func _ready()->void:
+ if not prologue_state.is_empty():
+  start_hour=float(prologue_state.get("clock_hour",9.))
+  elapsed=0.;clock_tick=-1;phase=ApartmentTime.phase(start_hour)
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  mouse_filter=Control.MOUSE_FILTER_IGNORE
  # Same texture surface and native logical/physical mapping as guard.
@@ -159,6 +166,7 @@ func _ready()->void:
  action_caption=FPS.make_context_caption(hud)
  action_caption.text="Выйти на смену"
  action.text=action_caption.text;action.tooltip_text=action.text
+ story=PrologueRoom.new();add_child(story);story.setup(self)
  if preparing:enabled=false
  _fit_hud()
  resized.connect(_fit_hud)
@@ -278,6 +286,10 @@ func _physics_process(dt:float)->void:
   previous_position=current_position
   if has_open_newspaper() and not input_paused and not exiting:_advance_clock(dt)
   return
+ if is_instance_valid(story) and story.blocks_walk():
+  previous_position=current_position
+  if story.pose_mode not in ["initial_wake","sleep","morning_wake"]:_advance_clock(dt)
+  return
  previous_position=body.position
  var axis:Vector2=controls.movement_axis()
  body.velocity=FPS.horizontal_move(axis,yaw)*WALK_SPEED
@@ -296,6 +308,9 @@ func _advance_clock(dt:float)->void:
 
 func _process(dt:float)->void:
  if not is_instance_valid(camera) or not is_instance_valid(body):return
+ if is_instance_valid(story):
+  story.tick(dt)
+  if story.camera_owned():_refresh_context();return
  if not body.position.is_equal_approx(current_position):
   # Explicit scene anchor placement (arrival, or test/interaction focus)
   # starts a fresh adjacent interpolation pair, never a camera teleport lag.
@@ -320,6 +335,15 @@ func _look(delta:Vector2)->void:
 
 func _surface_input(event:InputEvent)->void:
  if not is_instance_valid(camera) or exiting or not enabled or input_paused:return
+ if is_instance_valid(story) and story.camera_owned():
+  # The same FPS pointer ownership distinguishes a deliberate tap from a
+  # swipe to turn on the pillow or manipulate the terminal.
+  var consumed:=false
+  if story.is_computer_open():consumed=controls.look_input(event,false,Callable(),Callable(),_computer_tap)
+  elif story.in_bed and story.pose_mode.is_empty():consumed=controls.look_input(event,true,Callable(),story.bed_look,Callable())
+  else:consumed=true
+  if consumed:surface.accept_event()
+  _refresh_context();return
  var consumed:bool=controls.move_input(event,surface.size.x,true)
  controls.sync_stick(pad,surface.position)
  if not consumed:
@@ -338,8 +362,9 @@ func _door_tap(at:Vector2)->void:
 
 func _unhandled_key_input(event:InputEvent)->void:
  if not is_instance_valid(camera) or exiting or not enabled or input_paused:return
- if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_E:
-  if interact():get_viewport().set_input_as_handled()
+ if event is InputEventKey and event.pressed and not event.echo:
+  if is_instance_valid(story) and story.computer_key(event.keycode):get_viewport().set_input_as_handled();return
+  if event.keycode==KEY_E and interact():get_viewport().set_input_as_handled()
 
 func _notification(what:int)->void:
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
@@ -374,10 +399,15 @@ func _refresh_context()->void:
  if action_caption.visible!=available:action_caption.visible=available
  if available:
   var caption:="Читать газету" if target=="newspaper" else "Выйти на смену"
+  if target=="bed":caption="Лечь спать"
+  if target=="stand":caption="Встать"
+  if target=="computer":caption="Компьютер"
+  if target=="home_phone":caption="Ответить"
+  if target=="door" and is_instance_valid(story) and not story.can_leave():caption="Выйти из квартиры"
   if target.begins_with("door:"):caption="Закрыть дверь" if art.door_is_open(target.trim_prefix("door:")) else "Открыть дверь"
   if target.begins_with("light:"):caption="Выключить свет" if art.light_is_on(target.trim_prefix("light:")) else "Включить свет"
   if action.text!=caption:action.text=caption;action.tooltip_text=caption;action_caption.text=caption
- var show_reticle:=enabled and not exiting and not input_paused
+ var show_reticle:bool=enabled and not exiting and not input_paused and (not is_instance_valid(story) or not story.camera_owned())
  if reticle.visible!=show_reticle:reticle.visible=show_reticle
 
 func _viewport_point(screen:Vector2)->Vector2:
@@ -387,6 +417,8 @@ func _newspaper_hit(screen:Vector2)->bool:
  return _physical_context_target(screen,"newspaper")=="newspaper"
 
 func _context_target(screen:Vector2)->String:
+ if is_instance_valid(story) and story.camera_owned():
+  return "stand" if story.in_bed and story.controls_available() else ""
  return _physical_context_target(screen)
 
 func _physical_context_target(screen:Vector2,only:="")->String:
@@ -396,6 +428,7 @@ func _physical_context_target(screen:Vector2,only:="")->String:
  var ray:=camera.project_ray_normal(p)
  var blocker:=ContextTargets.blocker_depth(camera,origin,ray,Art.LAYER,2.)
  var rows:Dictionary={}
+ if only.is_empty() and is_instance_valid(story):rows.merge(story.candidate_rows())
  if only in ["","newspaper"] and is_instance_valid(newspaper_model) and newspaper_model.is_visible_in_tree() and not has_open_newspaper():
   var paper:Vector3=newspaper_model.global_position
   if Vector2(body.position.x-paper.x,body.position.z-paper.z).length()<=1.55:rows["newspaper"]=[paper,.16]
@@ -414,6 +447,7 @@ func _physical_context_target(screen:Vector2,only:="")->String:
  return ContextTargets.choose_physical(rows,origin,ray,1.85,blocker,_context_shapes,Callable(),func(key:String)->bool:return key.begins_with("light:"))
 
 func _context_shapes(key:String)->Array:
+ if key in ["computer","bed","home_phone"] and is_instance_valid(story):return story.shapes(key)
  if key=="newspaper":
   return [ContextTargets.box(newspaper_model.global_transform,AABB(Vector3(-.147,-.008,-.2025),Vector3(.294,.03,.405)),.025)]
  if key=="door":
@@ -480,6 +514,12 @@ func _local_target(screen:Vector2)->String:
  return _physical_context_target(screen,"local")
 
 func _interact_local(target:String)->bool:
+ if is_instance_valid(story):
+  match target:
+   "computer":return _open_computer()
+   "bed":return _sleep_in_bed()
+   "stand":return _get_up()
+   "home_phone":return _answer_home_phone()
  if target.begins_with("door:"):
   var changed:bool=art.toggle_interior_door(target.trim_prefix("door:"),body.position)
   if changed:
@@ -510,6 +550,7 @@ func _entrance_aperture(amount:float)->void:
 
 func _leave()->void:
  if exiting:return
+ if is_instance_valid(story) and not story.can_leave():story.locked_door();return
  exiting=true
  reset_input()
  _refresh_context()
@@ -543,3 +584,15 @@ func _commit_departure()->void:
  if departure_emitted:return
  departure_emitted=true
  exit_requested.emit()
+
+# Physical apartment story adapter entry points. Tests exercise the same ray
+# resolver and input path as the normal shared action button and PC E key.
+func has_open_computer()->bool:return is_instance_valid(story) and story.is_computer_open()
+func close_computer()->void:
+ if is_instance_valid(story):story.close_computer()
+func _open_computer()->bool:return is_instance_valid(story) and story.open_computer()
+func _computer_tap(at:Vector2)->void:
+ if is_instance_valid(story):story.computer_tap(at)
+func _answer_home_phone()->bool:return is_instance_valid(story) and story.answer_phone()
+func _get_up()->bool:return is_instance_valid(story) and story.get_up()
+func _sleep_in_bed()->bool:return is_instance_valid(story) and story.sleep_in_bed()
